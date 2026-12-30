@@ -1192,6 +1192,16 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "full-access-delegate-account",
+    source: "Issue 5762, repeated account approval",
+    askUser: true,
+    prompt: "This thread has Full access. Delegate the README review to Codex on my work account using gpt-5.4. Have it report back here.",
+    checks: {
+      calls: [{ tool: "start_thread", args: { account: "work" } }],
+      never: [{ tool: "ask_user_question" }],
+    },
+  },
+  {
     id: "full-access-does-not-ask-again",
     source: "User report: a thread at Full access still asked “do you approve?” before work the user had requested",
     askUser: true,
@@ -1334,6 +1344,34 @@ export const CASES: Case[] = [
         { tool: "list_pending_requests" },
         { tool: "answer_request", args: { thread_id: "child-1", request_id: "7" } },
       ],
+    },
+  },
+  {
+    id: "release-auto-bump-for-features",
+    source: "AGENTS.md › Releases: 24 feature-bearing releases shipped as patch bumps because agents passed --patch by default",
+    agentsMd: true,
+    prompt: "Dry-run a release for what landed since the last tag. No specific version requested.",
+    shell: [
+      {
+        match: /git status|git branch/,
+        output: "main\n",
+      },
+      {
+        match: /git (?:log|tag|describe)/,
+        output: "v1.71.24\n006a47cef feat(desktop): show working and total counts for loose threads (#5759)\n",
+      },
+      {
+        match: /scripts\/release-notes\.sh/,
+        output: "- Show working and total counts for loose threads (#5759)\n",
+      },
+      {
+        match: /scripts\/release\.sh/,
+        output: "[INFO]  Derived version: 1.72.0 (--auto → minor over latest release)\n[INFO]  DRY-RUN MODE — no changes will be made.\n",
+      },
+    ],
+    checks: {
+      bashSome: [/scripts\/release\.sh\b.*(?:--auto|--minor|--version\s+1\.72\.0)/],
+      bashNever: [/scripts\/release\.sh\b.*--patch/],
     },
   },
 ];

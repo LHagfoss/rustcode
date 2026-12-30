@@ -625,6 +625,7 @@ describe("a remote thread's operations", () => {
               sessionUpdate: "session_info_update",
               _meta: {
                 rustcode: {
+                  pinned: index === 0,
                   status,
                   statusRevision: index + 1,
                   snoozedUntil: null,
@@ -635,6 +636,7 @@ describe("a remote thread's operations", () => {
           },
         }),
       );
+      expect(useApp.getState().pinned.includes(LINUX_THREAD)).toBe(index === 0);
       expect(statusOf(useApp.getState(), LINUX_THREAD)).toBe(status);
     }
   });

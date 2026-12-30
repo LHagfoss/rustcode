@@ -1,21 +1,17 @@
+import { useState } from "react";
 import { refreshMachineThreads } from "../state/machines";
+import type { ProjectGroup } from "../state/sidebarGroups";
 import { PREF, usePref } from "../state/sidebarPrefs";
 import { setSwitcher, toggleSidebar, useApp, useShortcutHint } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { PanelLeft, Search, SquarePen } from "./icons";
-import { ChromeButton, ClusterButton } from "./primitives";
-import { FilterMenu, SortMenu } from "./SidebarToolbar";
+import { SettingsButton } from "./MainHeader";
+import { workingPill } from "./ProjectHeader";
+import { ClusterButton, cx, Tooltip } from "./primitives";
+import { FilterMenu, SortMenu, TOOL_BUTTON } from "./SidebarToolbar";
 import { TitlebarRow } from "./Titlebar";
 
-export function SidebarTitlebar({
-  mac,
-  hidden,
-  toolbar,
-}: {
-  mac: boolean;
-  hidden: boolean;
-  toolbar: boolean;
-}) {
+export function SidebarTitlebar({ hidden, toolbar }: { hidden: boolean; toolbar: boolean }) {
   const toggleKey = useShortcutHint("toggle-sidebar");
   const label = hidden ? "Pin sidebar open" : "Hide sidebar";
   const searchKey = useShortcutHint("command-palette");
@@ -26,7 +22,6 @@ export function SidebarTitlebar({
   );
   return (
     <TitlebarRow className="mt-2 mb-1 @min-[260px]:gap-1 pr-3">
-      {!mac && toggle}
       <div data-tauri-drag-region className="flex-1 self-stretch" />
       {toolbar && (
         <ClusterButton
@@ -42,37 +37,77 @@ export function SidebarTitlebar({
           <Search size={16} />
         </ClusterButton>
       )}
-      {mac && toggle}
+      <SettingsButton />
+      {toggle}
     </TitlebarRow>
   );
 }
 
-export function ThreadsHeading({ create = true, mixed }: { create?: boolean; mixed?: boolean }) {
+export function ThreadsHeading({
+  create = true,
+  mixed,
+  group,
+}: {
+  group: Pick<ProjectGroup, "items" | "hidden">;
+  create?: boolean;
+  mixed?: boolean;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const showActions = menuOpen || globalThis.matchMedia?.("(hover: none)").matches;
+  const counts = group.items.length > 0 && (
+    <span className="flex items-center gap-1.5">
+      {workingPill(group.hidden?.working)}
+      <span className="font-normal tabular-nums">{group.items.length}</span>
+    </span>
+  );
   const [toolbar] = usePref(PREF.toolbar, true);
   const [onlyProject] = usePref(PREF.onlyProject, false);
   const hasProject = useApp((s) => !!s.projectCwd);
   const newKey = useShortcutHint("new-thread");
   return (
     <div data-drag-part className={mixed ? "mt-2 border-border border-t pt-1" : undefined}>
-      <div className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub">
+      <div className="group flex min-h-8 items-center pl-2 font-medium text-fg-muted text-sub">
         Threads
-        {create && (
-          <div className="flex items-center gap-1">
-            {toolbar && (
+        <div className="ml-auto flex items-center gap-1">
+          <div className="relative">
+            {create && toolbar ? (
               <>
-                <SortMenu />
-                <FilterMenu filtering={onlyProject && hasProject} />
+                <div
+                  className={cx(
+                    "flex items-center gap-1 transition-opacity",
+                    !showActions &&
+                      "opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100",
+                  )}
+                >
+                  <SortMenu onOpenChange={setMenuOpen} />
+                  <FilterMenu onOpenChange={setMenuOpen} filtering={onlyProject && hasProject} />
+                </div>
+                <div
+                  className={cx(
+                    "pointer-events-none absolute inset-0 flex items-center justify-end transition-opacity group-hover:opacity-0 group-has-[:focus-visible]:opacity-0",
+                    showActions && "opacity-0",
+                  )}
+                >
+                  {counts}
+                </div>
               </>
+            ) : (
+              counts
             )}
-            <ChromeButton
-              label="New thread"
-              tooltip={newKey ? `New thread (${newKey})` : undefined}
-              onClick={() => startNewThreadFromContext()}
-            >
-              <SquarePen size={16} />
-            </ChromeButton>
           </div>
-        )}
+          {create && (
+            <Tooltip label={newKey ? `New thread (${newKey})` : "New thread"}>
+              <button
+                type="button"
+                aria-label="New thread"
+                className={TOOL_BUTTON}
+                onClick={() => startNewThreadFromContext()}
+              >
+                <SquarePen size={16} />
+              </button>
+            </Tooltip>
+          )}
+        </div>
       </div>
     </div>
   );

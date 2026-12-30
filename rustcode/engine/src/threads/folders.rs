@@ -32,6 +32,7 @@ type Rows = BTreeMap<String, Row>;
 #[request(method = "_rustcode/folders/sync", response = serde_json::Value)]
 pub(crate) struct SyncRequest {
     revision: Option<String>,
+    appearance: Option<super::appearance::Appearance>,
     #[serde(default)]
     rows: Rows,
 }
@@ -104,6 +105,9 @@ fn valid(key: &str, row: &Row) -> bool {
 }
 
 fn exchange(config: &Path, request: SyncRequest) -> Result<Value> {
+    if let Some(appearance) = request.appearance {
+        appearance.apply(config)?;
+    }
     let dir = config.join("sidebar");
     let _guard = if request.rows.is_empty() {
         None
@@ -163,6 +167,13 @@ impl Sidebar {
         Self { host, rows }
     }
 
+    pub(crate) fn folders(&self) -> impl Iterator<Item = (&str, &str, i64)> {
+        self.rows.iter().filter_map(|(key, row)| {
+            let label = row.label.as_deref()?;
+            valid_key(key).then_some((key.as_str(), label, row.rank))
+        })
+    }
+
     pub(crate) fn membership(&self, id: &str) -> Option<(&str, &str, i64, i64)> {
         let member = self.rows.get(&format!("{}/{id}", self.host))?;
         let key = member.folder.as_deref()?;
@@ -188,6 +199,8 @@ mod tests {
         let stamp = "0000000000000100000000-0000-4000-8000-000000000001";
         let request = serde_json::from_value(json!({"rows":{
             "folder-a":{"stamp":stamp, "rank":-10, "label":"Launch"},
+            "folder-b":{"stamp":stamp, "rank":30, "label":"Empty"},
+            "folder-c":{"stamp":stamp, "rank":40},
             "here/work":{"stamp":stamp, "rank":2, "folder":"folder-a"},
             "away/work":{"stamp":stamp, "rank":1, "folder":"unassigned","loose":true}
         }}))
@@ -197,6 +210,10 @@ mod tests {
         assert_eq!(
             local.membership("work"),
             Some(("folder-a", "Launch", -10, 2))
+        );
+        assert_eq!(
+            local.folders().collect::<Vec<_>>(),
+            [("folder-a", "Launch", -10), ("folder-b", "Empty", 30)]
         );
         assert!(local.membership("other").is_none());
         assert!(
@@ -227,6 +244,7 @@ mod tests {
         assert!(next["rows"]["folder-x"]["label"].is_null());
         assert_eq!(next["rows"]["folder-y"]["label"], "B");
         let probe = SyncRequest {
+            appearance: None,
             revision: Some(next["revision"].as_str().unwrap().into()),
             rows: Rows::new(),
         };

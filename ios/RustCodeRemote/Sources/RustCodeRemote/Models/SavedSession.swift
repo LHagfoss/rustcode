@@ -48,6 +48,10 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
     public var sidebarKey: String?
     public var sidebarOrder: Int64?
     public var sidebarPosition: Int64?
+    public var status: String?
+    public var scheduledJob: String?
+    public var parentID: String?
+    public var snoozedUntil: Date?
     public var flags: ThreadFlags
     public var harness: String?
     public var model: String?
@@ -60,7 +64,8 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
         messageCount: Int = 0,
         state: SavedSessionState = .saved,
         openIn: SavedSessionHolder? = nil, project: String? = nil, flags: ThreadFlags = .init(), harness: String? = nil, model: String? = nil,
-        sidebarFolder: String? = nil, sidebarKey: String? = nil, sidebarOrder: Int64? = nil, sidebarPosition: Int64? = nil
+        sidebarFolder: String? = nil, sidebarKey: String? = nil, sidebarOrder: Int64? = nil, sidebarPosition: Int64? = nil,
+        status: String? = nil, parentID: String? = nil, scheduledJob: String? = nil, snoozedUntil: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -74,6 +79,10 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
         self.sidebarKey = sidebarKey
         self.sidebarOrder = sidebarOrder
         self.sidebarPosition = sidebarPosition
+        self.status = status
+        self.parentID = parentID
+        self.scheduledJob = scheduledJob
+        self.snoozedUntil = snoozedUntil
         self.flags = flags
         self.harness = harness
         self.model = model
@@ -105,5 +114,32 @@ public struct SavedSessionPage: Sendable, Equatable {
     public init(sessions: [SavedSession], nextCursor: String? = nil) {
         self.sessions = sessions
         self.nextCursor = nextCursor
+    }
+}
+
+public enum SidebarSection: Sendable {
+    case attention, pinned, snoozed, active, settled, nested
+
+    public static func placement(
+        live: SessionSummary?, saved: SavedSession?, flags: ThreadFlags,
+        selected: Bool, searching: Bool, now: Date
+    ) -> Self {
+        if let live, !live.attention.isEmpty || live.activity == .waitingForUser { return .attention }
+        if !searching && !selected && saved?.scheduledJob?.isEmpty == false { return .nested }
+        if flags.settled { return .settled }
+        if flags.pinned { return .pinned }
+        if let until = saved?.snoozedUntil, until > now { return .snoozed }
+        if !searching && !selected && (live?.parentID ?? saved?.parentID) != nil { return .nested }
+        if selected || live?.activity == .running || ["running", "needs_input", "review"].contains(saved?.status) {
+            return .active
+        }
+        let last = max(live?.lastActiveAt ?? .distantPast, saved?.updatedAt ?? .distantPast)
+        if !searching && last == .distantPast && (live?.turnCount ?? 0) == 0 && (saved?.messageCount ?? 0) == 0 &&
+            (live?.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            (saved?.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .nested
+        }
+        if last != .distantPast && now.timeIntervalSince(last) >= 3 * 86400 { return .settled }
+        return .active
     }
 }

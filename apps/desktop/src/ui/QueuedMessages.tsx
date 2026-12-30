@@ -54,7 +54,7 @@ function RowAction({
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
-        className="flex size-[22px] rc-icon-button"
+        className="flex size-6 rc-icon-button"
       >
         {children}
       </button>
@@ -240,10 +240,10 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
           Held at rest, since that is why nothing runs; one being edited says so at rest too. A wake is
           never a row (it is one quiet line), and a message another thread sent is not the user's to
           edit. */}
-      <div className="mt-1 flex h-[22px] items-center gap-1.5 text-caption text-fg-muted">
+      <div className="mt-1 flex min-h-6 max-w-full flex-wrap items-center justify-end gap-1.5 text-sub text-fg-muted">
         <span
           className={cx(
-            "flex items-center gap-1",
+            "order-last flex items-center gap-1",
             !held && !editing && !checking && !steeringRow && "rc-meta-reveal",
           )}
         >
@@ -284,7 +284,7 @@ export const QueuedMessageRow = memo(function QueuedMessageRow({
                   <span
                     role="img"
                     aria-label={why}
-                    className="flex size-[22px] items-center justify-center text-fg-faint"
+                    className="flex size-6 items-center justify-center text-fg-faint"
                   >
                     <ArrowUp size={13} />
                   </span>

@@ -1193,6 +1193,7 @@ impl FrameRouter for WorkspaceRouter {
                 });
             }
             RemoteOperation::ListProjects => {
+                let config = self.config.clone();
                 let scan = self.scan();
                 spawn_host(
                     sink,
@@ -1200,7 +1201,8 @@ impl FrameRouter for WorkspaceRouter {
                     false,
                     RemoteErrorCode::Internal,
                     move || {
-                        saved_threads::list_projects(&scan()).map_err(|error| error.to_string())
+                        saved_threads::list_projects(&config, &scan())
+                            .map_err(|error| error.to_string())
                     },
                 );
             }
@@ -1249,44 +1251,30 @@ impl FrameRouter for WorkspaceRouter {
                     },
                 );
             }
-            RemoteOperation::PinThread { session_id } => {
+            RemoteOperation::PinThread { session_id }
+            | RemoteOperation::UnpinThread { session_id }
+            | RemoteOperation::SettleThread { session_id }
+            | RemoteOperation::UnsettleThread { session_id } => {
                 let session_id = session_id.clone();
+                let watch = self.watch.clone();
+                let operation = request.operation.clone();
                 spawn_host(
                     sink,
                     request.request_id.clone(),
                     true,
                     RemoteErrorCode::InvalidRequest,
-                    move || pin_thread(&session_id, true),
-                );
-            }
-            RemoteOperation::UnpinThread { session_id } => {
-                let session_id = session_id.clone();
-                spawn_host(
-                    sink,
-                    request.request_id.clone(),
-                    true,
-                    RemoteErrorCode::InvalidRequest,
-                    move || pin_thread(&session_id, false),
-                );
-            }
-            RemoteOperation::SettleThread { session_id } => {
-                let session_id = session_id.clone();
-                spawn_host(
-                    sink,
-                    request.request_id.clone(),
-                    true,
-                    RemoteErrorCode::InvalidRequest,
-                    move || settle_thread(&session_id, true),
-                );
-            }
-            RemoteOperation::UnsettleThread { session_id } => {
-                let session_id = session_id.clone();
-                spawn_host(
-                    sink,
-                    request.request_id.clone(),
-                    true,
-                    RemoteErrorCode::InvalidRequest,
-                    move || settle_thread(&session_id, false),
+                    move || {
+                        let result = match operation {
+                            RemoteOperation::PinThread { .. } => pin_thread(&session_id, true),
+                            RemoteOperation::UnpinThread { .. } => pin_thread(&session_id, false),
+                            RemoteOperation::SettleThread { .. } => {
+                                settle_thread(&session_id, true)
+                            }
+                            _ => settle_thread(&session_id, false),
+                        }?;
+                        watch.changed();
+                        Ok(result)
+                    },
                 );
             }
             RemoteOperation::CreateSession { .. } | RemoteOperation::ResumeSession { .. } => {
@@ -1296,11 +1284,7 @@ impl FrameRouter for WorkspaceRouter {
                 // here first, so the app is only ever asked for one this host
                 // allows. With no such share, a session owner is started
                 // below, exactly as before.
-                if let RemoteOperation::CreateSession {
-                    path,
-                    harness,
-                    model,
-                } = &request.operation
+                if let RemoteOperation::CreateSession { path, .. } = &request.operation
                     && self.hub.hosts_threads()
                 {
                     let directory =
@@ -1308,11 +1292,11 @@ impl FrameRouter for WorkspaceRouter {
                     match directory {
                         Ok(directory) => {
                             let mut forwarded = request.clone();
-                            forwarded.operation = RemoteOperation::CreateSession {
-                                path: Some(directory.to_string_lossy().into_owned()),
-                                harness: harness.clone(),
-                                model: model.clone(),
-                            };
+                            if let RemoteOperation::CreateSession { path, .. } =
+                                &mut forwarded.operation
+                            {
+                                *path = Some(directory.to_string_lossy().into_owned());
+                            }
                             if self
                                 .hub
                                 .forward_host_request(device, sink, forwarded)
@@ -1335,8 +1319,13 @@ impl FrameRouter for WorkspaceRouter {
                         }
                     }
                 }
-                if let RemoteOperation::CreateSession { harness, model, .. } = &request.operation
-                    && (harness.is_some() || model.is_some())
+                if let RemoteOperation::CreateSession {
+                    harness,
+                    model,
+                    effort,
+                    ..
+                } = &request.operation
+                    && (harness.is_some() || model.is_some() || effort.is_some())
                 {
                     let mut response = RemoteResponse::error(
                         request.request_id,
@@ -1655,6 +1644,7 @@ mod tests {
                 path: None,
                 harness: None,
                 model: None,
+                effort: None,
             },
         };
         let creation = planned_creation(&request);
@@ -1684,6 +1674,7 @@ mod tests {
                 path: Some("/directory/no/longer/present".into()),
                 harness: None,
                 model: None,
+                effort: None,
             },
         };
         let response = RemoteResponse::new(request.request_id.clone(), RemoteResult::Detached);
@@ -1744,6 +1735,7 @@ mod tests {
                 path: Some(directory.to_string_lossy().into_owned()),
                 harness: None,
                 model: None,
+                effort: None,
             },
         }
     }
@@ -1862,6 +1854,7 @@ mod tests {
                 path: Some(directory.path().to_str().unwrap().into()),
                 harness: Some("claude-code".into()),
                 model: Some("sonnet".into()),
+                effort: Some("high".into()),
             },
         };
         FrameRouter::frame(
@@ -1879,11 +1872,13 @@ mod tests {
                 path,
                 harness,
                 model,
+                effort,
             } => {
                 let resolved = directory.path().canonicalize().unwrap();
                 assert_eq!(path.as_deref(), resolved.to_str(), "the folder is resolved");
                 assert_eq!(harness.as_deref(), Some("claude-code"));
                 assert_eq!(model.as_deref(), Some("sonnet"));
+                assert_eq!(effort.as_deref(), Some("high"));
             }
             other => panic!("the app was asked for {other:?}"),
         }

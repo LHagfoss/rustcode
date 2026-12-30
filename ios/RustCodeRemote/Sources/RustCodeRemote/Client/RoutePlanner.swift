@@ -122,7 +122,7 @@ enum RoutePlanner {
         for route in wireRoutes ?? [] {
             switch route.kind {
             case "relay":
-                if learnedRelay == nil, let valid = RelayDial.validAddress(route.address) {
+                if route.address != ConnectDial.route, learnedRelay == nil, let valid = RelayDial.validAddress(route.address) {
                     learnedRelay = valid
                 }
             case "lan", "overlay", "hostname":

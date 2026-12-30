@@ -1,11 +1,11 @@
 # RustCode Connect private pilot
 
-This Worker connects previously paired devices without hosting an Internet
+This Worker connects devices without hosting an Internet
 listener on the gateway or running a VPS. A Cloudflare Durable Object per
 gateway matches outbound WebSockets. The service sees machine IDs, public
 keys, network metadata, timing and volume. The desktop and CLI still verify
-the gateway's pinned TLS certificate inside the pipe. A phone implementation
-must keep the gateway seal. Cloudflare cannot authenticate as a paired device
+the gateway's pinned TLS certificate inside the pipe. The Swift app verifies the pinned
+gateway and seals its messages inside the pipe. Cloudflare cannot authenticate as a paired device
 using a captured proof.
 
 ## Enable and revoke
@@ -17,7 +17,12 @@ using a captured proof.
 2. The operator verifies the requester and adds the single gateway ID and
    relay public key to the pilot allowlist. No private key, connect code or
    token should be sent to the operator.
-3. Pair directly once, or reconnect an existing paired computer over a
+3. For an iPhone, run `rc remote pair` on the registered gateway and scan
+   the private QR in **Machines → Add Machine**. A current phone and gateway
+   can pair through Connect even with a loopback-only gateway. The temporary
+   invite occupies one of the 64 device slots until the QR is consumed,
+   replaced or expires. The device list refresh can take five seconds.
+   For a computer, pair directly once, or reconnect an existing paired computer over a
    working route. The host advertises Connect after registration. Confirm
    `rc machines route list <machine>` includes the Connect route before
    leaving the network. The remote gateway has to remain online. A previous

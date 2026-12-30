@@ -71,6 +71,7 @@ prompts, messages) is never rewritten.
 | `session_id` | `thread_id` | field |
 | `session` | `thread` | field |
 | `sessions` | `threads` | field, and `kind` of the list push frame |
+| `sidebar_sessions` | `sidebar_threads` | sidebar field in the projects result |
 | `subscribe_sessions`, `list_sessions`, `list_saved_sessions`, `subscribe_saved_sessions` | `subscribe_threads`, `list_threads`, `list_saved_threads`, `subscribe_saved_threads` | operation `type` |
 | `create_session`, `attach_session`, `detach_session`, `resume_session`, `set_session_settings` | `create_thread`, `attach_thread`, `detach_thread`, `resume_thread`, `set_thread_settings` | operation `type` |
 | `sessions`, `saved_sessions`, `saved_sessions_subscribed`, `session_created`, `session_resumed`, `session_settings_updated` | `threads`, `saved_threads`, `saved_threads_subscribed`, `thread_created`, `thread_resumed`, `thread_settings_updated` | result `type` |
@@ -395,15 +396,33 @@ registered with when the code was made. A device that reaches neither
 
 A second optional relay value is exactly
 `rustcode-connect://connect.rustcode.download`. Ignore unsupported relay
-schemes and retain direct routes. Connect requires an existing pairing.
+schemes and retain direct routes. A new gateway QR may include a secret
+`connect_invite` alongside this exact route. It is an independent 32-byte
+Ed25519 seed in unpadded base64url. Its public key joins the gateway's
+allowed keys only while the matching QR challenge is open. An invite
+opens a pipe only. The client must still verify the pinned gateway and
+redeem `credential` inside the sealed session. Generate a fresh device
+signing key on the phone for registration and discard the invite. Never
+store it in the device record. Without an invite, first pair directly.
+
 Use WSS on port 443 at that fixed host, with a verified certificate and
 no redirects. Open `/v1/<gateway_id>/client` with `X-RustCode-Key` set to
-the paired device public key. Receive a JSON text `challenge` containing
+the device public key (the invite public key during first pairing). Receive a JSON text `challenge` containing
 `relay_id` and `challenge`, then send `{"type":"prove","signature":"…"}`
 using the same signed bytes as the self-hosted relay's client role.
 Wait for `{"type":"connected"}`. Only binary frames follow. They form a
 byte stream carrying the gateway's pinned TLS or a sealed gateway WebSocket.
 An outer frame can contain any part of the stream, up to 65536 bytes.
+
+The native phone uses a message mode instead of sending a TLS stream.
+The first binary message is exactly the ASCII string `rustcode-mobile-v1`.
+The host adapter opens the local gateway WebSocket for this pipe. Each
+following binary message in either direction contains one flag byte (0 for
+more, 1 for final) and 1–65535 bytes of a gateway text frame. Reject unknown
+flags, empty chunks and invalid UTF-8 after reassembly. Limit client messages
+to 1 MiB and gateway responses to 4 MiB including the sealing overhead.
+The first text must open the ordinary sealed protocol. The adapter does
+not terminate the seal, and the worker only forwards binary messages.
 Never send a token on the outer connection.
 
 The host uses `/v1/<gateway_id>/member` with its approved relay key and
@@ -1002,6 +1021,13 @@ in its settings log; they do not rewrite host-wide user defaults. Clients
 connected to older hosts must hide or disable these controls when `settings`
 is absent.
 
+Sessions advertising `harness_settings` accept one change per idle request.
+Send the current model and an advertised effort, or a different advertised
+model with `reasoning_effort` set to `default` to use its own effort selection.
+Codex sessions advertising `fast_mode_on` or `fast_mode_off` also accept
+`/fast on` and `/fast off` through `execute_command`. Read the new state
+from the next snapshot.
+
 Session rows may include `turn_count`, counted across the full host transcript
 using logical turn IDs (including the active turn), with unattributed legacy
 user prompts counted separately. Assistant/tool phases and client history
@@ -1075,7 +1101,7 @@ Discovery does not pair a device or grant access; a
 [connection request](#connection-requests) only asks the owner.
 
 Authenticated clients can use `list_directories { path? }` to browse existing
-folders (default `~/`) and `create_session { path?, harness?, model? }` to
+folders (default `~/`) and `create_session { path?, harness?, model?, effort? }` to
 create a session there. The latter returns `session_created { session }`.
 `path` must lie inside the home folder or a configured `[remote] roots`
 folder, or be exactly the `path` of a project `list_projects` reports, wherever
@@ -1226,6 +1252,25 @@ thread's turn runs or waits on the user), `needs_input` (a thread waits on an
 approval or question) and `updated_at`. A folder the desktop app knows before
 its first thread, and the sidebar's manual project order, live only in the app
 and are not listed.
+
+A project may include `icon`, a PNG data URL or a `Symbol:Color` pair from the
+owning desktop. The reply may also include `machine_icon` (a glyph name) and
+`launch_models` (enabled harness IDs mapped to cached model IDs or built-in
+profile names). An empty array means no cached listing for that harness.
+Optional `fast_models` maps harness IDs to the models offering Fast mode.
+Optional `model_labels` maps harness IDs to model IDs and their catalog display names.
+Use the ID for requests even when the displayed name changes.
+Optional `model_efforts` and `model_defaults` use the same keys to give the
+available effort IDs and preferred effort ID. Only send `effort` with a
+listed harness and model that offers that exact level. The desktop validates
+the selection before starting the thread. Omit it on older gateways.
+The optional `sidebar_sessions` supplements creation-ordered history pages
+with recently updated, pinned, snoozed and in-progress threads across pages.
+Merge by session ID without advancing the history cursor.
+The optional `sidebar_folders` array includes each named folder’s `key`,
+`label` and `rank`, even when empty. Membership stays scoped to the connected
+machine. These fields may be omitted to fit the frame. Listing
+projects never starts a harness. The host validates choices at launch.
 
 ```json
 {"protocol_version": 1, "request_id": "req-projects", "operation": {"type": "list_projects"}}
@@ -1417,8 +1462,10 @@ uploads. Send `attachment_id` (1–64 ASCII letters/digits, hyphens or underscor
 `mime_type`, byte `offset`, `total_bytes`, and `data_base64` in an `upload_image`
 operation. Each decoded chunk is at most 128 KiB, each image at most 8 MiB and
 4096 × 4096 pixels. Full image decoding checks the actual format and pixel limits.
-An owner rejects uploads when neither the selected model nor a configured vision
-fallback can handle images; selecting another model does not submit a turn.
+The built-in owner rejects uploads when neither the model nor a vision fallback
+can handle images. External harnesses advertise uploads when they support image
+input. They receive the validated images as ACP content blocks, including for
+queued messages. Steering with images also requires attachment support during a turn.
 
 `image_uploaded` replies contain `attachment_id`, `next_offset`, `total_bytes`,
 and `complete`. Only the final reply includes `prompt_reference`. Append that

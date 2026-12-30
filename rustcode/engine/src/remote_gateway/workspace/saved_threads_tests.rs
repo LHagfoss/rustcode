@@ -106,7 +106,7 @@ fn an_entry_carries_what_the_sidebar_shows() {
         config.path(),
         &pinned,
         "harness.json",
-        serde_json::json!({"harness": "codex", "model": "gpt-5.5"}),
+        serde_json::json!({"harness": "codex", "model": "gpt-5.5", "title": "Current title"}),
     );
     SessionStore::new(config.path())
         .save_session_scheduled_job(&pinned, "nightly")
@@ -136,7 +136,7 @@ fn an_entry_carries_what_the_sidebar_shows() {
     });
 
     let first = find(&entries, &pinned);
-    assert_eq!(first.title, "Pinned and snoozed");
+    assert_eq!(first.title, "Current title");
     assert!(first.pinned);
     assert_eq!(first.status.as_deref(), Some("review"));
     assert!(
@@ -260,7 +260,110 @@ fn a_root_or_the_data_folder_is_no_project() {
 }
 
 #[test]
+fn sidebar_finds_old_threads_with_recent_activity_across_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let now = rfc3339(chrono::Utc::now());
+    let mut entries = vec![listed("settled", None, "done", &now); 101];
+    entries.push(listed("active", None, "idle", &now));
+    entries.push(listed("older", None, "idle", "2020-01-01T00:00:00Z"));
+    let RemoteResult::Projects {
+        sidebar_sessions, ..
+    } = list_projects(dir.path(), &entries).unwrap()
+    else {
+        panic!("expected projects")
+    };
+    assert_eq!(sidebar_sessions, vec![entries[101].clone()]);
+}
+
+#[test]
+fn oversized_catalog_preserves_other_harness_efforts() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path();
+    std::fs::write(
+        config.join("config.toml"),
+        r#"version = 1
+[[harnesses]]
+id = "codex"
+enabled = true
+[[harnesses]]
+id = "pi"
+enabled = true
+"#,
+    )
+    .unwrap();
+    let catalog = serde_json::json!({
+        "fast_tiers_known":true, "claude_cli_aligned":true,
+        "harnesses":{"codex":{"models":[{"id":"astra","name":"Astra","efforts":["low","persistent"],"fast":true}]},
+                     "pi":{"models":[{"id":"large","name":"Large","efforts":["x".repeat(FRAME_BUDGET)]}]}}
+    });
+    std::fs::write(config.join("harness-models.json"), catalog.to_string()).unwrap();
+    let RemoteResult::Projects {
+        model_efforts,
+        fast_models,
+        launch_models,
+        ..
+    } = list_projects(config, &[]).unwrap()
+    else {
+        panic!("projects")
+    };
+    assert_eq!(launch_models["pi"], ["large"]);
+    assert!(!model_efforts.contains_key("pi"));
+    assert_eq!(model_efforts["codex"]["astra"], ["low", "persistent"]);
+    assert_eq!(fast_models["codex"], ["astra"]);
+}
+
+#[test]
+fn projects_include_host_artwork_and_only_enabled_harnesses() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path();
+    std::fs::write(
+        config.join("config.toml"),
+        "version = 1\n[[harnesses]]\nid = \"codex\"\nenabled = true\n",
+    )
+    .unwrap();
+    std::fs::write(
+        config.join("harness-models.json"),
+        r#"{
+        "fast_tiers_known":true, "claude_cli_aligned":true,
+        "harnesses":{"codex":{"models":[{"id":"gpt-6","name":"GPT 6","efforts":["low","ultra"],"default_effort":"low","fast":true}]},
+                     "pi":{"models":[{"id":"hidden","name":"Hidden"}]}}
+    }"#,
+    )
+    .unwrap();
+    crate::threads::appearance::Appearance {
+        machine: Some("server".into()),
+        icons: BTreeMap::from([("/repo".into(), "Code:Blue".into())]),
+    }
+    .apply(config)
+    .unwrap();
+    let entries = [listed("a", Some("/repo"), "idle", "2026-11-01T10:00:00Z")];
+    let RemoteResult::Projects {
+        projects,
+        machine_icon,
+        launch_models,
+        fast_models,
+        model_labels,
+        model_efforts,
+        model_defaults,
+        ..
+    } = list_projects(config, &entries).unwrap()
+    else {
+        panic!("expected projects")
+    };
+    assert_eq!(machine_icon.as_deref(), Some("server"));
+    assert_eq!(projects[0].icon.as_deref(), Some("Code:Blue"));
+    assert_eq!(launch_models.get("codex").unwrap(), &["gpt-6"]);
+    assert!(!launch_models.contains_key("pi"));
+    assert_eq!(model_labels["codex"]["gpt-6"], "GPT 6");
+    assert!(!model_labels.contains_key("pi"));
+    assert_eq!(fast_models["codex"], ["gpt-6"]);
+    assert_eq!(model_efforts["codex"]["gpt-6"], ["low", "ultra"]);
+    assert_eq!(model_defaults["codex"]["gpt-6"], "low");
+}
+
+#[test]
 fn the_project_list_is_bounded() {
+    let config = tempfile::tempdir().unwrap();
     let entries: Vec<_> = (0..MAX_PROJECTS + 20)
         .map(|n| {
             let path = format!("/code/project-{n:04}");
@@ -275,7 +378,8 @@ fn the_project_list_is_bounded() {
     let RemoteResult::Projects {
         projects,
         truncated,
-    } = list_projects(&entries).unwrap()
+        ..
+    } = list_projects(config.path(), &entries).unwrap()
     else {
         panic!("not a projects result");
     };
@@ -284,7 +388,8 @@ fn the_project_list_is_bounded() {
     let RemoteResult::Projects {
         projects,
         truncated,
-    } = list_projects(&entries[..3]).unwrap()
+        ..
+    } = list_projects(config.path(), &entries[..3]).unwrap()
     else {
         panic!("not a projects result");
     };
@@ -405,7 +510,7 @@ async fn a_subscriber_is_answered_then_told_of_each_change() {
         "pin.json",
         serde_json::json!({"pinned": true}),
     );
-    watch.wake.notify_one();
+    watch.changed();
     let RemoteFrame::SavedSessionsChanged(changed) = next_frame(&mut queue).await else {
         panic!("not a change frame");
     };
@@ -414,7 +519,7 @@ async fn a_subscriber_is_answered_then_told_of_each_change() {
     assert!(changed.sessions[0].pinned);
 
     watch.unsubscribe(7);
-    watch.wake.notify_one();
+    watch.changed();
     tokio::time::timeout(Duration::from_secs(10), async {
         while watch.subscribers().running {
             tokio::time::sleep(Duration::from_millis(20)).await;

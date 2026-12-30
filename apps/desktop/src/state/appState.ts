@@ -179,6 +179,7 @@ export interface AppState {
    */
   newThreadHost: string;
   newThreadFolderKey?: string;
+  inheritedFolder?: { key: string; cwd: string; host: string };
   /**
    * Each paired machine's harnesses, models, accounts and defaults, by host id, read over
    * its own connection. A machine's snapshot is read when the **Run on** picker moves

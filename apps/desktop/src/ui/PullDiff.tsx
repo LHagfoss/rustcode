@@ -28,6 +28,7 @@ import { hasShell } from "../lib/shell";
 import { runWordMarks } from "../lib/wordDiff";
 import { appendToComposer } from "../state/composerInsert";
 import type { PatchLine } from "../state/diff";
+import { createPanelMemory, usePanelMemory } from "../state/panelMemory";
 import {
   applyCompletion,
   type CompletionItem,
@@ -45,7 +46,7 @@ import {
   type ThreadAction,
   targetLabel,
 } from "../state/pullConversations";
-import { loadPullDiff } from "../state/pullQueries";
+import { pullDiff, pullDiffError, readPullDiff } from "../state/pullQueries";
 import {
   type Conversation,
   conversationFeedback,
@@ -104,6 +105,7 @@ export function CommentField({
   hint,
   send,
   onCancel,
+  draft,
 }: {
   label: string;
   placeholder: string;
@@ -112,10 +114,13 @@ export function CommentField({
   /** Sends the text; an error string keeps the field open with it. */
   send: (body: string) => Promise<string | null>;
   onCancel: () => void;
+  draft?: { body: string; setBody: (body: string) => void; busy: boolean };
 }) {
-  const [body, setBody] = useState("");
+  const [localBody, setLocalBody] = useState("");
+  const body = draft?.body ?? localBody;
+  const setBody = draft?.setBody ?? setLocalBody;
   const [sending, runSend] = useOp();
-  const busy = opRunning(sending);
+  const busy = Boolean(draft?.busy) || opRunning(sending);
   const error = opError(sending);
   // Completion (issue 3769): `#` lists issues and pull requests, `@` the pull's people.
   const source = useContext(CompletionSource);
@@ -368,6 +373,10 @@ export function ConversationCard({
   );
 }
 
+const fileOpen = createPanelMemory<boolean>();
+const lineDraft = createPanelMemory<{ start: number; end: number; body: string } | null>();
+const linePosting = createPanelMemory<boolean>();
+
 /** One file of the diff: its header, then its lines with conversations under theirs. */
 const PullFile = memo(function PullFile({
   file,
@@ -376,6 +385,7 @@ const PullFile = memo(function PullFile({
   cwd,
   activeConversationId,
   revealVersion,
+  fileScope,
   onOpenLine,
 }: {
   file: PullDiffFile;
@@ -384,25 +394,32 @@ const PullFile = memo(function PullFile({
   cwd: string;
   activeConversationId: number | null;
   revealVersion: number;
+  fileScope: string;
   onOpenLine?: (line: PatchLine) => void;
 }) {
-  const [open, setOpen] = useState(!file.large && file.status !== "D");
+  const [open, setOpen] = usePanelMemory(fileOpen, fileScope, !file.large && file.status !== "D");
   // The lines a new comment is on: clicked on one line's number, shift-clicked on another for a range.
-  const [picked, setPicked] = useState<{ start: number; end: number } | null>(null);
+  const [picked, setPicked] = usePanelMemory(lineDraft, fileScope, null);
+  const [posting, setPosting] = usePanelMemory(linePosting, fileScope, false);
   const target: LineTarget | null = picked
     ? lineTarget(file.path, file.lines, picked.end, picked.start)
     : null;
   // GitHub takes a line comment on a draft or a closed pull request too; it needs the head commit.
   const canComment = Boolean(pull.headSha);
   const pick = (i: number, extend: boolean) =>
-    setPicked((now) => (extend && now ? { start: now.start, end: i } : { start: i, end: i }));
+    setPicked((now) => ({ start: extend && now ? now.start : i, end: i, body: now?.body ?? "" }));
   const comment = async (body: string) => {
     if (!target || !pull.headSha) return "Pick a line of the diff first.";
     const action: ThreadAction = { kind: "comment", commitId: pull.headSha, body, ...target };
-    const done = await actOnThread(cwd, pull, action);
-    if (!done.ok) return done.error;
-    setPicked(null);
-    return null;
+    setPosting(true);
+    try {
+      const done = await actOnThread(cwd, pull, action);
+      if (!done.ok) return done.error;
+      setPicked(null);
+      return null;
+    } finally {
+      setPosting(false);
+    }
   };
   const composerAt = picked ? Math.max(picked.start, picked.end) : -1;
   const placement = useMemo(() => placeConversations(file, conversations), [file, conversations]);
@@ -411,7 +428,7 @@ const PullFile = memo(function PullFile({
     conversations.some((c) => c.path === file.path && c.id === activeConversationId);
   useEffect(() => {
     if (hasActiveConversation && revealVersion > 0) setOpen(true);
-  }, [hasActiveConversation, revealVersion]);
+  }, [hasActiveConversation, revealVersion, setOpen]);
   const canOpen = (line: PatchLine) =>
     Boolean(onOpenLine && file.status !== "D" && line.kind !== "del" && line.new !== undefined);
   const openOnDoubleClick = (e: MouseEvent, line: PatchLine) => {
@@ -493,7 +510,7 @@ const PullFile = memo(function PullFile({
                   >
                     <button
                       type="button"
-                      disabled={!canComment}
+                      disabled={!canComment || posting}
                       onClick={(e) => pick(i, e.shiftKey)}
                       aria-label={`Comment on ${line.kind === "del" ? `base line ${line.old}` : `line ${line.new}`}`}
                       className="group/g relative flex shrink-0 enabled:hover:bg-accent/20 enabled:hover:text-accent"
@@ -561,13 +578,18 @@ const PullFile = memo(function PullFile({
                       />
                     </div>
                   ))}
-                  {i === composerAt && target && (
+                  {i === composerAt && target && picked && (
                     <div className="sticky left-0 w-[100cqi] px-2 py-1 whitespace-normal">
                       <CommentField
                         label={`Comment on ${targetLabel(target)}`}
                         placeholder={`Comment on ${targetLabel(target)}`}
                         hint="Shift-click another line number to comment on a range."
                         send={comment}
+                        draft={{
+                          body: picked.body,
+                          setBody: (body) => setPicked({ ...picked, body }),
+                          busy: posting,
+                        }}
                         onCancel={() => setPicked(null)}
                       />
                     </div>
@@ -589,6 +611,7 @@ export function PullDiff({
   pull,
   detail,
   local = true,
+  onLoaded,
 }: {
   cwd: string;
   /** Where the diff is read: `cwd`, or it on the paired computer (`pullScope`). */
@@ -596,6 +619,7 @@ export function PullDiff({
   pull: PullRequest;
   detail?: PullDetail;
   local?: boolean;
+  onLoaded: (head: string) => void;
 }) {
   // A diff for a pull request already left is dropped, not drawn over the one opened after it.
   const [diff, runLoad] = useOp<PullDiffFile[]>();
@@ -609,11 +633,14 @@ export function PullDiff({
   const pendingScrollId = useRef<number | null>(null);
   useEffect(() => {
     void runLoad(async () => {
-      const answer = await loadPullDiff(scope, pull.number);
-      if (answer.error) throw new Error(`${pullErrorTitle(answer.error.code)}: ${answer.error.message}`);
-      return pullDiffFiles(answer.diff ?? "");
+      await readPullDiff(scope, pull.number, { maxAge: 0 });
+      const error = pullDiffError(scope, pull.number);
+      if (error) throw new Error(`${pullErrorTitle(error.code)}: ${error.message}`);
+      return pullDiffFiles(pullDiff(scope, pull.number) ?? "");
+    }).then((result) => {
+      if (result.status === "done") onLoaded(pull.headSha);
     });
-  }, [scope, pull.number, runLoad]);
+  }, [scope, pull.number, pull.headSha, runLoad, onLoaded]);
   const conversations = useMemo(() => (detail ? reviewConversations(detail) : []), [detail]);
   const orderedConversations = useMemo(
     () => orderedPullConversations(conversations, files ?? []),
@@ -762,6 +789,7 @@ export function PullDiff({
           <PullFile
             key={file.path}
             file={file}
+            fileScope={JSON.stringify([scope, pull.url, pull.number, pull.headSha, file.path])}
             conversations={conversations}
             pull={pull}
             cwd={cwd}

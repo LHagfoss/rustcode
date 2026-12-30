@@ -3209,6 +3209,7 @@ async fn remote_thread_reaches_the_local_app() {
             path: Some(folder_path.display().to_string()),
             harness: Some(crate::harness::BUILTIN_ID.to_owned()),
             model: None,
+            effort: None,
         },
     )
     .await

@@ -126,6 +126,8 @@ pub enum RemoteOperation {
         /// [`host_capability::THREAD_CREATE_OPTIONS`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
     },
     /// As `list_sessions`, then a `sessions` frame on every change.
     SubscribeSessions,
@@ -533,6 +535,25 @@ pub enum RemoteResult {
     /// The answer to `list_projects`.
     Projects {
         projects: Vec<RemoteProject>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine_icon: Option<String>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        launch_models: std::collections::BTreeMap<String, Vec<String>>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        fast_models: std::collections::BTreeMap<String, Vec<String>>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        model_efforts:
+            std::collections::BTreeMap<String, std::collections::BTreeMap<String, Vec<String>>>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        model_defaults:
+            std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        model_labels:
+            std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sidebar_folders: Vec<RemoteSidebarFolder>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sidebar_sessions: Vec<RemoteSavedSession>,
         /// More than [`MAX_PROJECTS`] projects, or more than one frame holds,
         /// exist; the least recently updated were left out.
         truncated: bool,
@@ -1066,9 +1087,18 @@ pub struct RemoteSavedSession {
     pub scheduled_job: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RemoteSidebarFolder {
+    pub key: String,
+    pub label: String,
+    pub rank: i64,
+}
+
 /// One project as `list_projects` and `saved_sessions_changed` report it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemoteProject {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     /// The project's folder, the same value saved threads carry in `project`.
     pub path: String,
     /// The folder's name, as the desktop app's sidebar labels it.
@@ -1769,6 +1799,7 @@ mod tests {
                 path: None,
                 harness: None,
                 model: None,
+                effort: None,
             },
             RemoteOperation::SubscribeSessions,
             RemoteOperation::AttachSession { resume: None },

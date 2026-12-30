@@ -215,11 +215,11 @@ pass the frame pays anyway, which is why removing the whole reveal takes
 
 So the reveal is real but small: under 5 % relative, inside the spread of
 back-to-back runs, and under the 15 % a fix would need to be worth its
-risk. It stays as it is, with no setting and no disabled path. The bigger
-share is the reply's own words being written, styled and painted every
-frame, not the pinning of their animation; a later round that wants those
-points has to come at the streamed block's style and paint, not at
-`pinReveal`.
+risk. That run used small chunks. For larger bursts, adjacent words in
+the same text node that share a start time now share one animation. For
+example, 160 words arriving together use 11 spans because the delay stops
+increasing after 180 ms. To compare with the block fade alone, turn off
+**Settings → Appearance → Effects & layout → Animate streaming text**.
 
 ### Native frame rate
 
@@ -371,3 +371,39 @@ To isolate any remaining WebView2/DWM Mica compositing lag natively on Windows
    `Event Timing` / input-to-paint delay) and Windows Task Manager GPU/DWM
    usage across the three settings. Record whether a key press shows a delayed
    `keydown` → paint frame versus a shortcut never firing `keydown` / `runShortcut`.
+
+## After a desktop freeze
+
+On the computer displaying the window, read the latest local incident.
+For a paired Mac, ask the agent to run this read-only command with
+`run_machine_command` on that Mac, even if the thread runs on a server.
+
+```sh
+file="${RUSTCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/rustcode}/freezes.log"
+if [ -s "$file" ]; then tail -n 1 "$file"; else echo "No recorded freeze"; fi
+```
+
+Use the desktop app's configuration directory if it differs from the shell's.
+On Windows look under `%APPDATA%\rustcode`. Compare the local `recovery`
+timestamp and its UTC offset with the report. An older entry or a missing
+file leaves the incident unconfirmed. Recording requires the foreground
+window to recover. A crash or permanent hang can leave no entry.
+
+- The focused desktop checks every 100 ms. A gap over 250 ms records
+  `lastBeat`, `recovery` and `ui.gapMs`. These bound the stall approximately.
+  Focus and visibility changes reset sampling. Clock jumps and overlapping
+  background monitor pauses over 600 ms suppress likely sleep events.
+- `nativeMaxDelayMs` is the longest overlapping main-thread dispatch delay
+  sampled every 200 ms. A large value suggests the native shell was also
+  delayed. A small value points toward the web view. Null means no evidence.
+- The selected thread's turn and streaming flags bracket the gap. Streaming
+  means an active turn ends in an assistant row. Up to 12 action categories
+  from the gap and preceding five seconds include age at recovery, time to
+  the next frame callback, or completed request duration. Prompt duration
+  includes the turn itself. Adjacent events do not prove causation.
+- Render and style/layout timings cover the tail of the latest overlapping
+  long animation frame when the browser exposes it. Missing measurements
+  are null. Memory in bytes and macOS pressure are sampled after recovery.
+- The local log keeps 400 entries across windows. It excludes text, keys,
+  paths and thread IDs. To clear it, quit the app and delete only
+  `freezes.log` in the configuration directory.

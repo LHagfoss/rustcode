@@ -1,7 +1,8 @@
 import { projectName, type SessionSummary } from "../acp/types";
+import type { AppState } from "./appState";
 import type { FolderShelf } from "./folderShelves";
 import { projectLabel } from "./projectBook";
-import { byProjectName, type ProjectGroup, sidebarProjects } from "./sidebarGroups";
+import { byProjectName, hostOf, type ProjectGroup, sidebarProjects } from "./sidebarGroups";
 import { reorder } from "./sidebarOrder";
 import { PREF, readPref, usePref, writePref } from "./sidebarPrefs";
 
@@ -97,15 +98,32 @@ export function moveFolderMember(from: string, to: string) {
 
 export function matchingFolder(folders: Folder[], path: string) {
   if (!path) return;
+  const exact = folders.filter((f) => f.key !== "unassigned" && f.defaultCwd === path);
+  if (exact.length) return exact.length === 1 ? exact[0] : undefined;
   const name = projectName(path).toLowerCase();
   const matches = folders.filter(
     (f) =>
       f.key !== "unassigned" &&
-      (f.defaultCwd === path ||
-        f.repositoryName?.toLowerCase() === name ||
-        (!f.defaultCwd && f.label.trim().toLowerCase() === name)),
+      (f.repositoryName?.toLowerCase() === name || (!f.defaultCwd && f.label.trim().toLowerCase() === name)),
   );
   return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function automaticFolder(
+  folders: Folder[],
+  {
+    sessions,
+    projectCwd,
+    newThreadHost,
+    inheritedFolder,
+  }: Pick<AppState, "sessions" | "projectCwd" | "newThreadHost" | "inheritedFolder">,
+) {
+  const repo = sessions.find((t) => t.worktree?.repo && t.cwd === projectCwd && hostOf(t) === newThreadHost)
+    ?.worktree?.repo;
+  const match = matchingFolder(folders, repo || projectCwd);
+  if (match) return match;
+  if (inheritedFolder?.cwd === projectCwd && inheritedFolder.host === newThreadHost)
+    return folders.find((f) => f.key === inheritedFolder.key);
 }
 
 export function projectFoldersForThreads(folders: Folder[], items: SessionSummary[]) {

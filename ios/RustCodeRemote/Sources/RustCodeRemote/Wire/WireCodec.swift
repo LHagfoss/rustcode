@@ -44,10 +44,10 @@ public struct WireCodec: RemoteCodec {
 
     public func endpoint(for address: HostAddress) throws -> ConnectionEndpoint {
         var components = URLComponents()
-        components.scheme = "ws"
+        components.scheme = address.securePath == nil ? "ws" : "wss"
         components.host = address.host.contains(":") ? "[\(address.host)]" : address.host
         components.port = address.port
-        components.path = "/"
+        components.path = address.securePath?.rawValue ?? "/"
         guard let url = components.url else {
             throw RemoteError.transport("\(address) is not a usable address.")
         }
@@ -103,12 +103,14 @@ public struct WireCodec: RemoteCodec {
             preconditionFailure("handshake frames are not protocol requests")
         case .listDirectories(let path):
             return WireRequest(requestID: requestID.rawValue, operation: .listDirectories(.init(path: path)))
-        case .createSession(let path, let harness, let model):
-            return WireRequest(requestID: requestID.rawValue, operation: .createSession(.init(path: path, harness: harness, model: model)))
+        case .createSession(let path, let harness, let model, let effort):
+            return WireRequest(requestID: requestID.rawValue, operation: .createSession(.init(path: path, harness: harness, model: model, effort: effort)))
         case .projects:
             return WireRequest(requestID: requestID.rawValue, operation: .listProjects)
         case .organize(let id, let action):
             return WireRequest(requestID: requestID.rawValue, operation: action.operation(id))
+        case .subscribeSavedSessions:
+            return WireRequest(requestID: requestID.rawValue, operation: .subscribeSavedSessions)
         case .subscribeSessions:
             return WireRequest(requestID: requestID.rawValue, operation: .subscribeSessions)
         case .attachSession(let session, let resume):
@@ -525,6 +527,7 @@ public struct WireCodec: RemoteCodec {
             title: info.title,
             workspace: info.workspace ?? "",
             model: info.model,
+            harness: info.harness,
             activity: activity,
             attention: SessionAttention(
                 pendingQuestions: info.attention.question ? 1 : 0,
@@ -532,7 +535,7 @@ public struct WireCodec: RemoteCodec {
             ),
             health: info.health.known == .live ? .healthy : .degraded,
             turnCount: info.turnCount,
-            lastActiveAt: info.lastActiveAt.flatMap(TimingPresentation.date)
+            lastActiveAt: info.lastActiveAt.flatMap(TimingPresentation.date), parentID: info.parent?.sessionID
         )
     }
 
@@ -559,7 +562,9 @@ public struct WireCodec: RemoteCodec {
             openIn: openIn, project: wire.project, flags: ThreadFlags(pinned: wire.pinned ?? false, settled: wire.status == "done"),
             harness: wire.harness, model: wire.model,
             sidebarFolder: wire.sidebarFolder, sidebarKey: wire.sidebarKey,
-            sidebarOrder: wire.sidebarOrder, sidebarPosition: wire.sidebarPosition
+            sidebarOrder: wire.sidebarOrder, sidebarPosition: wire.sidebarPosition,
+            status: wire.status, parentID: wire.parent?.sessionID, scheduledJob: wire.scheduledJob,
+            snoozedUntil: wire.snoozedUntil.flatMap(TimingPresentation.date)
         )
     }
 

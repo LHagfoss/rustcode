@@ -3,7 +3,8 @@ import { create } from "zustand";
 import { projectName } from "../acp/types";
 import { writeStorage } from "../lib/storage";
 import { cleanProjectPath } from "../state/orchestration";
-import { openKeyStorage, readQueueStorage, updateQueueStorage } from "../state/queueStorage";
+import { recordProjectIcon } from "../state/projectAppearance";
+import { listStorageKeys, openKeyStorage, readQueueStorage, updateQueueStorage } from "../state/queueStorage";
 import { notifySidebarPrefs, readPref, usePref } from "../state/sidebarPrefs";
 import type { symbols } from "./ProjectSymbol";
 
@@ -19,8 +20,10 @@ export const colors = {
 export type ProjectIcon = { image: string } | { symbol: keyof typeof symbols; color: keyof typeof colors };
 export type IconProject = { path: string; host?: string };
 
+const iconPrefix = "rustcode.sidebar.projectIcon.";
+
 export function iconKey({ path, host }: IconProject) {
-  return `rustcode.sidebar.projectIcon.${JSON.stringify([host || "", cleanProjectPath(path)])}`;
+  return iconPrefix + JSON.stringify([host || "", cleanProjectPath(path)]);
 }
 
 export function validIcon(value: ProjectIcon | null): ProjectIcon | null {
@@ -39,7 +42,19 @@ export const useIconEditor = create<{ edit: Edit | null }>(() => ({ edit: null }
 
 const useSavedIcons = create<Record<string, ProjectIcon | null>>(() => ({}));
 let database: ReturnType<typeof openKeyStorage> | undefined;
-const iconDatabase = () => (database ??= openKeyStorage("rustcode-project-icons"));
+function iconDatabase() {
+  if (!database) {
+    database = openKeyStorage("rustcode-project-icons");
+    void database.then(async (db) => {
+      if (!db) return;
+      const keys = await listStorageKeys(db).catch(() => []);
+      for (const key of keys) {
+        if (typeof key === "string" && key.startsWith(iconPrefix)) void loadIcon(key);
+      }
+    });
+  }
+  return database;
+}
 const reads = new Map<string, Promise<void>>();
 
 async function loadIcon(key: string) {
@@ -49,8 +64,11 @@ async function loadIcon(key: string) {
   const read = iconDatabase().then(async (db) => {
     if (!db) return;
     const value = await readQueueStorage(db, key).catch(() => undefined);
-    if (value !== undefined && !(key in useSavedIcons.getState()))
-      useSavedIcons.setState({ [key]: validIcon(value as ProjectIcon | null) });
+    if (value !== undefined && !(key in useSavedIcons.getState())) {
+      const icon = validIcon(value as ProjectIcon | null);
+      useSavedIcons.setState({ [key]: icon });
+      if (icon || value === null) publishIcon(key, icon);
+    }
   });
   reads.set(key, read);
   return read;
@@ -62,6 +80,7 @@ export async function saveProjectIcon(key: string, icon: ProjectIcon | null) {
     useSavedIcons.setState({ [key]: icon });
     writeStorage(key, null);
   } else if (db || !writeStorage(key, icon ? JSON.stringify(icon) : null)) return false;
+  publishIcon(key, icon);
   notifySidebarPrefs();
   return true;
 }
@@ -82,6 +101,19 @@ export async function openIconEditor(project: IconProject) {
   });
 }
 
+function publishIcon(key: string, icon: ProjectIcon | null) {
+  let parts: unknown;
+  try {
+    parts = JSON.parse(key.slice(iconPrefix.length));
+  } catch {
+    return;
+  }
+  if (!Array.isArray(parts) || parts.length !== 2) return;
+  const [host, path] = parts;
+  if (typeof host !== "string" || typeof path !== "string") return;
+  recordProjectIcon(host, path, !icon ? "" : "image" in icon ? icon.image : `${icon.symbol}:${icon.color}`);
+}
+
 export function useProjectIcon(project?: IconProject) {
   const key = project ? iconKey(project) : "";
   useEffect(() => {
@@ -90,5 +122,9 @@ export function useProjectIcon(project?: IconProject) {
   const saved = useSavedIcons((s) => s[key]);
   const [stored] = usePref<ProjectIcon | null>(key, null);
   const preview = useIconEditor((s) => (s.edit?.key === key ? s.edit.icon : undefined));
-  return preview !== undefined ? preview : saved !== undefined ? saved : validIcon(stored);
+  const persisted = saved !== undefined ? saved : validIcon(stored);
+  useEffect(() => {
+    if (key && saved === undefined && persisted) publishIcon(key, persisted);
+  }, [key, saved, persisted]);
+  return preview !== undefined ? preview : persisted;
 }

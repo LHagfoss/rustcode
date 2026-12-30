@@ -23,6 +23,7 @@ use crate::remote::{RemoteError, RemoteErrorCode, RemoteSessionInfo};
 pub(crate) struct Choice {
     pub harness: String,
     pub model: Option<String>,
+    pub effort: Option<String>,
 }
 
 fn invalid(message: impl Into<String>) -> RemoteError {
@@ -74,6 +75,9 @@ pub(crate) fn choice(ask: &ThreadStart) -> Result<Choice, RemoteError> {
         .map(str::trim)
         .filter(|model| !model.is_empty())
         .map(str::to_owned);
+    if ask.effort.is_some() && model.is_none() {
+        return Err(invalid("an effort requires a model"));
+    }
     if let Some(model) = &model {
         // Only a harness whose models this host already knows can be checked;
         // one that has never listed them takes the value and answers for
@@ -93,8 +97,19 @@ pub(crate) fn choice(ask: &ThreadStart) -> Result<Choice, RemoteError> {
                     .join(", ")
             )));
         }
+        if let Some(effort) = &ask.effort
+            && !listed
+                .iter()
+                .any(|known| known.id == *model && known.efforts.contains(effort))
+        {
+            return Err(invalid("unsupported effort for the selected model"));
+        }
     }
-    Ok(Choice { harness: id, model })
+    Ok(Choice {
+        harness: id,
+        model,
+        effort: ask.effort.clone(),
+    })
 }
 
 /// The folder the thread runs in. The gateway resolved and checked it already;
@@ -123,6 +138,9 @@ fn meta(choice: &Choice) -> Meta {
         && let Some(object) = rustcode.as_object_mut()
     {
         object.insert("model".to_owned(), json!(model));
+        if let Some(effort) = &choice.effort {
+            object.insert("effort".to_owned(), json!(effort));
+        }
     }
     let mut meta = Meta::new();
     meta.insert("rustcode".to_owned(), rustcode);
@@ -229,7 +247,7 @@ async fn external(
         harness: Some(choice.harness.clone()),
         account: None,
         model: choice.model.clone(),
-        effort: None,
+        effort: choice.effort.clone(),
     };
     let response =
         super::harnesses::new_session(&server.external, request, asked, peer, &server.remote)
@@ -313,7 +331,7 @@ mod tests {
             learned.models = Some(vec![harness::HarnessModel {
                 id: "sonnet".into(),
                 name: "Sonnet".into(),
-                efforts: Vec::new(),
+                efforts: vec!["high".into()],
                 default_effort: None,
                 efforts_unknown: false,
                 fast: false,
@@ -322,10 +340,21 @@ mod tests {
         let picked = choice(&ThreadStart {
             harness: Some("claude-code".into()),
             model: Some("sonnet".into()),
+            effort: Some("high".into()),
             ..ThreadStart::default()
         })
         .unwrap();
         assert_eq!(picked.model.as_deref(), Some("sonnet"));
+        assert_eq!(meta(&picked)["rustcode"]["effort"], "high");
+        assert!(
+            choice(&ThreadStart {
+                harness: Some("claude-code".into()),
+                model: Some("sonnet".into()),
+                effort: Some("unknown".into()),
+                ..ThreadStart::default()
+            })
+            .is_err()
+        );
         let error = choice(&ThreadStart {
             harness: Some("claude-code".into()),
             model: Some("sonnet-5".into()),

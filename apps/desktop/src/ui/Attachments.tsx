@@ -122,7 +122,7 @@ export function AttachmentStrip({
   const hiddenCount = Math.max(0, images.length - columns);
   const shown = expanded || !hiddenCount ? images : images.slice(0, columns);
   const thumbnails = shown.map((a, index) => (
-    <div key={a.id} className="group relative min-w-0 rc-in">
+    <div key={a.id} data-thumbnail={a.id} className="group relative min-w-0 rc-in">
       <button
         type="button"
         aria-label={`Open ${a.name}`}

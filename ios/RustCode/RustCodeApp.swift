@@ -12,6 +12,28 @@ struct RustCodeApp: App {
 }
 
 extension RemoteFleet {
+    func machineSymbol(_ id: String) -> String {
+        switch store(for: id)?.machineIcon {
+        case "laptop": return "laptopcomputer"
+        case "server": return "server.rack"
+        case "studio": return "macmini"
+        case "desktop": return "display"
+        case "linux": return "terminal"
+        case "cloud": return "cloud"
+        case "tower": return "macpro.gen3"
+        case "phone": return "iphone"
+        default: break
+        }
+        let name = member(id)?.name ?? store(for: id)?.host?.name ?? ""
+        if name.localizedCaseInsensitiveContains("vps") || name.localizedCaseInsensitiveContains("server") {
+            return "server.rack"
+        }
+        if name.localizedCaseInsensitiveContains("studio") || name.localizedCaseInsensitiveContains("mini") {
+            return "macmini"
+        }
+        return "laptopcomputer"
+    }
+
     func displayName(_ id: String) -> String {
         if let member = member(id), let hub = hub(id) {
             return member.name + " via " + entryName(hub)
@@ -24,11 +46,17 @@ extension RemoteFleet {
     }
 }
 
+struct FirstSend {
+    let id: FleetThread.ID
+    let effort: String
+    let fast: Bool
+}
+
 private struct Inbox: View {
     let demo: Bool
     @State private var newThread: StartLocation?
     @State private var images: [FleetThread.ID: [PromptImage]] = [:]
-    @State private var firstSend: FleetThread.ID?
+    @State private var firstSend: FirstSend?
     @State private var drafts: [FleetThread.ID: String] = [:]
     @Environment(\.scenePhase) private var phase
     @State private var fleet: RemoteFleet?
@@ -51,10 +79,11 @@ private struct Inbox: View {
                     NavigationStack {
                         Group {
                             if let location = newThread {
-                                NewThread(fleet: fleet, location: location, managing: $managing) { id, prompt in
+                                NewThread(fleet: fleet, demo: demo, location: location, managing: $managing) { id, prompt, attachments, effort, fast in
+                                    images[id] = attachments
                                     drafts[id] = prompt
                                     guard newThread?.id == location.id else { return }
-                                    firstSend = prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : id
+                                    firstSend = FirstSend(id: id, effort: effort, fast: fast)
                                     selection = id
                                     newThread = nil
                                     open = false
@@ -81,16 +110,20 @@ private struct Inbox: View {
                             ToolbarItem(placement: .topBarLeading) {
                                 Button("Show Threads", systemImage: "sidebar.left") { open = true }
                             }
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("Machines", systemImage: "desktopcomputer") { managing = true }
+                            if selection == nil || newThread != nil {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button("Machines", systemImage: "laptopcomputer") { managing = true }
+                                }
                             }
                         }
                     }
                 }
+                .composerOverlayHost()
+                .toastHost()
                 .sensoryFeedback(.impact(weight: .light), trigger: open)
                 .sensoryFeedback(.selection, trigger: selection) { _, id in id != nil }
                 .onChange(of: selection) {
-                    if firstSend != selection { firstSend = nil }
+                    if firstSend?.id != selection { firstSend = nil }
                 }
                 .onChange(of: newThread?.id) {
                     if newThread != nil {

@@ -459,6 +459,15 @@ async fn a_prompt_from_a_device_runs_on_the_harness_and_shows_in_the_mirror() {
             prompt: "write notes".to_owned(),
         },
     };
+    let mut invalid = request.clone();
+    invalid.operation = RemoteOperation::SubmitPrompt {
+        prompt: "![image](file:///unowned.png)".into(),
+    };
+    assert!(
+        harness_mutation(&share, &registration, &invalid)
+            .await
+            .is_err()
+    );
     let applied = harness_mutation(&share, &registration, &request)
         .await
         .expect("the device's prompt is accepted");
@@ -582,6 +591,7 @@ fn create_request(request_id: &str, harness: &str) -> RemoteRequest {
             path: Some("/tmp/project".to_owned()),
             harness: Some(harness.to_owned()),
             model: None,
+            effort: None,
         },
     }
 }

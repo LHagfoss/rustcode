@@ -8,8 +8,66 @@ import Testing
         let old = WireCodec.summary(try JSONDecoder().decode(WireSessionInfo.self, from: Data(raw.utf8)))
         #expect(old.displayTitle == "Thread abcdef12")
         #expect(old.turnCount == nil)
-        let current = raw.dropLast() + #", "turn_count":42}"#
-        #expect(WireCodec.summary(try JSONDecoder().decode(WireSessionInfo.self, from: Data(current.utf8))).turnCount == 42)
+        #expect(old.harness == nil)
+        let current = raw.dropLast() + #", "turn_count":42, "harness":"gemini-cli"}"#
+        let summary = WireCodec.summary(try JSONDecoder().decode(WireSessionInfo.self, from: Data(current.utf8)))
+        #expect(summary.turnCount == 42)
+        #expect(summary.harness == "gemini-cli")
+    }
+
+    @Test func pickerNamesRemoveOnlyMatchingProviderTags() {
+        let id = "lithosai/deepseek-ai/DeepSeek-V4.1-Flash-ultra"
+        #expect(modelTitle(id, labels: [id: "DeepSeek V4.1 Flash Ultra (Lithos)"]) == "DeepSeek V4.1 Flash Ultra")
+        #expect(modelTitle("colab-a100/ink", labels: ["colab-a100/ink": "colab-a100/Inkling 2 (Colab G4)"]) == "Inkling 2 (Colab G4)")
+        #expect(modelTitle("custom", labels: ["custom": "A / B\n(recommended)"]) == "A / B (recommended)")
+        #expect(modelTitle("openai/GPT-6.3-Astra") == "GPT 6.3 Astra")
+        #expect(modelTitle("claude-opus-4-8-20260101") == "Opus 4.8")
+        #expect(modelTitle("gpt-oss-120b") == "gpt-oss-120b")
+    }
+
+    @Test func recentModelsUseAvailableDistinctPairsAcrossLiveAndSavedThreads() {
+        let choices = (0...6).map { LaunchChoice(harness: "pi", model: String($0)) }
+        let history = choices.map { choice in
+            SavedSession(id: choice.model, title: "", updatedAt: Date(timeIntervalSince1970: Double(choice.model) ?? 0),
+                         harness: choice.harness, model: choice.model)
+        }
+        let live = SessionSummary(ref: .init(sessionID: "live", registrationEpoch: 1), title: "", workspace: "",
+                                  model: "0", harness: "pi", lastActiveAt: .now)
+        let recent = LaunchChoice.recent(history: history + history, live: [live], available: Set(choices.dropLast()))
+        #expect(recent == [choices[0], choices[5], choices[4], choices[3], choices[2]])
+    }
+
+    @Test func launchModelsKeepMachineOrderAndSeparateHarnesses() {
+        let saved = SavedSession(id: "a", title: "", state: .saved, harness: "pi", model: "gemini-4-neon")
+        let live = SessionSummary(ref: .init(sessionID: "b", registrationEpoch: 1), title: "", workspace: "",
+                                  model: "gemini-4-neon", harness: "gemini-cli")
+        let custom = LaunchChoice(harness: "pi", model: "custom")
+        let groups = LaunchChoice.groups(history: [saved, saved], live: [live, live], including: custom)
+        #expect(groups == [[LaunchChoice(harness: "pi", model: "gemini-4-neon"), custom],
+                           [LaunchChoice(harness: "gemini-cli", model: "gemini-4-neon")]])
+        #expect(LaunchChoice.mark(for: "google/gemini-4-neon", harness: "pi") == "gemini")
+        #expect(LaunchChoice.mark(for: "custom", harness: "pi") == "pi")
+        #expect(LaunchChoice.groups(history: [], live: []).isEmpty)
+    }
+
+    @Test func projectAppearanceAndLaunchCatalogAreOptionalAndScoped() throws {
+        let legacy = try JSONDecoder().decode(WireProjects.self, from: Data(#"{"projects":[]}"#.utf8))
+        #expect(legacy.sidebarFolders == nil && legacy.machineIcon == nil && legacy.launchModels == nil)
+        let raw = #"""
+        {"projects":[{"path":"/repo","name":"Repo","thread_count":1,"running":false,"needs_input":false,"icon":"Globe:Green"}],
+         "sidebar_folders":[{"key":"folder-a","label":"Empty","rank":-10}],
+         "fast_models":{"codex":["gpt-6-astra"]},"machine_icon":"server","launch_models":{"pi":[],"codex":["gpt-6","gpt-6-astra"]}}
+        """#
+        let page = try JSONDecoder().decode(WireProjects.self, from: Data(raw.utf8))
+        #expect(page.sidebarFolders == [WireSidebarFolder(key: "folder-a", label: "Empty", rank: -10)])
+        #expect(page.fastModels?["codex"] == ["gpt-6-astra"])
+        #expect(page.machineIcon == "server" && page.projects.first?.icon == "Globe:Green")
+        let old = SavedSession(id: "a", title: "", state: .saved, harness: "codex", model: "removed")
+        let recent = SavedSession(id: "b", title: "", state: .saved, harness: "pi", model: "custom")
+        let disabled = LaunchChoice(harness: "gemini-cli", model: "gemini-4-neon")
+        let groups = LaunchChoice.groups(history: [old, recent], live: [], catalog: page.launchModels, including: disabled)
+        #expect(groups == [[LaunchChoice(harness: "pi", model: "custom")],
+                           [LaunchChoice(harness: "codex", model: "gpt-6"), LaunchChoice(harness: "codex", model: "gpt-6-astra")]])
     }
 
     @Test func lastActivityDecodesHostTimestampsAndLabelsLikeAMessageList() throws {
@@ -29,6 +87,19 @@ import Testing
         #expect(label(24 * 3600) == "Yesterday")
         #expect(label(3 * 24 * 3600) == "Sunday")
         #expect(label(30 * 24 * 3600) == "14 Sep")
+    }
+
+    @Test func effortSliderStartsAtOffOnlyWhenAdvertised() {
+        #expect(SessionModelChoice.pickerEfforts(["persistent", "ultra", "max", "medium", "low", "xhigh", "high"],
+                                                  current: "medium", harness: "codex") ==
+                ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"])
+        #expect(SessionModelChoice.pickerEfforts([], current: "", harness: "codex") == ["low", "medium", "high", "xhigh"])
+        #expect(SessionModelChoice.effortLabel("default") == "Off")
+        #expect(SessionModelChoice.pickerEfforts(["auto", "high", "low"], current: "default", harness: nil) == ["low", "high"])
+        #expect(SessionModelChoice.pickerEfforts(["none", "default", "low"], current: "", harness: nil) == ["none", "low"])
+        #expect(SessionModelChoice.pickerEfforts(["minimal", "low", "high"], current: "auto", harness: nil) == ["low", "high"])
+        #expect(SessionModelChoice.pickerEfforts(["default"], current: "default", harness: "claude-code") == ["default", "low", "medium", "high", "max"])
+        #expect(SessionModelChoice.pickerEfforts(["low", "ultra"], current: "low", harness: "codex") == ["low", "ultra"])
     }
 
     @Test func settingsCommandUsesExactHostProfileAndEffort() throws {

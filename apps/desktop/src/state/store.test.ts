@@ -1382,9 +1382,9 @@ describe("what a delegated thread may do without asking", () => {
     expect(answer.account).toBe("work");
     expect(useApp.getState().grant).toBeNull();
   });
-  test("Full access and a saved account approval cannot authorize a fallback", async () => {
+  test("a saved account approval cannot authorize a fallback below Full access", async () => {
     const parent = await ready();
-    setPermissionMode(parent, "full");
+    setPermissionMode(parent, "ask");
     await addHarnessAccount("codex", "work", "Paral 2");
     await addHarnessAccount("codex", "home", "Personal 1");
     const startOn = (account: string) =>
@@ -1404,6 +1404,9 @@ describe("what a delegated thread may do without asking", () => {
     resolveGrant("deny");
     expect((await fallback).error).toMatchObject({ code: "denied" });
     expect(useApp.getState().links.links).toHaveLength(count);
+    setPermissionMode(parent, "full");
+    expect((await startOn("home")).account).toBe("home");
+    expect(useApp.getState().grant).toBeNull();
   });
 
   test("fan_out runs one task on each login it names", async () => {
@@ -2227,7 +2230,7 @@ describe("a message sent from the new-thread screen", () => {
     }
   });
 
-  test("folder drafts follow creation order and a second New Thread stays loose", async () => {
+  test("folder drafts follow creation order and a second New Thread matches the default project", async () => {
     await ready();
     const { readFolders, saveFolders } = await import("./threadFolders");
     const { startNewThreadFromContext } = await import("./threadOpen");
@@ -2244,7 +2247,11 @@ describe("a message sent from the new-thread screen", () => {
       saveFolders([...original, { key: "notes", label: "Notes", ids: [older.id, latest.id] }]);
       useApp.setState({ sessions: [older, latest], selectedId: older.id, defaultCwd: "/notes" });
       startNewThreadFromContext();
-      expect(useApp.getState().newThreadFolderKey).toBe("notes");
+      const { automaticFolder } = await import("./threadFolders");
+      const { setProjectCwd } = await import("./threadOpen");
+      expect(automaticFolder(readFolders(), useApp.getState())?.key).toBe("notes");
+      setProjectCwd("/other");
+      expect(automaticFolder(readFolders(), useApp.getState())).toBeUndefined();
       startNewThreadFromContext("notes");
       expect(useApp.getState()).toMatchObject({
         projectCwd: "/notes",
@@ -2252,8 +2259,17 @@ describe("a message sent from the new-thread screen", () => {
         newThreadFolderKey: "notes",
       });
       startNewThreadFromContext();
-      expect(useApp.getState()).toMatchObject({ projectCwd: "/notes", newThreadFolderKey: "unassigned" });
-      expect(await submit("Notes")).toBe(true);
+      expect(useApp.getState()).toMatchObject({ projectCwd: "/notes", newThreadFolderKey: undefined });
+      const sending = submit("Notes");
+      expect(useApp.getState().pendingSetup?.automaticFolderKey).toBe("notes");
+      startNewThreadFromContext();
+      setProjectCwd("/other");
+      expect(useApp.getState().newThreadFolderKey).toBeUndefined();
+      expect(automaticFolder(readFolders(), useApp.getState())).toBeUndefined();
+      expect(await sending).toBe(true);
+      expect(readFolders().find((f) => f.key === "notes")?.ids).toHaveLength(3);
+      startNewThread("/notes", "", "unassigned");
+      expect(await submit("Keep loose")).toBe(true);
       expect(readFolders().find((f) => f.key === "unassigned")?.looseIds).toContain(
         useApp.getState().selectedId!,
       );

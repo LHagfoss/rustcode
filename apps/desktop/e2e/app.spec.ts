@@ -173,21 +173,37 @@ for (const via of ["keyboard", "mouse"]) {
   });
 }
 
-test("compact activity stays expanded after the approved turn finishes", async ({ page }) => {
-  await page.evaluate(() => localStorage.setItem("rustcode.activityDetail", "compact"));
-  await page.reload();
-  await send(page, "Run the checks and edit the greeting");
-  const log = page.getByRole("log");
-  const working = log.getByRole("button", { name: /^Waiting for approval/ });
-  await working.press("Enter");
-  await expect(log.getByRole("list", { name: "Activity history" })).toBeVisible();
-  await page
-    .getByRole("main")
-    .getByRole("button", { name: /^Allow once(?:\s+⏎)?$/ })
-    .click();
-  await expect(log.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
-  const worked = log.getByRole("button", { name: /^Worked/ });
-  await expect(worked).toHaveAttribute("aria-expanded", "true");
-  await worked.press("Enter");
-  await expect(worked).toHaveAttribute("aria-expanded", "false");
+test.describe("compact activity", () => {
+  test.use({
+    storageState: async ({ baseURL }, use) => {
+      if (!baseURL) throw new Error("Activity preferences need the app origin");
+      await use({
+        cookies: [],
+        origins: [
+          {
+            origin: new URL(baseURL).origin,
+            localStorage: [{ name: "rustcode.activityDetail", value: "compact" }],
+          },
+        ],
+      });
+    },
+  });
+
+  test("compact activity stays expanded after the approved turn finishes", async ({ page }) => {
+    await send(page, "Run the checks and edit the greeting");
+    const log = page.getByRole("log");
+    const working = log.getByRole("button", { name: /^Working.*tool call/ });
+    await expect(log.getByRole("status").filter({ hasText: "Waiting for approval" })).toBeVisible();
+    await working.press("Enter");
+    await expect(log.getByRole("list", { name: "Activity history" })).toBeVisible();
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: /^Allow once(?:\s+⏎)?$/ })
+      .click();
+    await expect(log.getByText("Done. I updated the greeting in src/app.ts")).toBeVisible();
+    const worked = log.getByRole("button", { name: /^Worked/ });
+    await expect(worked).toHaveAttribute("aria-expanded", "true");
+    await worked.press("Enter");
+    await expect(worked).toHaveAttribute("aria-expanded", "false");
+  });
 });

@@ -17,9 +17,16 @@ import { delegateStatusInputs, readDelegatePull, stopDelegate } from "../state/h
 import { selectThread, useApp } from "../state/store";
 import { liveRuns, loadWorkflowRuns, useThreadRuns } from "../state/workflows";
 import { HarnessIcon } from "./HarnessIcon";
-import { Bot, Check, Layers, X } from "./icons";
-import { cx, Spinner, Tooltip } from "./primitives";
-import { activityButton, agentCard, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
+import { Bot, Layers, X } from "./icons";
+import { cx, Tooltip } from "./primitives";
+import {
+  activityButton,
+  agentCard,
+  RowChevron,
+  RowMark,
+  stepDetail,
+  TranscriptPair,
+} from "./TranscriptParts";
 
 const WorkflowStatusRow = lazy(() =>
   import("./WorkflowRuns").then((m) => ({ default: m.WorkflowStatusRow })),
@@ -62,55 +69,25 @@ function PanelRow({ row, stop }: { row: DelegateStatusRow; stop: (row: DelegateS
   const stoppable = canStop(row);
   const detail = [runsOn(row), row.branch].filter(Boolean).join(" · ");
   return (
-    <div className="group relative flex min-w-0 shrink-0">
+    <div className="group relative flex min-w-0 shrink-0 items-start gap-2">
       <button type="button" onClick={() => selectThread(row.id)} className={PANEL_ROW}>
-        <RowMark>
-          {row.harness ? <HarnessIcon id={row.harness} name={harnessName} size={14} /> : <Bot size={14} />}
-        </RowMark>
-        <span className="min-w-0 truncate text-callout text-fg-muted">{row.title}</span>
-        {detail && (
-          <span className="hidden min-w-0 shrink-[2] truncate text-caption text-fg-faint group-focus-within:block group-hover:block">
-            {detail}
-          </span>
-        )}
-        <span
-          className={cx(
-            "ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-caption text-fg-faint tabular",
-            stoppable && "group-focus-within:pr-6 group-hover:pr-6 [@media(hover:none)]:pr-6",
-          )}
+        <TranscriptPair
+          icon={
+            row.harness ? <HarnessIcon id={row.harness} name={harnessName} size={16} /> : <Bot size={16} />
+          }
+          title={row.title}
         >
-          <PanelState row={row} />
-        </span>
+          <StateWord row={row} idle={idleText(row.idleMs)} />
+          {detail && <span className="truncate">· {detail}</span>}
+          {row.pull?.pull && <span>{pullText(row.pull)}</span>}
+        </TranscriptPair>
       </button>
       {stoppable && (
-        <span className="absolute top-0.5 right-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+        <span className="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
           <StopButton row={row} stop={stop} />
         </span>
       )}
     </div>
-  );
-}
-
-/** Where a panel row stands: words only for what needs reading, a mark for what is going well. */
-function PanelState({ row }: { row: DelegateStatusRow }) {
-  const pull = row.pull?.pull ? pullText(row.pull) : "";
-  const word = AGENT_WORD[row.state];
-  if (row.state === "needs") return <span className="text-warning">{word}</span>;
-  if (row.state === "failed") return <span className="text-danger">{word}</span>;
-  if (row.state === "stopped") return <span>{word}</span>;
-  return (
-    <>
-      {pull && <span>{pull}</span>}
-      {row.state === "working" ? (
-        <>
-          {idleText(row.idleMs) && <span>{idleText(row.idleMs)}</span>}
-          <Spinner size={10} className="text-accent" />
-        </>
-      ) : (
-        <Check size={14} aria-hidden className="text-success" />
-      )}
-      <span className="sr-only">{word}</span>
-    </>
   );
 }
 
@@ -123,12 +100,13 @@ function StatusLine({ row, onOpen }: { row: DelegateStatusRow; onOpen: (id: stri
       onClick={() => onOpen(row.id)}
       className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-2 py-1 text-left hover:bg-fill-subtle active:bg-fill-strong"
     >
-      <span className="flex min-w-0 items-center gap-2 text-callout">
-        <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", TINT[row.state])} />
-        <span className="min-w-0 truncate">{row.title}</span>
+      <TranscriptPair
+        icon={<span className={cx("size-2 rounded-full", TINT[row.state])} />}
+        title={row.title}
+      >
         <StateWord row={row} idle={idleText(row.idleMs)} />
-      </span>
-      {detail && <span className="truncate pl-4 text-caption text-fg-faint">{detail}</span>}
+        {detail && <span className="truncate">· {detail}</span>}
+      </TranscriptPair>
     </button>
   );
 }
@@ -137,7 +115,7 @@ function StateWord({ row, idle }: { row: DelegateStatusRow; idle: string }) {
   return (
     <span
       className={cx(
-        "ml-auto shrink-0 text-caption",
+        "shrink-0 text-sub",
         row.state === "needs" ? "text-warning" : row.state === "failed" ? "text-danger" : "text-fg-muted",
       )}
     >
@@ -164,7 +142,7 @@ function StopButton({ row, stop }: { row: DelegateStatusRow; stop: (row: Delegat
 
 /**
  * Extra activity without a dedicated transcript card (including a workflow run:
- * its row comes first, always shown, with its own Stop), and folded to one line
+ * its row comes first, always shown, with its own Stop), and folded to a summary
  * until opened: how many delegates there are and what needs the
  * reader in its own tint. Opened, it lists a row per delegate (state, idle time, account and model,
  * branch, pull request and checks) with Open and Stop, scrolled inside a bounded height; Escape folds
@@ -196,8 +174,14 @@ export function DelegateStatusPanel({
       setRows((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
     read();
+    const unsubscribe = useApp.subscribe((state, previous) => {
+      if (state.links.links !== previous.links.links) read();
+    });
     const timer = setInterval(read, REFRESH_MS);
-    return () => clearInterval(timer);
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+    };
   }, [threadId]);
   const rows = allRows.filter((row) => !shownTargets.has(row.id));
   const live = rows.some((row) => row.state === "working" || row.state === "needs");
@@ -237,7 +221,7 @@ export function DelegateStatusPanel({
         setFolded(true);
         header.current?.focus();
       }}
-      className={cx("flex flex-col gap-0.5", live && "w-full min-w-0 max-w-md")}
+      className={cx("flex flex-col gap-0.5", live && "w-full min-w-0 max-w-xl")}
     >
       {active.map((run) => (
         <Suspense key={run.id} fallback={null}>

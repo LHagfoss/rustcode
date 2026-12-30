@@ -16,6 +16,8 @@
 //! from a device shows up in the app and one sent in the app shows up on the
 //! device.
 
+pub(crate) mod settings;
+
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex as StdMutex;
@@ -38,11 +40,10 @@ use crate::controller::ApprovalChoice;
 
 use super::protocol::{
     OwnerHealth, REMOTE_PROTOCOL_VERSION, RemoteAnswer, RemoteApprovalAction, RemoteApprovalBatch,
-    RemoteAttention, RemoteError, RemoteErrorCode, RemoteHistoryPage, RemoteMessage,
-    RemoteMessageTool, RemoteOmitted, RemoteOperation, RemotePendingPrompt,
-    RemotePendingPromptKind, RemoteQuestion, RemoteQuestionOption, RemoteRequest, RemoteResult,
-    RemoteSessionInfo, RemoteSnapshot, RemoteThreadParent, RemoteTool, RemoteToolState, RemoteTurn,
-    RemoteTurnTiming, SessionActivity,
+    RemoteAttention, RemoteError, RemoteErrorCode, RemoteMessage, RemoteMessageTool, RemoteOmitted,
+    RemoteOperation, RemotePendingPrompt, RemotePendingPromptKind, RemoteQuestion,
+    RemoteQuestionOption, RemoteRequest, RemoteResult, RemoteSessionInfo, RemoteSnapshot,
+    RemoteThreadParent, RemoteTool, RemoteToolState, RemoteTurn, RemoteTurnTiming, SessionActivity,
 };
 
 /// Prompts a device may have queued on one thread. Past this the owner says
@@ -111,6 +112,8 @@ struct PendingApproval {
 
 #[derive(Default)]
 struct Mirror {
+    settings: Option<super::RemoteSessionSettings>,
+    fast: Option<bool>,
     history: Vec<ChatMessage>,
     /// Assistant text of the current segment, `<think>` included.
     live: String,
@@ -121,12 +124,13 @@ struct Mirror {
     /// Turns finished on this thread, as the session list counts them.
     turns: u64,
     last_turn: Option<RemoteTurnTiming>,
-    queue: VecDeque<String>,
+    queue: VecDeque<(String, Vec<PathBuf>)>,
     /// Pending permission requests, by the harness's own identities: two can
     /// wait at once, and answering one must not drop the other.
     approvals: Vec<PendingApproval>,
     questions: Vec<PendingQuestion>,
     next_permission: u64,
+    images: bool,
     /// Whether this harness takes a message mid-turn (`_meta.rustcode.steer`).
     can_steer: bool,
     /// Bumped whenever a message is rewritten in place, so a client can tell
@@ -562,6 +566,10 @@ impl HarnessMirror {
     /// Note one update the harness sent, as the tee sink does before the app
     /// sees it.
     pub(crate) fn observe(&self, update: &SessionUpdate) {
+        if let SessionUpdate::ConfigOptionUpdate(change) = update {
+            self.set_options(&change.config_options);
+            return;
+        }
         let mut state = self.lock();
         match update {
             SessionUpdate::AgentMessageChunk(chunk) => {
@@ -662,18 +670,18 @@ impl HarnessMirror {
         self.lock().dirty
     }
 
-    pub(crate) fn take_queue(&self) -> Option<String> {
+    pub(crate) fn take_queue(&self) -> Option<(String, Vec<PathBuf>)> {
         self.lock().queue.pop_front()
     }
 
     /// Queue a prompt for the end of the running turn. `false` when the
     /// device already has as many queued as one thread takes.
-    pub(crate) fn queue(&self, text: String) -> bool {
+    pub(crate) fn queue(&self, text: String, images: Vec<PathBuf>) -> bool {
         let mut state = self.lock();
         if state.queue.len() >= MAX_QUEUED_PROMPTS || self.closed.load(Ordering::Acquire) {
             return false;
         }
-        state.queue.push_back(text);
+        state.queue.push_back((text, images));
         state.touch();
         true
     }
@@ -888,6 +896,10 @@ impl HarnessMirror {
         !state.queue.is_empty() && state.turn.is_none()
     }
 
+    pub(crate) fn enable_images(&self, supported: bool) {
+        self.lock().images = supported;
+    }
+
     /// Whether this harness takes a message mid-turn.
     pub(crate) fn can_steer(&self) -> bool {
         self.lock().can_steer
@@ -955,7 +967,7 @@ impl HarnessMirror {
             state
                 .queue
                 .iter()
-                .map(|text| RemotePendingPrompt {
+                .map(|(text, _)| RemotePendingPrompt {
                     kind: RemotePendingPromptKind::Queue,
                     text: bound_text(text, limits.label_bytes, None),
                 })
@@ -969,16 +981,34 @@ impl HarnessMirror {
             .and_then(|store| store.recovered().ok())
             .and_then(|records| records.iter().find_map(remote_follow_up));
         let awaiting_question = follow_up.is_some() || !state.questions.is_empty();
+        let settings = state.settings.clone().and_then(|mut s| {
+            s.can_change = state.turn.is_none()
+                && state.queue.is_empty()
+                && self.busy.load(Ordering::Acquire) == 0;
+            super::projection::bound_settings(s, limits.frame_bytes / 4)
+        });
+        let mut capabilities = Vec::new();
+        if state.images {
+            capabilities.push("upload_image".to_owned());
+        }
+        if settings.is_some() {
+            capabilities.push("harness_settings".to_owned());
+            if let Some(on) = state.fast {
+                capabilities.push(if on { "fast_mode_on" } else { "fast_mode_off" }.to_owned());
+            }
+        }
         let mut snapshot = RemoteSnapshot {
             commands: Vec::new(),
-            capabilities: Vec::new(),
-            settings: None,
+            capabilities,
+            settings: settings.clone(),
             session: RemoteSessionInfo {
                 session_id: self.session_id.clone(),
                 registration_epoch: registration.registration_epoch,
                 title: self.title.clone(),
                 workspace: Some(self.cwd.display().to_string()),
-                model: self.model.clone(),
+                model: settings
+                    .map(|s| s.selected_model)
+                    .unwrap_or_else(|| self.model.clone()),
                 harness: Some(self.harness.clone()),
                 turn_count: Some(state.turns),
                 last_active_at: state.last_active_at.clone(),
@@ -1146,11 +1176,14 @@ impl HarnessMirror {
                 };
                 let count = (*limit as usize).clamp(1, limits.transcript_items);
                 let start = end.saturating_sub(count);
-                Ok(RemoteResult::History(RemoteHistoryPage {
-                    messages: project_messages(&state.history, &revision, start..end, limits),
-                    next_cursor: (start > 0).then(|| format!("{start}@{revision}")),
-                    history_revision: revision,
-                }))
+                Ok(RemoteResult::History(
+                    super::projection::bounded_history_page(
+                        project_messages(&state.history, &revision, start..end, limits),
+                        revision,
+                        start,
+                        limits,
+                    ),
+                ))
             }
             RemoteOperation::GetContent {
                 content_id,
@@ -1730,9 +1763,9 @@ mod tests {
     fn the_queue_is_bounded_and_dropped_when_sharing_ends() {
         let mirror = mirror();
         for index in 0..MAX_QUEUED_PROMPTS {
-            assert!(mirror.queue(format!("queued {index}")));
+            assert!(mirror.queue(format!("queued {index}"), vec![]));
         }
-        assert!(!mirror.queue("one too many".to_owned()));
+        assert!(!mirror.queue("one too many".to_owned(), vec![]));
         let snapshot = mirror.snapshot(&registration(), 1, &ProjectionLimits::default());
         assert_eq!(snapshot.pending_prompts.len(), MAX_QUEUED_PROMPTS);
         assert_eq!(snapshot.omitted.pending_prompts, 0);
@@ -1753,7 +1786,7 @@ mod tests {
             mirror.note_prompt(&format!("prompt {index} {}", "x".repeat(2_000)));
         }
         for index in 0..40 {
-            mirror.queue(format!("queued {index}"));
+            mirror.queue(format!("queued {index}"), vec![]);
         }
         let limits = ProjectionLimits {
             transcript_items: 40,
@@ -1785,7 +1818,7 @@ mod tests {
                     registration_epoch: Some(3),
                     operation: RemoteOperation::GetHistory {
                         cursor: None,
-                        limit: 2,
+                        limit: 20,
                     },
                 },
                 &limits,
@@ -1794,7 +1827,16 @@ mod tests {
         else {
             panic!("a history page");
         };
-        assert_eq!(page.messages.len(), 2);
+        assert!(super::super::projection::encoded_len(&page) <= limits.frame_bytes);
+        assert_eq!(page.messages.last().unwrap().message_id, "m19");
+        assert_eq!(
+            page.next_cursor,
+            Some(format!(
+                "{}@{}",
+                20 - page.messages.len(),
+                page.history_revision
+            ))
+        );
     }
 
     #[test]
@@ -1895,14 +1937,32 @@ mod tests {
     }
 
     #[test]
+    fn only_image_capable_harnesses_offer_uploads_and_keep_queued_images() {
+        let mirror = mirror();
+        let uploads = || {
+            mirror
+                .snapshot(&registration(), 1, &ProjectionLimits::default())
+                .capabilities
+                .iter()
+                .any(|c| c == "upload_image")
+        };
+        assert!(!uploads());
+        mirror.enable_images(true);
+        assert!(uploads());
+        let paths = vec![PathBuf::from("first.png"), PathBuf::from("second.jpg")];
+        assert!(mirror.queue("see both".into(), paths.clone()));
+        assert_eq!(mirror.take_queue(), Some(("see both".into(), paths)));
+    }
+
+    #[test]
     fn a_queued_prompt_waits_for_the_running_turn() {
         let mirror = mirror();
         assert!(mirror.sync_turn(true));
-        mirror.queue("next".to_owned());
+        mirror.queue("next".to_owned(), vec![]);
         assert!(!mirror.wants_prompt(), "the turn is still running");
         assert!(mirror.sync_turn(false));
         assert!(mirror.wants_prompt());
-        assert_eq!(mirror.take_queue().as_deref(), Some("next"));
+        assert_eq!(mirror.take_queue(), Some(("next".to_owned(), vec![])));
         let snapshot = mirror.snapshot(&registration(), 1, &ProjectionLimits::default());
         assert!(snapshot.pending_prompts.is_empty());
     }

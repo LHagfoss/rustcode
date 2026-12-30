@@ -170,6 +170,14 @@ private func waitUntilCancelled() async throws {
         #expect(merged?.alternates == [nextLAN, lan])
         #expect(merged?.relay == "rustcode-relay://relay.example:17880")
 
+        var custom = base
+        custom.relay = "rustcode-relay://relay.example:17880"
+        #expect(RoutePlanner.mergeLearned(
+            wireRoutes: [WireHostRoute(address: ConnectDial.route, kind: "relay", provider: nil)],
+            connectedAddress: nil,
+            existing: custom
+        ) == nil)
+
         var routed = base
         routed.routingHub = "hub"
         routed.routingMember = "member"
@@ -505,7 +513,7 @@ private func waitUntilCancelled() async throws {
     @Test func storePersistsRoutesLearnedFromAuthenticatedGateway() async throws {
         let lan = HostAddress(host: "192.168.1.20", port: 17879)
         let overlay = HostAddress(host: "100.90.1.2", port: 17879)
-        let reply = #"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","routes":[{"address":"100.90.1.2:17879","kind":"overlay","provider":"netbird"},{"address":"rustcode-relay://relay.example:17880","kind":"relay"}]}"#
+        let reply = #"{"type":"authenticated","protocol_version":1,"gateway_id":"gw","instance_id":"i","device_id":"d","device_name":"phone","host_name":"Updated Mac","routes":[{"address":"100.90.1.2:17879","kind":"overlay","provider":"netbird"},{"address":"rustcode-relay://relay.example:17880","kind":"relay"}]}"#
         let (socket, hostCipher) = try await sealedSocket(response: reply)
         let clientCipher = GatewayCipher(SymmetricKey(data: try Data(gatewayText: "tEa2US4UabLw-vTmwvb2hjVJK2ggSjTMHF08s9-6kB0")))
         let ciphers = CipherBox(client: clientCipher, host: hostCipher)
@@ -523,6 +531,7 @@ private func waitUntilCancelled() async throws {
         store.bootstrap()
         #expect(await waitUntil { store.connection == .connected })
         let saved = try #require(credentials.load())
+        #expect(saved.host.name == "Updated Mac")
         #expect(saved.host.address == lan)
         #expect(saved.alternates == [overlay])
         #expect(saved.relay == "rustcode-relay://relay.example:17880")

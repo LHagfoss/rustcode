@@ -36,7 +36,7 @@ public struct ThreadFlags: Hashable, Sendable {
         self.settled = settled
     }
 
-    mutating func apply(_ action: ThreadAction) {
+    public mutating func apply(_ action: ThreadAction) {
         switch action {
         case .pin, .unpin: pinned = action == .pin
         case .settle, .reopen: settled = action == .settle

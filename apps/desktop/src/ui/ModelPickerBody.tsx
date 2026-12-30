@@ -156,6 +156,11 @@ function EffortSlider({
           }}
           onPointerMove={(event) => {
             if (drag.current?.id === event.pointerId) preview(event.currentTarget, event.clientX);
+            else if (!drag.current) {
+              const { left, width } = event.currentTarget.getBoundingClientRect();
+              const index = Math.round(effortFraction(event.clientX, left, width, maxIdx) * maxIdx);
+              event.currentTarget.title = effortLabel(levels[index] ?? "");
+            }
           }}
           onPointerUp={(event) => {
             const state = drag.current;
@@ -243,26 +248,6 @@ function EffortSlider({
               className="size-7 rounded-full border border-separator bg-fg"
             />
           </div>
-        </div>
-        <div className="mt-1 flex justify-between gap-1">
-          {levels.map((level, i) => (
-            <button
-              type="button"
-              key={level}
-              tabIndex={-1}
-              className={cx(
-                "min-w-0 truncate py-1 hover:text-fg",
-                levels.length > 5 ? "text-[calc(var(--text-caption)-1px)]" : "text-caption",
-                i === activeIdx ? "font-medium text-fg" : "text-fg-muted",
-              )}
-              onClick={() => {
-                track.current?.focus();
-                void commitStep(i);
-              }}
-            >
-              {effortLabel(level)}
-            </button>
-          ))}
         </div>
       </div>
     </MotionRoot>
@@ -413,7 +398,7 @@ export function EffortPickerBody({
         menuKeys(event);
       }}
       style={{
-        width: showLevels ? `min(${Math.max(260, levels.length * 50)}px, calc(100vw - 32px))` : undefined,
+        width: showLevels ? "min(244px, calc(100vw - 32px))" : undefined,
         minWidth: 184,
       }}
       className="scroll-stable min-h-0 flex-1 overscroll-contain p-2"

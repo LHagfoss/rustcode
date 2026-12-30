@@ -111,7 +111,7 @@ the accent marks state (on, selected, linked), it does not shout.
 | xl | 20 | `rounded-xl` | Settings group cards, dialogs, the command palette, large panels, hover cards, toasts |
 | menu | 14 (`xs` + 8) | `rounded-menu` | Menus and popovers use the `xs` step for rows |
 | 2xl | 24 | `rounded-2xl` | The settings panel |
-| composer | 24 | `--rc-composer-radius` | The composer's box: the `2xl` step, around its round controls |
+| composer | 16 | `--rc-composer-radius` | The composer's box (`lg` + 2), around its round controls |
 | 3xl | 30 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
 | full | — | `rounded-full` | Every button: labelled (`Pill`) and icon-only; selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
 
@@ -803,18 +803,16 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   action), not to repeat what the screen already shows (no pin, archive,
   theme, harness-switch or steering notice); an error about a thread's turn
   stays an error card over the composer. No banners.
-- **Title row** — The sidebar shows Search and the sidebar toggle
+- **Title row** — The sidebar shows Search, Settings and the sidebar toggle
   on one line (48px on macOS, 36px elsewhere). On macOS the row starts 8px down
   to align with the main header and leaves room for the traffic lights.
-  The toggle is a 32px round button with an 18px icon, on the right on macOS
-  and the left elsewhere. Search opens the command palette (⌘K or Ctrl+K).
+  The toggle is a 32px round button with an 18px icon, on the right. Search opens the command palette (⌘K or Ctrl+K).
   Sort and filter sit beside Threads. The Settings rail keeps its close button.
   Neither rail repeats the page title. When the sidebar is hidden, the main header
   shows the toggle and Settings.
   The Settings gear shows an amber dot while a paired machine is disconnected.
-  The sidebar footer holds Settings, Pull requests, Issues, Statistics and
-  the installed app version beside the update button (`ui/SidebarFooter.tsx`).
-  Settings › About also shows the version.
+  The sidebar shows an update card at the bottom when a release is available.
+  Settings › About shows the installed version and lets you check manually.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
   anything is pinned, then the Snoozed and Settled shelves at the foot, each a one-line header with
   its count and a chevron that folds it. Pinned has no heading. Every shelf folds on its own and the choice is kept per shelf
@@ -866,6 +864,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Section labels use `fg-muted`. Folder labels use `fg` with an open or closed
   folder icon, status pills, a plain count of remaining threads, then the chevron.
   Both open and folded folders omit zero counts.
+  The Threads heading shows the total and, when active, the working count beside New thread. Hover or focus the controls to reveal Sort and Filter in their place.
   The folder's three-dot button and right-click menu share the same actions.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
@@ -1087,16 +1086,17 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   `splitTokens`). Enter goes on with a list and writes a line in a code block; ⇧⏎ goes on with a
   quote; Tab nests a list item. Settings › Chat › **Format messages as you type** turns it off: the
   field is then the plain textarea it also is until the editor has loaded (`ui/ComposerField.tsx`). Under
-  the field is the card's own row (`28px` controls with 8px corners): a plain
-  attach clip at its start, and at its end the model, the thread's access while it differs from its
+  the field is the card's own row (`28px` controls with 8px corners): a +
+  button at its start, and at its end the model, the thread's access while it differs from its
   default, the microphone and one 32px round button (`ui/ComposerPrimaryActions.tsx`): Send, or while a turn runs
   Stop with an empty field and Queue once there is something to send. No divider sits above
-  it. The model reads as its harness's icon and its name in medium weight, plain on the card,
-  `bg-fill-strong` only while its popover is open; beside it a second, quieter pill names the effort (or, for a harness
-  that sets its own, the login it runs on) and opens a small menu: the model's
-  levels from lowest to highest with its default marked and the current one
-  checked, *Reset to default*, Fast mode as a switch when the model has it, and
-  the harness's logins while it has more than one. The model popover is 360px wide: a
+  it. The + menu opens above its button. When the harness accepts images, opening
+  the menu checks the local clipboard for an image. Selecting its preview adds
+  that image to the draft and animates it into the tray unless Reduce motion is on.
+  The model reads as its harness's icon and its name in medium weight, plain on
+  the card, with `bg-fill-strong` only while its popover is open. The effort pill
+  opens a 244px slider panel with one dot per level and the current value in its
+  header. Fast mode appears below the slider when available. The model popover is 360px wide: a
   rail of harness icons on the left (a tooltip names each, the browsed one is
   filled with a 2px accent mark on its edge, an unavailable one is dimmed and its
   tooltip says why), and beside it a search over that harness's models with the
@@ -1291,9 +1291,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   (`state/fold.ts` `collapseNotices` and `groupStatuses`).
   Nothing else in a turn draws actions: an intermediate reply, a thought and a
   tool row only narrate what the turn does, and none of them holds room for a
-  hover it would answer. A finished turn's footer is its one action row, always
-  in view and never waiting for a hover: 20px high (`h-5`), copy and fork at
-  12px beside the time, then the Changes chip.
+  hover it would answer. A finished turn's footer is its one action row.
+  The time follows any changes chip and precedes the actions, so hidden
+  buttons leave no gap before the timestamp.
   A turn's changes are one line, never two: the completion card
   (`N files changed +A −R ›`, with the checks and the files it opens)
   where the harness reported one, else the checkpoint's `Changes +A −R`

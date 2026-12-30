@@ -18,6 +18,7 @@ import {
 } from "../acp/types";
 import { parseWorktree, type Worktree, worktreeWorkflow } from "../acp/v2";
 import { afterPaint } from "../lib/frame";
+import { noteAction } from "../lib/freezeActions";
 import { dismissOverlays } from "../lib/overlays";
 import { shellCall } from "../lib/shell";
 import { titleFrom } from "../lib/title";
@@ -80,6 +81,7 @@ import {
 import { emptyThread, finishLoad, isRunning, localId, rejoinTurn, type ThreadState } from "./thread";
 import { confirmDetach, renameThread } from "./threadActions";
 import {
+  automaticFolder,
   awaitFolderMatch,
   fileThreads,
   projectFoldersForThreads,
@@ -159,6 +161,7 @@ if (typeof window !== "undefined") {
 }
 
 export function selectThread(id: string | null) {
+  noteAction("navigate");
   // The pending row is not a session: opening it shows the new thread it will become, and sends
   // nothing to the engine with its client id.
   const selection = setupSelection(get(), id);
@@ -173,6 +176,7 @@ export function selectThread(id: string | null) {
       ...viewing,
       ...selection,
       newThreadFolderKey: undefined,
+      inheritedFolder: undefined,
       threads: releaseIdleThreads(s.threads, shown),
       switcherOpen: false,
       settings: null,
@@ -208,28 +212,22 @@ export function startNewThreadFromContext(folderKey?: string) {
     if (folder) return startNewThread(HOME_FOLDER, newThreadHost, folderKey);
   }
   if (!selectedId && !folderKey && s.view.kind === "chat" && !s.settings && !pendingSetup) {
-    return startNewThread(
-      (newThreadHost === LOCAL_HOST && s.defaultCwd) || HOME_FOLDER,
-      newThreadHost,
-      folders.some((f) => f.key !== "unassigned") ? "unassigned" : undefined,
-    );
+    return startNewThread((newThreadHost === LOCAL_HOST && s.defaultCwd) || HOME_FOLDER, newThreadHost);
   }
   if (!selectedId) {
     return startNewThread(
       pendingSetup?.cwd || s.projectCwd || undefined,
       pendingSetup?.host ?? newThreadHost,
       folderKey ?? pendingSetup?.folderKey,
+      pendingSetup?.automaticFolderKey,
     );
   }
   const selected = s.threads[selectedId] ?? sessionById(s, selectedId);
   startNewThread(
     selected?.cwd || s.projectCwd || undefined,
     splitThreadKey(selectedId).host,
-    folderKey ??
-      projectFoldersForThreads(
-        folders,
-        sessions.filter((t) => t.id === selectedId),
-      ).find((f) => f.key !== "unassigned" && f.ids.includes(selectedId))?.key,
+    folderKey,
+    folders.find((f) => f.key !== "unassigned" && f.ids.includes(selectedId))?.key,
   );
 }
 
@@ -265,7 +263,7 @@ export function startFromLatest(items: SessionSummary[], cwd?: string, folderKey
   });
 }
 
-export function startNewThread(cwd?: string, host?: string, folderKey?: string) {
+export function startNewThread(cwd?: string, host?: string, folderKey?: string, inheritedKey?: string) {
   const s = get();
   // An explicit machine wins, and a folder picked on this disk still starts here.
   // A new thread started from a machine's group in the sidebar names it (docs/desktop.md › Several
@@ -300,6 +298,7 @@ export function startNewThread(cwd?: string, host?: string, folderKey?: string) 
     projectCwd,
     newThreadHost: target,
     newThreadFolderKey: folderKey,
+    inheritedFolder: inheritedKey ? { key: inheritedKey, cwd: projectCwd, host: target } : undefined,
     // Each host keeps its own unstarted picker draft: visiting a thread (on this machine or
     // another) and returning to the new-thread screen restores what was picked for this host
     // rather than reverting to a default or to what a thread ran.
@@ -1220,6 +1219,9 @@ export async function createThread(
   const setup = beginSetup(get().pendingSetup, {
     id: localId("setup"),
     folderKey: s.pendingSetup?.folderKey ?? s.newThreadFolderKey,
+    automaticFolderKey:
+      s.pendingSetup?.automaticFolderKey ??
+      (s.newThreadFolderKey ? undefined : automaticFolder(readFolders(), s)?.key),
     text: firstMessage,
     extras: carriesExtras(extras) ? extras : undefined,
     title: titleFrom(firstMessage, 80) || (hasExtras(extras) ? "Image" : "New thread"),
@@ -1241,6 +1243,7 @@ export async function createThread(
   set({
     pendingSetup: setup,
     newThreadFolderKey: undefined,
+    inheritedFolder: undefined,
     ...(replaced ? movedDraft(get(), replaced, setup.id) : {}),
     newThreadPermissionMode: null,
     newWorktree: { on: s.newWorktree.on, branch: "", edited: false },
@@ -1335,7 +1338,8 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
     });
     return null;
   }
-  if (setup.folderKey) saveFolders(fileThreads(readFolders(), setup.folderKey, [id]));
+  const folderKey = setup.folderKey ?? setup.automaticFolderKey;
+  if (folderKey) saveFolders(fileThreads(readFolders(), folderKey, [id]));
   else awaitFolderMatch(id, setup.title, setup.worktree?.repo || setup.cwd);
   const pendingMode = s.newThreadPermissionMode;
   if (pendingMode) {
@@ -1357,6 +1361,7 @@ export async function retryPendingSetup(): Promise<boolean> {
   const setup = beginSetup(failed, {
     id: localId("setup"),
     folderKey: failed.folderKey,
+    automaticFolderKey: failed.automaticFolderKey,
     text: failed.text,
     extras: failed.extras,
     title: failed.title,

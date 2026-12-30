@@ -48,6 +48,15 @@ public actor LiveRemoteClient: RemoteClient {
     private var rosterDeadline: Task<Void, Never>?
     private var roster = AsyncStream<[HubMember]>.makeStream(bufferingPolicy: .bufferingNewest(1))
 
+    private var savedChanges = AsyncStream<WireSavedSessionsChanged>.makeStream()
+
+    func savedUpdates() async throws -> AsyncStream<WireSavedSessionsChanged> {
+        let stream = savedChanges.stream
+        let reply = try await request(.subscribeSavedSessions)
+        guard case .savedSessionsSubscribed = reply else { throw Self.unexpected(reply) }
+        return stream
+    }
+
     func memberUpdates() -> AsyncStream<[HubMember]> { roster.stream }
     private var pending: [UUID: any RemoteTransport] = [:]
     private var attempt = 0
@@ -66,6 +75,7 @@ public actor LiveRemoteClient: RemoteClient {
     private var prefersLAN: Bool?
     private var lastLearned: LearnedRoutes?
 
+    private let makeConnectTransport: @Sendable (ConnectDial) -> any RemoteTransport
     private let fetchChallenge: RelayDial.Fetch
     private let ephemeral: @Sendable () -> Curve25519.KeyAgreement.PrivateKey
     private let routeTiming: RoutePlanner.Timing
@@ -99,7 +109,7 @@ public actor LiveRemoteClient: RemoteClient {
     func alternateClient() -> LiveRemoteClient {
         LiveRemoteClient(protected: protected, codec: codec, requestTimeout: requestTimeout,
                          sessionStartTimeout: sessionStartTimeout, transport: makeTransport,
-                         fetchChallenge: fetchChallenge, ephemeral: ephemeral, installID: installID,
+                         connectTransport: makeConnectTransport, fetchChallenge: fetchChallenge, ephemeral: ephemeral, installID: installID,
                          routeTiming: routeTiming, staggerSleep: staggerSleep, prefersLAN: prefersLAN)
     }
 
@@ -130,6 +140,7 @@ public actor LiveRemoteClient: RemoteClient {
         requestTimeout: Duration = .seconds(20),
         sessionStartTimeout: Duration = .seconds(75),
         transport: @escaping TransportFactory,
+        connectTransport: @escaping @Sendable (ConnectDial) -> any RemoteTransport = { ConnectTransport($0) },
         fetchChallenge: @escaping RelayDial.Fetch = RelayDial.fetch,
         ephemeral: @escaping @Sendable () -> Curve25519.KeyAgreement.PrivateKey = { .init() },
         installID: @escaping @Sendable () -> String? = { nil },
@@ -138,6 +149,7 @@ public actor LiveRemoteClient: RemoteClient {
         prefersLAN: Bool? = nil
     ) {
         self.protected = protected
+        self.makeConnectTransport = connectTransport
         self.fetchChallenge = fetchChallenge
         self.ephemeral = ephemeral
         self.installID = installID
@@ -162,7 +174,7 @@ public actor LiveRemoteClient: RemoteClient {
             }
             let installation = installID()
             let candidates = [target.address] + (qr.alternates ?? []).prefix(4).compactMap { try? HostAddress.parse($0) }
-            let winner = try await raceGateway(candidates, gatewayID: qr.gatewayID, pin: pin, relay: nil) { session, route in
+            let winner = try await raceGateway(candidates, gatewayID: qr.gatewayID, pin: pin, relay: try ConnectDial.invite(qr)) { session, _ in
                 (session, nil)
             }
             let registrationID = UUID()
@@ -176,7 +188,11 @@ public actor LiveRemoteClient: RemoteClient {
                 pending.removeValue(forKey: registrationID)
             }
             do {
-                guard case .direct(let address) = winner.route else { throw RemoteError.notConnected }
+                let address: HostAddress
+                switch winner.route {
+                case .direct(let value): address = value
+                case .relay: address = target.address
+                }
                 var session = winner.value
                 let stored = try await session.register(qr: qr, address: address, name: deviceName, installID: installation)
                 await winner.socket.close()
@@ -236,9 +252,10 @@ public actor LiveRemoteClient: RemoteClient {
                 var session = session
                 let reply = try await session.authenticate(deviceID: host.device.id, key: key)
                 let instance = try await session.startMobile(member: credential.routingMember)
-                let identity = ConnectionIdentity(gatewayID: host.gatewayID, instanceID: instance ?? reply.instanceID,
+                var identity = ConnectionIdentity(gatewayID: host.gatewayID, instanceID: instance ?? reply.instanceID,
                                                   hostName: instance == nil ? reply.hostName : host.name,
                                                   linkExpiresAt: WireCodec.linkExpiry(reply.expiresAt))
+                identity.offersConnect = reply.routes?.contains { $0.kind == "relay" && $0.address == ConnectDial.route } == true
                 let learned = credential.routingMember == nil ? reply.routes : nil
                 return (identity, ActiveSession(session: session, threadNames: reply.wireNames == WireNames.thread, learnedRoutes: learned))
             }
@@ -339,13 +356,13 @@ public actor LiveRemoteClient: RemoteClient {
     }
 
     public func createSession(directory: String?, requestID: RequestID) async throws -> SessionSummary {
-        try await createSession(directory: directory, harness: nil, model: nil, requestID: requestID)
+        try await createSession(directory: directory, harness: nil, model: nil, effort: nil, requestID: requestID)
     }
 
-    public func createSession(directory: String?, harness: String?, model: String?, requestID: RequestID) async throws -> SessionSummary {
+    public func createSession(directory: String?, harness: String?, model: String?, effort: String?, requestID: RequestID) async throws -> SessionSummary {
         mutations.insert(requestID)
         defer { mutations.remove(requestID) }
-        let reply = try await request(.createSession(path: directory, harness: harness, model: model), id: requestID, timeout: sessionStartTimeout)
+        let reply = try await request(.createSession(path: directory, harness: harness, model: model, effort: effort), id: requestID, timeout: sessionStartTimeout)
         guard case .sessionCreated(let session) = reply else { throw Self.unexpected(reply) }
         return session
     }
@@ -403,7 +420,13 @@ public actor LiveRemoteClient: RemoteClient {
     }
 
     public func getHistory(_ session: SessionRef, before cursor: HistoryCursor, limit: Int) async throws -> HistoryPage {
-        let reply = try await request(.getHistory(session, before: cursor, limit: limit))
+        let reply: RemoteReply
+        do {
+            reply = try await request(.getHistory(session, before: cursor, limit: limit))
+        } catch RemoteError.rejected(.other(let code, let message)) where limit > 1 &&
+            (code == "frame_too_large" || (code == "internal" && message == "the answer does not fit in one frame")) {
+            return try await getHistory(session, before: cursor, limit: limit / 2)
+        }
         guard case .history(let page) = reply else { throw Self.unexpected(reply) }
         return page
     }
@@ -531,9 +554,15 @@ public actor LiveRemoteClient: RemoteClient {
         attempt += 1
         let ticket = attempt
         await teardown(with: .connectionClosed)
+        let connect: ConnectDial?
+        if let relay, relay.address == ConnectDial.route {
+            connect = try ConnectDial(machine: gatewayID, key: relay.key)
+        } else {
+            connect = nil
+        }
         let remembered = lastDirect?.gatewayID == gatewayID ? lastDirect?.address : nil
         let steps = RoutePlanner.plan(
-            addresses: addresses,
+            addresses: connect == nil ? addresses : addresses.filter { $0.network != .loopback },
             lastDirect: remembered,
             relay: relay != nil,
             prefersLAN: prefersLAN,
@@ -582,7 +611,8 @@ public actor LiveRemoteClient: RemoteClient {
                 let hasFallback = index + 1 < steps.count
                 let budget = Self.openBudget(hasFallback: hasFallback, timeout: timeout)
                 let id = UUID()
-                let socket = makeTransport()
+                let dial = step.route == .relay ? connect : nil
+                let socket = dial.map(makeConnectTransport) ?? makeTransport()
                 raceSockets[id] = socket
                 pending[id] = socket
 
@@ -603,7 +633,11 @@ public actor LiveRemoteClient: RemoteClient {
                                 return .route(.transportFailure(id: id, error: .notConnected, isRelayChallenge: false))
                             }
                             do {
-                                endpoint = try await relay.endpoint(machine: gatewayID, fetch: fetchChallenge)
+                                if let dial {
+                                    endpoint = dial.endpoint
+                                } else {
+                                    endpoint = try await relay.endpoint(machine: gatewayID, fetch: fetchChallenge)
+                                }
                             } catch is CancellationError {
                                 await socket.close()
                                 return .route(.transportFailure(id: id, error: .connectionClosed, isRelayChallenge: false))
@@ -959,7 +993,9 @@ public actor LiveRemoteClient: RemoteClient {
             replaySnapshotIDs[session] = nil
             updateContinuations.removeValue(forKey: session)?
                 .finish(throwing: RemoteError.sessionClosed(reason))
-        case .gatewayUpdate, .savedSessionsChanged, .unknown:
+        case .savedSessionsChanged(let change):
+            savedChanges.continuation.yield(change)
+        case .gatewayUpdate, .unknown:
             // A newer host may send frames this version does not know. They carry nothing
             // this client could act on.
             break
@@ -993,6 +1029,8 @@ public actor LiveRemoteClient: RemoteClient {
         sealed = nil
         rosterDeadline?.cancel()
         rosterDeadline = nil
+        savedChanges.continuation.finish()
+        savedChanges = AsyncStream<WireSavedSessionsChanged>.makeStream()
         roster.continuation.finish()
         roster = AsyncStream<[HubMember]>.makeStream(bufferingPolicy: .bufferingNewest(1))
         generation += 1

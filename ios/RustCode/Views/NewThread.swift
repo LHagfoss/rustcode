@@ -9,21 +9,23 @@ struct StartLocation: Identifiable {
 
 struct NewThread: View {
     let fleet: RemoteFleet
+    let demo: Bool
     let location: StartLocation
     @Binding var managing: Bool
-    let open: (FleetThread.ID, String) -> Void
+    let open: (FleetThread.ID, String, [PromptImage], String, Bool) -> Void
+    @State private var panel: ComposerPanel?
+    @State private var fast = false
+    @State private var effort = ""
+    @State private var images: [PromptImage] = []
+    @State private var importing = false
     @State private var machine = ""
     @State private var path = ""
     @State private var prompt = ""
-    @State private var harness = ""
-    @State private var model = ""
-    @State private var showingModel = false
+    @State private var choice: LaunchChoice?
     @State private var choosing = false
     @State private var editingPath = false
     @State private var manualPath = ""
     @State private var browsing = false
-    @State private var customHarness = false
-    @State private var customModel = false
     @State private var creating = false
     @State private var failure: String?
     @FocusState private var focused: Bool
@@ -34,28 +36,20 @@ struct NewThread: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: 12) {
-                    if !focused {
-                        Image(systemName: "square.and.pencil")
-                            .font(.system(size: 34, weight: .medium))
-                            .frame(width: 76, height: 76)
-                            .background(.fill.quaternary, in: Circle())
-                        Text("What’s next?").font(.title.bold())
-                        Text("Choose a machine and project. Tap the arrow to send.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                            .frame(maxWidth: 280)
-                    }
+                VStack(spacing: 6) {
+                    Text("What’s next?").font(.title3.weight(.medium))
+                    Text(path.isEmpty ? "Choose a project to get started." : "Describe the task below.")
+                        .font(.title3).foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .containerRelativeFrame(.vertical)
                 .contentShape(Rectangle())
-                .onTapGesture { focused = false }
+                .onTapGesture { focused = false; panel = nil }
             }
             .scrollDismissesKeyboard(.interactively)
-            if let failure {
-                Text(failure).font(.footnote).foregroundStyle(.red)
-            } else if store == nil {
+            .composerBackdrop(panel != nil)
+            if store == nil {
                 Button { managing = true } label: {
                     Label(machine.isEmpty ? "Connect a machine" : fleet.connectionState(machine).label + " · Check connection",
                           systemImage: machine.isEmpty ? "plus.circle" : "wifi.slash")
@@ -64,6 +58,11 @@ struct NewThread: View {
                 .foregroundStyle(.secondary)
             }
             targets
+                .compositingGroup()
+                .blur(radius: panel == nil ? 0 : 9)
+                .opacity(panel == nil ? 1 : 0.6)
+                .allowsHitTesting(panel == nil)
+                .animation(.easeInOut(duration: 0.22), value: panel)
             composer
         }
         .padding(.horizontal, 16)
@@ -75,9 +74,17 @@ struct NewThread: View {
             }
         })
         .disabled(creating)
+        .toastNotice($failure)
+        .onChange(of: modelGroups.first?.first, initial: true) { _, first in
+            if choice == nil { restoreChoice(first) }
+        }
+        .onChange(of: store?.launchModels) {
+            if choice?.available(in: store?.launchModels) != true { restoreChoice(modelGroups.first?.first) }
+        }
+        .onChange(of: choice) { effort = ""; fast = false }
+        .onChange(of: machine) { fast = false }
         .sensoryFeedback(.selection, trigger: machine) { previous, _ in !previous.isEmpty }
         .sensoryFeedback(.selection, trigger: path)
-        .sensoryFeedback(.selection, trigger: showingModel) { _, shown in shown }
         .sensoryFeedback(.impact(weight: .light), trigger: creating) { _, started in started }
         .navigationTitle("New Thread")
         .navigationBarTitleDisplayMode(.inline)
@@ -89,7 +96,6 @@ struct NewThread: View {
                 choose(fleet.gatewayIDs.first ?? "", folder: machine.isEmpty ? path : "")
             }
         }
-        .sheet(isPresented: $showingModel) { launchOptions }
         .alert("Project Path", isPresented: $editingPath) {
             TextField("Default folder", text: $manualPath)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -112,36 +118,6 @@ struct NewThread: View {
         }
     }
 
-    private var launchOptions: some View {
-        NavigationStack {
-            Form {
-                if let store, options {
-                    Section {
-                        choice("Harness", value: $harness, choices: harnesses(store), custom: $customHarness)
-                            .onChange(of: harness) { model = ""; customModel = false }
-                        if !harness.isEmpty {
-                            choice("Model", value: $model, choices: models(store), custom: $customModel)
-                        }
-                    } footer: {
-                        Text("Choose a harness to select a model, or use the machine’s default.")
-                    }
-                } else {
-                    Section {
-                        Label("Default model", systemImage: "checkmark")
-                    } footer: {
-                        Text(store == nil ? "Connect a machine to see its model options." :
-                            "This machine starts with its default model. You can change it after creating the thread if supported.")
-                    }
-                }
-            }
-            .navigationTitle("Model")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { showingModel = false } }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-    }
-
     private var targets: some View {
         HStack(spacing: 8) {
             Menu {
@@ -154,9 +130,9 @@ struct NewThread: View {
                     }
                 }
                 Divider()
-                Button("Manage Machines", systemImage: "desktopcomputer") { managing = true }
+                Button("Manage Machines", systemImage: "laptopcomputer") { managing = true }
             } label: {
-                targetLabel(machine.isEmpty ? "Machine" : fleet.displayName(machine), icon: "desktopcomputer")
+                targetLabel(machine.isEmpty ? "Machine" : fleet.displayName(machine), icon: fleet.machineSymbol(machine))
             }
             .accessibilityLabel("Machine")
             .accessibilityValue(machine.isEmpty ? "None" : fleet.displayName(machine))
@@ -179,7 +155,7 @@ struct NewThread: View {
                 if store != nil {
                     Button("Browse Folders", systemImage: "folder") { browsing = true }
                 } else {
-                    Button("Manage Machines", systemImage: "desktopcomputer") { managing = true }
+                    Button("Manage Machines", systemImage: "laptopcomputer") { managing = true }
                 }
                 Button("Enter Path", systemImage: "keyboard") { manualPath = path; editingPath = true }
             } label: {
@@ -194,91 +170,117 @@ struct NewThread: View {
         .padding(.vertical, 10)
     }
 
-    private struct LaunchChoice: Hashable {
-        let harness: String
-        let model: String
+    private var modelGroups: [[LaunchChoice]] {
+        guard let store else { return [] }
+        return LaunchChoice.groups(history: store.history, live: store.sessions, catalog: store.launchModels, including: choice)
     }
 
-    private var recentChoices: [LaunchChoice] {
-        guard let store, options else { return [] }
-        var seen = Set<LaunchChoice>()
-        return Array(store.history.compactMap { item -> LaunchChoice? in
-            guard let harness = item.harness, !harness.isEmpty, let model = item.model, !model.isEmpty else { return nil }
-            let choice = LaunchChoice(harness: harness, model: model)
-            return seen.insert(choice).inserted ? choice : nil
-        }.prefix(6))
+    private var choiceKey: String { "newThread.model." + machine }
+
+    private func restoreChoice(_ first: LaunchChoice?) {
+        guard options else { return }
+        let saved = UserDefaults.standard.data(forKey: choiceKey).flatMap {
+            try? JSONDecoder().decode(LaunchChoice.self, from: $0)
+        }
+        choice = saved?.available(in: store?.launchModels) == true ? saved : first
     }
 
-    private func use(_ choice: LaunchChoice?) {
-        harness = choice?.harness ?? ""
-        model = choice?.model ?? ""
-        customHarness = false
-        customModel = false
+    private func select(_ model: LaunchChoice) {
+        guard options else {
+            panel = nil
+            failure = "Update RustCode on the machine to start a thread with this model."
+            return
+        }
+        choice = model
+        UserDefaults.standard.set(try? JSONEncoder().encode(model), forKey: choiceKey)
+        panel = nil
     }
+
+    private var offersFast: Bool {
+        guard options, let choice else { return false }
+        return store?.fastModels[choice.harness]?.contains(choice.model) == true
+    }
+
+    private var levels: [String] {
+        if demo { return DemoRemoteClient.efforts }
+        guard let choice else { return [] }
+        return SessionModelChoice.pickerEfforts(advertised, current: initialEffort, harness: choice.harness)
+    }
+
+    private var advertised: [String] {
+        if demo { return DemoRemoteClient.efforts }
+        guard let choice else { return [] }
+        return SessionModelChoice.orderedEfforts(store?.modelEfforts[choice.harness]?[choice.model] ?? [])
+    }
+
+    private var selectedEffort: String {
+        if levels.contains(effort) { return effort }
+        return levels.contains(initialEffort) ? initialEffort : (levels.first ?? "")
+    }
+
+    private var initialEffort: String {
+        if let choice, let preferred = store?.modelDefaults[choice.harness]?[choice.model],
+           advertised.contains(preferred) { return preferred }
+        return ""
+    }
+
+    private var launchTitle: String { choice.map { modelTitle($0.model, labels: store?.modelLabels[$0.harness]) } ?? "Model" }
 
     private var launchPicker: some View {
-        let title = model.isEmpty ? (harness.isEmpty ? "Default model" : harness + " default") : model
-        let label = HStack(spacing: 5) {
-            Image(systemName: harnessIcon(harness))
-            Text(title).lineLimit(1).truncationMode(.middle)
-            Image(systemName: options ? "chevron.down" : "info.circle").font(.caption).foregroundStyle(.secondary)
-        }
-        .font(.subheadline.weight(.medium))
-        .padding(.leading, 10)
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        let choices = recentChoices
-        return Group {
-            if choices.isEmpty {
-                Button { focused = false; showingModel = true } label: { label }
+        ModelControl(panel: $panel, title: launchTitle, effort: selectedEffort, identifier: "start-model") {
+            if let store {
+                ModelList(panel: $panel, groups: modelGroups, store: store, selected: choice, choose: select)
             } else {
-                Menu {
-                    Button("Default model") { use(nil) }
-                    Section("Recently used") {
-                        ForEach(choices, id: \.self) { choice in
-                            Button { use(choice) } label: {
-                                Label(choice.model, systemImage: harnessIcon(choice.harness))
-                                Text(choice.harness)
-                            }
-                        }
-                    }
-                    Button("More Options…") { focused = false; showingModel = true }
-                } label: { label }
+                ContentUnavailableView("Model selection unavailable", systemImage: "desktopcomputer",
+                    description: Text("Connect a machine to see its models."))
             }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier("start-model")
-        .sensoryFeedback(.selection, trigger: model)
     }
 
     private var composer: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            TextField("What would you like to do?", text: $prompt, axis: .vertical)
-                .lineLimit(1...5).focused($focused)
-                .padding(.horizontal, 12).padding(.top, 8)
-                .accessibilityIdentifier("first-message")
-            HStack(spacing: 8) {
-                launchPicker
-                Spacer(minLength: 0)
-                Button { create() } label: {
-                    Group {
-                        if creating {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "arrow.up.circle.fill").font(.system(size: 34))
+        VStack(spacing: 0) {
+            if !images.isEmpty { AttachmentPreviews(images: $images) }
+            VStack(alignment: .leading, spacing: 0) {
+                ComposerInput(placeholder: "Message RustCode", text: $prompt,
+                              images: $images, importing: $importing,
+                              enabled: !creating, notice: $failure)
+                    .focused($focused)
+                    .opacity(panel == nil ? 1 : 0.05)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("first-message")
+                HStack(spacing: 4) {
+                    AttachmentButton(panel: $panel, importing: importing).disabled(images.count >= 4)
+                    launchPicker
+                    Spacer(minLength: 0)
+                    Button { create() } label: {
+                        Group {
+                            if creating {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "arrow.up.circle.fill").font(.system(size: 31))
+                            }
                         }
+                        .frame(width: 44, height: 44)
                     }
-                    .frame(width: 44, height: 44)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Send")
+                    .disabled(!canSend)
+                    .opacity(canSend ? 1 : 0.35)
+                    .accessibilityIdentifier("create-thread")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(prompt.isEmpty ? "Create thread" : "Send")
-                .disabled(creating || store == nil)
-                .accessibilityIdentifier("create-thread")
             }
         }
-        .padding(8)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 28), interactive: true)
+        .padding(5)
+        .glassSurface(in: RoundedRectangle(cornerRadius: 26))
+        .composerPopup($panel) {
+            AttachmentPanel(panel: $panel, images: $images, importing: $importing, notice: $failure)
+            if panel == .effort {
+                EffortPicker(panel: $panel, title: launchTitle, levels: levels, value: selectedEffort, fastMode: offersFast ? $fast : nil) {
+                    effort = $0
+                }
+            }
+        }
     }
 
     private func targetLabel(_ text: String, icon: String) -> some View {
@@ -289,7 +291,7 @@ struct NewThread: View {
         }
         .font(.subheadline.weight(.medium))
         .padding(.horizontal, 12).frame(minHeight: 44)
-        .background(.fill.quaternary, in: Capsule())
+        .glassSurface(in: Capsule(), interactive: true)
     }
 
     private func knownPaths(_ store: RemoteStore) -> [String] {
@@ -300,64 +302,43 @@ struct NewThread: View {
 
     private func choose(_ id: String, folder: String) {
         if id != machine {
+            panel = nil
             machine = id
-            harness = ""
-            model = ""
-            customHarness = false
-            customModel = false
+            choice = nil
+            effort = ""
+            restoreChoice(modelGroups.first?.first)
         }
         path = folder
         failure = nil
     }
 
-    @ViewBuilder
-    private func choice(_ label: String, value: Binding<String>, choices: [String], custom: Binding<Bool>) -> some View {
-        Menu {
-            Button("Use Default") { custom.wrappedValue = false; value.wrappedValue = "" }
-            if !choices.isEmpty {
-                Section("Recently Used") {
-                    ForEach(choices, id: \.self) { item in
-                        Button(item) { custom.wrappedValue = false; value.wrappedValue = item }
-                    }
-                }
-            }
-            Button("Enter ID…") { custom.wrappedValue = true; value.wrappedValue = "" }
-        } label: {
-            LabeledContent(label, value: value.wrappedValue.isEmpty ? "Default" : value.wrappedValue)
-        }
-        if custom.wrappedValue {
-            TextField(label + " ID", text: value).textInputAutocapitalization(.never).autocorrectionDisabled()
-        }
-    }
-
-    private func harnesses(_ store: RemoteStore) -> [String] {
-        Set(store.history.compactMap(\.harness)).sorted()
-    }
-
-    private func models(_ store: RemoteStore) -> [String] {
-        Set(store.history.filter { $0.harness == harness }.compactMap(\.model)).sorted()
+    private var canSend: Bool {
+        !creating && !importing && store != nil && (!options || choice?.available(in: store?.launchModels) == true) &&
+        (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty)
     }
 
     private func create() {
-        guard let store, !creating else { return }
+        guard canSend, let store else { return }
         creating = true
         focused = false
         failure = nil
         let folder = path.trimmingCharacters(in: .whitespacesAndNewlines)
         let target = machine
+        let launch = options ? choice : nil
+        let requested = launch != nil && (advertised.contains(selectedEffort) || !effort.isEmpty) ? selectedEffort : nil
+        let wantsFast = offersFast && fast
         Task {
             defer { creating = false }
             guard fleet.connectedStore(target) === store,
                   await store.createSession(directory: folder.isEmpty ? nil : folder,
-                                            harness: harness.isEmpty ? nil : harness,
-                                            model: model.isEmpty ? nil : model),
+                                            harness: launch?.harness, model: launch?.model, effort: requested),
                   let ref = store.selectedSession?.ref,
                   let thread = fleet.threads.first(where: { $0.id.gatewayID == target && $0.id.session == ref })
             else {
                 failure = store.notice ?? "Creation wasn’t confirmed. Check this machine’s threads before retrying."
                 return
             }
-            open(thread.id, prompt)
+            open(thread.id, prompt, images, demo ? effort : "", wantsFast)
         }
     }
 }

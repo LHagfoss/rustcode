@@ -76,15 +76,11 @@ export function elapsedMs(run: Pick<WorkflowRun, "startedAt" | "finishedAt">, no
 export const currentPhase = (run: Pick<WorkflowRun, "phases">): string | undefined =>
   run.phases[run.phases.length - 1]?.title;
 
-/** `5 of 8 workers done`, with the ones still running and the failures after it. */
+/** `5/8 done`, with the ones still running and the failures after it. */
 export function progressText(run: Pick<WorkflowRun, "calls">): string {
   const { total, running, done, failed } = run.calls;
   if (!total) return "no workers yet";
-  return [
-    `${done} of ${plural(total, "worker")} done`,
-    running ? `${running} running` : "",
-    failed ? `${failed} failed` : "",
-  ]
+  return [`${done}/${total} done`, running ? `${running} running` : "", failed ? `${failed} failed` : ""]
     .filter(Boolean)
     .join(" · ");
 }
@@ -120,9 +116,9 @@ export function workerThread(host: string, worker: Pick<WorkflowWorker, "session
   return worker.sessionId ? threadKey(host, worker.sessionId) : undefined;
 }
 
-/** The status row's one line: `review · verify · 3 of 8 workers done · 2m 5s`. */
+/** The detail under the run title: `verify · 3/8 done · 2m 5s`. */
 export function runLine(run: WorkflowRun, now: number): string {
-  return [runTitle(run), currentPhase(run) ?? "", progressText(run), formatDuration(elapsedMs(run, now))]
+  return [currentPhase(run) ?? "", progressText(run), formatDuration(elapsedMs(run, now))]
     .filter(Boolean)
     .join(" · ");
 }

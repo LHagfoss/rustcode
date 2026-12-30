@@ -3,6 +3,7 @@ import type { SessionSummary } from "../acp/types";
 import { changeFolder } from "./changeFolder";
 import { arrangeFolders, type FolderSection } from "./folderShelves";
 import {
+  automaticFolder,
   dropInGroup,
   fileThreads,
   folderGroups,
@@ -156,6 +157,25 @@ test("repository import reuses matching folders and disambiguates a conflicting 
   const result = repositoryFolders(existing, items);
   expect(result[1]?.ids).toEqual(["y"]);
   expect(result[2]).toMatchObject({ label: "app (2)", ids: ["x"] });
+});
+
+test("drafts prefer a unique exact project and resolve worktrees on the chosen host", () => {
+  const folders = [
+    { key: "a", label: "App", ids: [] },
+    { key: "b", label: "Client", defaultCwd: "/src/app", ids: [] },
+  ];
+  const draft = {
+    sessions: [
+      { id: "work", cwd: "/checkout", host: "remote", worktree: { repo: "/src/app" } },
+    ] as SessionSummary[],
+    projectCwd: "/checkout",
+    newThreadHost: "remote",
+  };
+  expect(automaticFolder(folders, draft)?.key).toBe("b");
+  expect(automaticFolder(folders, { ...draft, newThreadHost: "" })).toBeUndefined();
+  expect(
+    automaticFolder([...folders, { key: "c", label: "Duplicate", defaultCwd: "/src/app", ids: [] }], draft),
+  ).toBeUndefined();
 });
 
 test("unfiled rows follow their repository while explicit moves and loose rows win", () => {

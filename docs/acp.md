@@ -296,7 +296,12 @@ The contract is in [orchestrator.md](orchestrator.md); the requests are:
   logical milliseconds followed by a UUID). Greater stamps win per key.
   A row without its former label or assignment retains a deletion. Desktop
   seeds preexisting layouts at time zero. The serialized layout is bounded
-  to 800 KiB to fit a relay frame. No workspace paths are exchanged.
+  to 800 KiB to fit a relay frame. The replicated rows contain no workspace paths.
+  The desktop can also send a separate optional `appearance` object to the
+  owning machine. Its `machine` is a glyph name and `icons` maps that machine’s
+  project paths to a `Symbol:Color` pair, a PNG data URL (up to 64 × 64),
+  or an empty string to remove the icon. These updates stay in the host’s
+  private `sidebar/appearance.json` (4 MiB limit) and never enter replica rows.
 - `_rustcode/session/show` (`{"session_id", "machine", "shown": bool}`):
   `{"shownOn": {"<fleet id>": bool}}`. Whether the computer with that fleet id
   lists the thread; a computer with no entry lists its own threads only. Kept in

@@ -225,13 +225,26 @@ export const WORKING_WORDS = [
   "Unpacking",
   "Unraveling",
   "Wondering",
+  "Working",
 ] as const;
 
-export function workingLabel(startedAt: number, elapsedMs: number): string {
-  const phase = Math.floor(elapsedMs / 12000);
-  if (phase < 1 || phase % 2 === 0) return "Working…";
-  const first = Math.floor(hash(startedAt) * WORKING_WORDS.length);
-  return `${WORKING_WORDS[(first + Math.floor(phase / 2)) % WORKING_WORDS.length]}…`;
+export function workingLabel(item?: import("../state/thread").TranscriptItem): string {
+  if (item?.kind !== "tool" || (item.status !== "in_progress" && item.status !== "pending"))
+    return "Working…";
+  switch (item.toolKind) {
+    case "execute":
+      return "Running a command…";
+    case "read":
+      return "Reading files…";
+    case "edit":
+      return "Editing files…";
+    case "search":
+      return "Searching…";
+    case "fetch":
+      return "Fetching…";
+    default:
+      return "Working…";
+  }
 }
 
 /** The turn's own word and grid pattern, fixed by its start time so a re-render never reshuffles them. */

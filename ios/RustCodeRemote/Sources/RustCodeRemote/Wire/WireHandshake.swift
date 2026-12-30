@@ -265,7 +265,7 @@ public enum WireGatewayErrorCode: String, Sendable, Equatable, CaseIterable {
 /// What a pairing QR code encodes: compact JSON.
 public struct WirePairingPayload: Codable, Equatable, Sendable {
     public var protocolVersion: UInt32
-    /// `host:port` to dial.
+    /// Direct host and port or secure gateway URL to dial.
     public var address: String
     public var gatewayID: String
     public var credential: String
@@ -273,11 +273,13 @@ public struct WirePairingPayload: Codable, Equatable, Sendable {
     public var alternates: [String]?
     public var sealedKey: String?
     public var relay: String?
+    var connectInvite: String?
 
     enum CodingKeys: String, CodingKey {
         case alternates
         case sealedKey = "sealed_key"
         case relay
+        case connectInvite = "connect_invite"
         case protocolVersion = "protocol_version"
         case address
         case gatewayID = "gateway_id"

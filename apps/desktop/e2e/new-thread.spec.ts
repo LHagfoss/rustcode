@@ -25,6 +25,28 @@ test("starts a new thread in another project folder", async ({ page }) => {
   await expect(main.getByRole("heading", { name: /website \(change folder\)/ })).toBeVisible();
 });
 
+test("shows the matching sidebar folder and keeps explicit choices when projects change", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("menuitem", { name: "Create folders from repositories" }).click();
+  await page.keyboard.press("Escape");
+  const project = page.getByRole("main").getByRole("button", { name: /^Project folder/ });
+  const folder = page.getByRole("combobox", { name: "Sidebar folder" });
+  await project.click();
+  await page.getByRole("menuitem", { name: /^website/ }).click();
+  await project.click();
+  await expect(folder).toHaveText("Auto · website");
+  await folder.click();
+  await page.getByRole("option", { name: "Keep loose" }).click();
+  await page
+    .getByRole("menuitem", { name: /^rustcode/ })
+    .first()
+    .click();
+  await project.click();
+  await expect(folder).toHaveText("Keep loose");
+});
+
 test("runs a new thread in a worktree of its own", async ({ page }) => {
   const main = page.getByRole("main");
   const worktree = main.getByRole("button", { name: "Run in a new worktree" });
@@ -201,4 +223,15 @@ test("switches directly from the account picker to effort and model", async ({ p
     await expect(page.getByRole("menu", { name: "Account" })).toBeHidden();
     await expect(page.getByRole("dialog", { name, exact: true })).toBeVisible();
   }
+});
+
+test("scrolls the effort button in both directions without opening the picker", async ({ page }) => {
+  const effort = page.getByRole("button", { name: "Effort", exact: true });
+  await expect(effort).toHaveText("Medium");
+  await effort.hover();
+  await page.mouse.wheel(0, -100);
+  await expect(effort).toHaveText("High");
+  await page.mouse.wheel(0, 100);
+  await expect(effort).toHaveText("Medium");
+  await expect(page.getByRole("dialog", { name: "Effort" })).toBeHidden();
 });

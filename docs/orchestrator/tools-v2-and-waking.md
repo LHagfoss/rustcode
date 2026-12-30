@@ -106,7 +106,7 @@ the reason (`MAX_DEPTH` in `state/orchestration.ts`); both limits count live
 delegates at every depth and free a slot as soon as one finishes; a message
 that would close a loop — to a thread that already works for the caller,
 directly or further up — is refused; the user can stop any link;
-nothing starts without the user's approval (*Allow for This Thread* / *Allow
+Full access covers starts and account use. Below Full access, starts need approval (*Allow for This Thread* / *Allow
 Once* / *Don't Allow*). A delegated thread's login is never chosen silently when
 the agent named one: an `account` that harness does not list is refused with
 the ids it does list, and an ambiguous one is refused with the ids it matches

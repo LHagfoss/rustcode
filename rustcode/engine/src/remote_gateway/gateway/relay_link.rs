@@ -5,9 +5,10 @@
 
 use super::super::address::{HostRoute, HostRouteKind, MAX_ROUTES};
 use super::super::transport;
-use super::{Arrival, Shared};
+use super::{Arrival, PairingState, Shared};
 use crate::remote_relay::member::{self, Host};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use tokio::net::TcpStream;
 
 /// The `rustcode-relay://host:port` this machine is reachable at now.
@@ -29,12 +30,21 @@ impl RelayRoute {
     /// `payload`, a pairing QR code's JSON, with the relay route as `relay`
     /// while registered, so a phone that scanned it can reach this machine
     /// through the relay.
-    pub(in super::super) fn qr_with_route(&self, payload: String) -> String {
+    pub(in super::super) fn qr_with_route(
+        &self,
+        payload: String,
+        pairing: &mut PairingState,
+    ) -> String {
         let Some(route) = self.lock().clone() else {
             return payload;
         };
         match serde_json::from_str::<serde_json::Value>(&payload) {
             Ok(serde_json::Value::Object(mut fields)) => {
+                if route == rustcode_client::connect::ROUTE
+                    && let Some(seed) = pairing.connect_invite()
+                {
+                    fields.insert("connect_invite".to_owned(), seed.into());
+                }
                 fields.insert("relay".to_owned(), serde_json::Value::String(route));
                 serde_json::Value::Object(fields).to_string()
             }
@@ -61,14 +71,18 @@ pub(super) struct GatewayHost(pub(super) Arc<Shared>);
 
 impl Host for GatewayHost {
     fn allowed_keys(&self) -> Vec<String> {
-        let mut keys: Vec<String> = self
-            .0
-            .state()
+        let state = self.0.state();
+        let mut keys: Vec<String> = state
             .devices
             .list()
             .iter()
             .filter_map(|record| record.public_key.clone())
             .collect();
+        if keys.len() < 64
+            && let Some(invite) = state.pairing.connect_key(Instant::now())
+        {
+            keys.push(invite.to_owned());
+        }
         keys.sort();
         keys.dedup();
         keys
@@ -108,17 +122,57 @@ pub(super) async fn run(shared: Arc<Shared>) {
 
 #[cfg(test)]
 mod tests {
-    use super::RelayRoute;
+    use super::{Instant, PairingState, RelayRoute};
+    use crate::remote_gateway::{handshake::PairingMethod, pairing::CHALLENGE_LIFETIME};
+    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+
+    #[test]
+    fn connect_invite_only_grants_a_pipe_for_the_current_unredeemed_qr() {
+        let now = Instant::now();
+        let mut pairing = PairingState::default();
+        let route = RelayRoute::default();
+        *route.lock() = Some(rustcode_client::connect::ROUTE.to_owned());
+        let offer = pairing.issue(now);
+        let payload = route.qr_with_route("{}".into(), &mut pairing);
+        let qr: serde_json::Value = serde_json::from_str(&payload).unwrap();
+        let seed = URL_SAFE_NO_PAD
+            .decode(qr["connect_invite"].as_str().unwrap())
+            .unwrap();
+        let key = Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
+        let public = URL_SAFE_NO_PAD.encode(key.public_key().as_ref());
+        assert_eq!(pairing.connect_key(now), Some(public.as_str()));
+        assert_eq!(pairing.connect_key(now + CHALLENGE_LIFETIME), None);
+        assert!(
+            pairing
+                .redeem(now, PairingMethod::Credential, &public)
+                .is_err()
+        );
+        pairing
+            .redeem(now, PairingMethod::Credential, offer.credential.expose())
+            .unwrap();
+        assert_eq!(pairing.connect_key(now), None);
+        pairing.issue(now);
+        pairing.connect_invite().unwrap();
+        pairing.issue(now);
+        assert_eq!(pairing.connect_key(now), None);
+    }
 
     #[test]
     fn the_qr_code_names_the_relay_only_while_registered() {
         let payload = r#"{"protocol_version":1,"address":"a:1","gateway_id":"g","credential":"c"}"#;
         let route = RelayRoute::default();
-        assert_eq!(route.qr_with_route(payload.to_owned()), payload);
+        let mut pairing = PairingState::default();
+        pairing.issue(Instant::now());
+        assert_eq!(
+            route.qr_with_route(payload.to_owned(), &mut pairing),
+            payload
+        );
         *route.lock() = Some("rustcode-relay://relay.example.com:17880".to_owned());
         let qr: serde_json::Value =
-            serde_json::from_str(&route.qr_with_route(payload.to_owned())).unwrap();
+            serde_json::from_str(&route.qr_with_route(payload.to_owned(), &mut pairing)).unwrap();
         assert_eq!(qr["relay"], "rustcode-relay://relay.example.com:17880");
+        assert!(qr.get("connect_invite").is_none());
         assert_eq!(qr["gateway_id"], "g");
     }
 }

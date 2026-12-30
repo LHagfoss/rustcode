@@ -177,6 +177,14 @@ export interface ImageFile {
   data: string;
 }
 
+export function recentDownloads(): Promise<string[]> {
+  return invoke("recent_downloads");
+}
+
+export function downloadImage(name: string): Promise<ImageFile> {
+  return invoke("download_image", { name });
+}
+
 /** An image file read by the shell (PNG, JPEG, GIF, WebP, at most 20 MB). */
 export async function readImage(path: string): Promise<ImageFile> {
   return invoke<ImageFile>("read_image", { path });

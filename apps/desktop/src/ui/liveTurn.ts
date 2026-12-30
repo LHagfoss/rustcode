@@ -1,4 +1,5 @@
 import { isActivity, type LiveActivity } from "../state/fold";
+import type { TranscriptItem } from "../state/thread";
 import type { Row } from "./Transcript";
 
 export function listActivityRuns(rows: Row[], detail: "compact" | "detailed") {
@@ -45,6 +46,7 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
   let leading = 0;
   let anchored = false;
   const conversation: Row[] = [];
+  const delegates: Row[] = [];
   const trailing: Row[] = [];
   let steps: LiveActivity[] | undefined;
   for (let i = start; i < rows.length; i++) {
@@ -56,6 +58,8 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
       steps = undefined;
       for (const before of conversation) rows[write++] = before;
       conversation.length = 0;
+      for (const delegate of delegates) rows[write++] = delegate;
+      delegates.length = 0;
       for (const after of trailing) rows[write++] = after;
       trailing.length = 0;
       rows[write++] = row;
@@ -67,6 +71,9 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
       }
       steps = undefined;
       if (expanded) rows[write++] = row;
+    } else if (row.threads) {
+      steps = undefined;
+      delegates.push(row);
     } else if (i === latestThought && item?.kind === "thought") {
       if (!anchored) leading = conversation.length;
       steps = undefined;
@@ -101,7 +108,26 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
     for (let i = 0; i < leading; i++) rows[start + i] = conversation[i]!;
   }
   for (let i = leading; i < conversation.length; i++) rows[write++] = conversation[i]!;
+  for (const delegate of delegates) rows[write++] = delegate;
   for (const row of trailing) rows[write++] = row;
   rows.length = write;
-  return { count, failed, header: anchored ? header : rows.length };
+  return { count, failed, header: rows.length };
+}
+
+export function startsTurn(item: TranscriptItem | undefined) {
+  return (
+    (item?.kind === "user" && !item.steered) ||
+    item?.kind === "turnEnd" ||
+    (item?.kind === "notice" && item.turnStart === "woken")
+  );
+}
+
+export function liveToolCount(items: readonly TranscriptItem[]) {
+  let calls = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    if (startsTurn(item)) break;
+    if (item.kind === "tool") calls++;
+  }
+  return calls;
 }

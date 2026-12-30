@@ -67,6 +67,7 @@ struct LineCodec: RemoteCodec {
         case .pair: "pair"
         case .authenticate: "authenticate"
         case .subscribeSessions: "subscribe"
+        case .subscribeSavedSessions: "subscribe-saved"
         case .listDirectories: "directories"
         case .projects: "projects"
         case .organize(let id, let action): "\(action.rawValue):\(id)"
@@ -74,7 +75,7 @@ struct LineCodec: RemoteCodec {
         case .attachSession(_, let resume):
             resume.map { "attach:\($0.origin.gatewayID)/\($0.origin.instanceID ?? "-")@\($0.lastSequence)" } ?? "attach"
         case .detachSession: "detach"
-        case .getHistory: "history"
+        case .getHistory(_, _, let limit): limit > 10 ? "history-large" : "history"
         case .getContent: "content"
         case .executeCommand: "command"
         case .cancelQuestion: "cancel-question"
@@ -149,6 +150,8 @@ struct LineCodec: RemoteCodec {
         case ("resumed", _): .attached(.resumed, origin: ReplayOrigin(gatewayID: "gw-1", instanceID: "inst-1"))
         case ("content", let text): .content(ContentChunk(contentID: "c", offset: 0, text: text, totalBytes: 1, nextOffset: nil))
         case ("receipt-unknown", _): .failure(.outcomeUnknown())
+        case ("oversize", _): .failure(.rejected(.other(code: "internal", message: "the answer does not fit in one frame")))
+        case ("page", _): .history(HistoryPage(items: [], nextCursor: HistoryCursor("older")))
         case ("mystery", _): .unknown("mystery")
         case ("detached", _): .detached
         case ("receipt", "received"): .receipt(.received)

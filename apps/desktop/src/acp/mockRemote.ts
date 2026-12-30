@@ -466,7 +466,7 @@ export class MockRemote {
           connectAnswer: {
             id,
             deviceName: request.deviceName,
-            instanceId: "mock-gateway-instance-1",
+            instanceId: "mock-instance",
             accepted: true,
             code: "4821-9034",
             expiresInSecs: 120,

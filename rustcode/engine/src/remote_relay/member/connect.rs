@@ -97,5 +97,5 @@ async fn serve_pipe<H: Host>(host: Arc<H>, machine: String, pipe: String) -> Res
         Ok::<_, anyhow::Error>((ws, bridge))
     })
     .await??;
-    ws.forward(bridge).await
+    ws.forward_to_gateway(bridge).await
 }

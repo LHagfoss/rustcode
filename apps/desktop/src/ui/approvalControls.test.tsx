@@ -216,7 +216,7 @@ describe("pending decisions and chat history", () => {
     for (const expanded of [true, false]) {
       const rows = [command, next];
       prepareRequestHistory(rows, { permissions: [install] });
-      expect(compactTurn(rows, 0, expanded)).toEqual({ count: 1, failed: 0, header: 0 });
+      expect(compactTurn(rows, 0, expanded)).toEqual({ count: 1, failed: 0, header: expanded ? 2 : 1 });
       expect(rows[0]?.key).toBe("command");
       expect(rows.some((r) => r.key.startsWith("request-"))).toBe(false);
       expect(rows[1]?.activity?.map((item) => item.id)).toEqual(expanded ? ["next"] : undefined);
@@ -236,7 +236,7 @@ describe("pending decisions and chat history", () => {
     const html = dock([install, edit]);
     expect(count(html, ">Allow once ")).toBe(1);
     expect(html).not.toContain("⏎");
-    expect(count(render(<ApprovalNotice request={install} keys />), "⏎")).toBe(1);
+    expect(count(render(<ApprovalNotice request={edit} keys />), "⏎")).toBe(1);
     expect(html).toContain("2 of 2");
     expect(html).toContain("LoginForm.tsx");
     expect(render(<ApprovalNotice request={install} keys={false} />)).not.toContain("⏎");
@@ -312,6 +312,8 @@ describe("the approval rows of a batch", () => {
     expect(html).toContain("deletes a tree");
     expect(html).toContain("1 of 2");
     expect(html).toContain("Destructive");
+    expect(html).not.toContain("⏎");
+    expect(html).toContain("Esc");
     expect(html).not.toContain("Allow rm -rf");
     expect(html).not.toContain("LoginForm.tsx");
   });

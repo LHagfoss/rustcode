@@ -10,6 +10,7 @@ mod crash_report;
 mod diagnostics;
 mod engine;
 mod engine_mux;
+mod freeze;
 mod git_review;
 mod hub;
 mod install;
@@ -154,6 +155,8 @@ pub fn run() {
             native::project_files,
             native::read_image,
             native::clipboard_image,
+            native::recent_downloads,
+            native::download_image,
             native::thread_image,
             native::attached_files,
             native::path_kinds,
@@ -182,6 +185,7 @@ pub fn run() {
             diagnostics::server_status,
             diagnostics::system_info,
             app_memory::app_memory,
+            freeze::record_freeze,
             service::server_service_status,
             service::server_service_install,
             service::server_link_path,
@@ -276,6 +280,7 @@ pub fn run() {
             sidecar_swap::settle_after_update();
             app.state::<EngineState>().prestart();
             computer_worker_host::start();
+            freeze::monitor(app.handle().clone());
             webview_watch::spawn(app.handle().clone());
             // An AppImage's bundled binary lives in a mount that goes away with the app, so the
             // copy a service runs is refreshed here; the copies outside the app catch up with the
@@ -303,6 +308,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building the RustCode desktop app");
     app.run(|handle, event| {
+        if let RunEvent::WindowEvent {
+            event: tauri::WindowEvent::Focused(focused),
+            ..
+        } = &event
+        {
+            freeze::focus(*focused);
+        }
         // A click on the Dock icon with the window hidden (webview.rs hides it on close).
         #[cfg(target_os = "macos")]
         if let RunEvent::Reopen { .. } = event {

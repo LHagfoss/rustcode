@@ -26,8 +26,12 @@ test("carries the open group past a neighbor by its leading edge", async ({ page
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * 1.9);
     await expect(row).toBeVisible();
     await expect(handle).toHaveAttribute("aria-expanded", "true");
-    expect((await row.boundingBox())!.y).toBeGreaterThan(box.y + box.height * 2);
-    await expect(page.locator("[data-drop-preview]")).toBeVisible();
+    await expect.poll(async () => (await row.boundingBox())!.y).toBeGreaterThan(box.y + box.height * 2);
+    const preview = page.locator("[data-drop-preview][data-gap]");
+    await expect(preview).toBeVisible();
+    const slot = (await preview.boundingBox())!;
+    expect(slot.height).toBeCloseTo((await group.boundingBox())!.height, 0);
+    await expect.poll(async () => (await group.boundingBox())!.y).toBeCloseTo(slot.y, 0);
     if (cancel) {
       await page.keyboard.press("Escape");
       await expect(page.locator("[data-drop-preview]")).toBeHidden();
@@ -117,6 +121,7 @@ test("moving a thread out of a folder opens a gap between loose threads and keep
   const website = page.locator('[data-project-id="folder-b"]');
   const header = website.locator("[data-project-handle]");
   const empty = website.getByText("No threads yet");
+  await page.getByRole("button", { name: "Show empty folders" }).click();
   await header.click({ modifiers: ["Shift"] });
   await expect(website.locator("[data-fold]")).toHaveCSS("overflow", "visible");
   await expect(paired).toBeVisible();
@@ -166,11 +171,8 @@ test("drops directly into pinned, active and settled sections", async ({ page })
   const pinned = page.locator('[data-drop-section="pinned"]');
   const settled = page.locator('[data-shelf="settled"]');
   await expect(row).toBeVisible();
-  await first.hover();
-  await page.mouse.down();
-  await page.mouse.move(10, 10);
-  await page.locator('[data-project-id="drop-pin"]').hover({ force: true });
-  await page.mouse.up();
+  await first.click({ button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "Pin", exact: true }).click();
   await expect(pinned).toBeVisible();
   await row.dragTo(first);
   await expect(pinned.locator("[data-row-id]")).toHaveCount(2);
@@ -394,6 +396,7 @@ test("returning from loose threads keeps the shifted empty folder under the poin
   const header = website.locator("[data-project-handle]");
   const empty = website.getByText("No threads yet");
   await expect(row).toBeVisible();
+  await page.getByRole("button", { name: "Show empty folders" }).click();
   await header.click({ modifiers: ["Shift"] });
   await expect(website.locator("[data-fold]")).toHaveCSS("overflow", "visible");
   await expect(empty).toBeVisible();
@@ -436,7 +439,24 @@ test("dragging selected threads across folders moves the selection in sidebar or
   await source.last().click({ modifiers: ["Meta"] });
   await source.first().click({ modifiers: ["Meta"] });
   await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
-  await source.last().dragTo(target.locator("[data-project-handle]"));
+  await expect(target).toBeHidden();
+  for (const cancel of [true, false]) {
+    await source.last().hover();
+    const box = (await source.last().boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(box.x + 20, box.y + 10);
+    await target.locator("[data-project-handle]").hover();
+    await expect(target).toHaveAttribute("data-drop-into", "");
+    if (cancel) {
+      await source.first().focus();
+      await page.keyboard.press("Escape");
+    }
+    await page.mouse.up();
+    if (cancel) {
+      await expect(target).toBeHidden();
+      await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
+    }
+  }
   const moved = target.locator("[data-row-id]");
   await expect(moved).toHaveCount(2);
   await expect(moved.first()).toHaveAttribute("data-row-id", "mock-thread-1");

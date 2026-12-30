@@ -322,6 +322,18 @@ public final class RemoteFleet {
         refresh()
     }
 
+    public func needsRosterReconnect(_ entry: String) -> Bool {
+        guard !suspended, let store = stores[entry], store.connection == .connected else { return false }
+        return !store.hostCapabilities.contains("mobile_fleet")
+    }
+
+    public func reconnectForRoster(_ entry: String) async {
+        guard needsRosterReconnect(entry), let store = stores[entry] else { return }
+        await store.suspend()
+        guard !suspended, stores[entry] === store else { return }
+        store.resume()
+    }
+
     public func retry(_ gatewayID: String) {
         failed[gatewayID] = nil
         refresh()

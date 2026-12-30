@@ -1,6 +1,6 @@
 //! External-harness remote sharing: prompt mirroring, queueing, and mutations.
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use agent_client_protocol::schema::v1::{
     ContentBlock, RequestPermissionOutcome, RequestPermissionResponse, SessionUpdate, TextContent,
@@ -29,6 +29,32 @@ pub(super) struct HarnessShare {
 }
 
 impl HarnessShare {
+    async fn change_option(
+        &self,
+        id: &str,
+        value: serde_json::Value,
+    ) -> Result<Vec<agent_client_protocol::schema::v1::SessionConfigOption>, RemoteError> {
+        if !self.mirror.accepts_settings() || crate::threads::status::is_active(&self.session_id) {
+            return Err(RemoteError::new(
+                RemoteErrorCode::Busy,
+                "Wait for the current turn to finish.",
+            ));
+        }
+        let options = self.external.set_config(id, value).await.map_err(|_| {
+            RemoteError::new(
+                RemoteErrorCode::InvalidRequest,
+                "The harness rejected this setting.",
+            )
+        })?;
+        self.mirror.set_options(&options);
+        if let Some(clients) = &self.clients {
+            let _ = clients.update(SessionUpdate::ConfigOptionUpdate(
+                agent_client_protocol::schema::v1::ConfigOptionUpdate::new(options.clone()),
+            ));
+        }
+        Ok(options)
+    }
+
     /// Show the app a prompt a device sent, as if it had been typed in the
     /// chat: ACP has no other way to tell a client about a message it did not
     /// send.
@@ -43,13 +69,14 @@ impl HarnessShare {
 
     /// Run one prompt on the harness, as the app's own prompt does, and then
     /// the next one a device queued while it ran.
-    fn start_prompt(self: &Arc<Self>, text: String) {
-        self.start_prompt_with_receipt(text, None);
+    fn start_prompt(self: &Arc<Self>, text: String, images: Vec<PathBuf>) {
+        self.start_prompt_with_receipt(text, images, None);
     }
 
     fn start_prompt_with_receipt(
         self: &Arc<Self>,
         text: String,
+        images: Vec<PathBuf>,
         delivery: Option<crate::acp::queued_prompt::Delivery>,
     ) {
         let busy = if delivery
@@ -79,7 +106,10 @@ impl HarnessShare {
         self.mirror.note_prompt_applied();
         let share = Arc::clone(self);
         tokio::spawn(async move {
-            let blocks = vec![ContentBlock::Text(TextContent::new(text))];
+            let blocks = crate::harness::follow_up::answer_blocks(
+                vec![ContentBlock::Text(TextContent::new(text))],
+                &images,
+            );
             let result =
                 if let Some(receipt) = delivery.as_ref().filter(|receipt| receipt.is_follow_up()) {
                     share
@@ -136,10 +166,10 @@ impl HarnessShare {
             self.start_stored_follow_up();
             return;
         }
-        let Some(text) = self.mirror.take_queue() else {
+        let Some((text, images)) = self.mirror.take_queue() else {
             return;
         };
-        self.start_prompt(text);
+        self.start_prompt(text, images);
     }
 
     pub(super) fn start_stored_follow_up(self: &Arc<Self>) -> bool {
@@ -216,7 +246,7 @@ impl HarnessShare {
                 let _ = clients.update(update);
             }
         }
-        self.start_prompt_with_receipt(text, Some(delivery));
+        self.start_prompt_with_receipt(text, vec![], Some(delivery));
         true
     }
 
@@ -277,7 +307,89 @@ pub(super) async fn harness_mutation(
     request: &RemoteRequest,
 ) -> Result<RemoteResult, RemoteError> {
     share.mirror.check(registration, request)?;
+    let images = |prompt: &str, steer: bool| {
+        let capabilities = crate::harness::capabilities(&share.external.harness);
+        crate::remote::ops::harness_images(
+            &share.session_id,
+            request,
+            prompt,
+            capabilities.images && (!steer || capabilities.steering.attachments),
+        )
+    };
     match &request.operation {
+        RemoteOperation::UploadImage { .. } => {
+            if !crate::harness::capabilities(&share.external.harness).images {
+                return Err(RemoteError::new(
+                    RemoteErrorCode::UnsupportedOperation,
+                    "This harness does not accept images.",
+                ));
+            }
+            crate::remote::ops::upload_image(&share.session_id, request).await
+        }
+        RemoteOperation::SetSessionSettings {
+            model,
+            reasoning_effort,
+        } => {
+            use crate::remote::harness::settings::settings;
+            let options = share.external.config_options().await;
+            let invalid = || {
+                RemoteError::new(
+                    RemoteErrorCode::InvalidRequest,
+                    "Choose an available model or effort.",
+                )
+            };
+            let current = settings(&options).ok_or_else(invalid)?;
+            let updated = if model != &current.selected_model {
+                if reasoning_effort != "default"
+                    || !options.iter().any(|o| {
+                        o.id.0.as_ref() == "model"
+                            && crate::harness::acp_child::select_values(o)
+                                .1
+                                .iter()
+                                .any(|(id, _)| id == model)
+                    })
+                {
+                    return Err(invalid());
+                }
+                share
+                    .change_option("model", serde_json::json!(model))
+                    .await?
+            } else {
+                if !current.models[0]
+                    .reasoning_efforts
+                    .contains(reasoning_effort)
+                {
+                    return Err(invalid());
+                }
+                share
+                    .change_option("effort", serde_json::json!(reasoning_effort))
+                    .await?
+            };
+            Ok(RemoteResult::SessionSettingsUpdated {
+                settings: settings(&updated).ok_or_else(invalid)?,
+            })
+        }
+        RemoteOperation::ExecuteCommand { command }
+            if share.external.harness.id == "codex"
+                && matches!(command.as_str(), "/fast on" | "/fast off") =>
+        {
+            if crate::remote::harness::settings::fast(&share.external.config_options().await)
+                .is_none()
+            {
+                return Err(RemoteError::new(
+                    RemoteErrorCode::UnsupportedOperation,
+                    "Fast mode unavailable.",
+                ));
+            }
+            share
+                .change_option("fast", serde_json::json!(command == "/fast on"))
+                .await?;
+            Ok(RemoteResult::CommandExecuted {
+                command: command.clone(),
+                title: "Fast mode".into(),
+                output: if command == "/fast on" { "on" } else { "off" }.to_owned(),
+            })
+        }
         RemoteOperation::SubmitPrompt { prompt } => {
             if crate::threads::status::is_active(&share.session_id) {
                 return Err(RemoteError::new(
@@ -285,7 +397,7 @@ pub(super) async fn harness_mutation(
                     "a turn is already running on this session",
                 ));
             }
-            share.start_prompt(prompt.clone());
+            share.start_prompt(prompt.clone(), images(prompt, false)?);
             Ok(RemoteResult::PromptAccepted {
                 disposition: PromptDisposition::Started,
             })
@@ -297,7 +409,7 @@ pub(super) async fn harness_mutation(
                     "no turn is running on this session",
                 ));
             }
-            if !share.mirror.queue(prompt.clone()) {
+            if !share.mirror.queue(prompt.clone(), images(prompt, false)?) {
                 return Err(RemoteError::new(
                     RemoteErrorCode::RateLimited,
                     "too many prompts are already queued on this thread",
@@ -314,7 +426,10 @@ pub(super) async fn harness_mutation(
                     "this harness does not accept steering a running turn",
                 ));
             }
-            let blocks = vec![ContentBlock::Text(TextContent::new(prompt.clone()))];
+            let blocks = crate::harness::follow_up::answer_blocks(
+                vec![ContentBlock::Text(TextContent::new(prompt.clone()))],
+                &images(prompt, true)?,
+            );
             if share.external.steer(&blocks).await {
                 share.echo_prompt(prompt);
                 share.mirror.note_prompt(prompt);

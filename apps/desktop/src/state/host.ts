@@ -583,7 +583,7 @@ export async function permitted(
     caller.id,
     accountKeys,
     useApp.getState().trustDelegateAccounts,
-    { mode, machine: machineOfThread(caller.id).id },
+    mode,
   );
   if (!question.onceOnly && !needsAccountApproval && hasGrant(book(), caller.id, key)) return null;
   // The thread's access level answers for the user where it already allows the work: the same

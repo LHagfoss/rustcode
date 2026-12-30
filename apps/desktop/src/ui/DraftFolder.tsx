@@ -1,10 +1,11 @@
 import { useApp } from "../state/store";
-import { useFolders } from "../state/threadFolders";
+import { automaticFolder, useFolders } from "../state/threadFolders";
 import { Select } from "./Select";
 
 export default function DraftFolder() {
   const folders = useFolders().filter((f) => f.key !== "unassigned");
   const key = useApp((s) => s.newThreadFolderKey);
+  const match = useApp((s) => automaticFolder(folders, s)?.label);
   const current = folders.find((f) => f.key === key);
   return (
     <div
@@ -17,7 +18,12 @@ export default function DraftFolder() {
         size="sm"
         value={current?.key ?? (key === "unassigned" ? key : "")}
         options={[
-          { value: "", label: "Automatic" },
+          {
+            value: "",
+            label: "Automatic",
+            detail: match,
+            triggerLabel: match ? `Auto · ${match}` : undefined,
+          },
           { value: "unassigned", label: "Keep loose" },
           ...folders.map((f) => ({
             value: f.key,

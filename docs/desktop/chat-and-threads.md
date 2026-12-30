@@ -52,6 +52,12 @@ Part of [docs/desktop.md](../desktop.md).
   up to 200 KB. A long paste becomes a chip above the field while the draft
   is written, and the message puts its text back where it was pasted, as
   plain text, when it is sent (`state/compose.ts` `splicePastes`).
+- **Recent images.** In the desktop app, open **+** to attach the current clipboard
+  image or choose **Recent images** to browse the local computer’s Downloads folder.
+  The gallery lists up to 36 PNG, JPEG, GIF and WebP files by modification time,
+  newest first. It skips subfolders, symlinks, dotfiles and files over 20 MB.
+  Each click adds an image to the draft. Choose **Done** to return to the composer.
+  Remove unwanted images from the draft before sending.
 - **Sending.** ⏎ answers at once, whatever the harness or the worktree
   costs: `session/new` starts a harness and may check out a worktree, which
   can take a minute, so the message is shown before it is asked for
@@ -168,7 +174,8 @@ Part of [docs/desktop.md](../desktop.md).
   shows the limits the last thread learnt. The chat header no longer repeats
   them.
 - **Model picker.** Click the model name to search across harnesses. Use ↑↓
-  and Enter to select a model. Click the effort beside the model to open
+  and Enter to select a model. Scroll up or down over the effort beside the
+  model to raise or lower it one level. Click the effort to open
   its slider. Click a level by name, drag the thumb or use the arrow keys.
   Home and End jump to the lowest and highest levels. Esc closes the picker.
   Each model remembers its effort across logins for the same harness,
@@ -223,7 +230,10 @@ Part of [docs/desktop.md](../desktop.md).
   The first approval shows the action, its risk, *Deny* and *Allow once*.
   Press the command to inspect its folder, paths and diff. Later requests
   can be inspected before they become actionable. *More* offers available
-  grants and batch actions. Destructive calls allow only a one-time decision.
+  grants and batch actions. To approve a destructive request, click *Allow once*
+  or focus that button and press Enter or Space. Esc still denies the request.
+  Batch approval shows how many waiting requests in that thread can be allowed
+  once. Destructive requests and requests offering only standing grants stay pending.
   Send a different instruction to deny the current approval and redirect
   the agent. If an approval arrives while you are writing, the first Enter
   keeps your draft and the request intact. Press Enter again to redirect.
@@ -236,7 +246,8 @@ Part of [docs/desktop.md](../desktop.md).
   *Plan allowed · ‹answer›* or *Kept planning*.
   A timed grant is kept by the engine beside the permanent always-allow
   rules and listed with its minutes left under Details › Allowed, where
-  Revoke drops it. Keys 1–9 still pick in the engine's order. A child thread's approval or question
+  Revoke drops it. For ordinary approvals, keys 1–9 select answers in the card's
+  shortcut order. A child thread's approval or question
   also appears above the parent’s composer. Click the child’s name to
   open it. Answering from either thread clears the request in both. The composer is glass
   (`--rc-composer-bg`: 80% of the raised surface, 88% on focus; blur 12px,
@@ -347,10 +358,11 @@ Part of [docs/desktop.md](../desktop.md).
 - **Turn folding.** A finished turn's work (thoughts, tool calls,
   subagents, the replies between steps) folds into one row above its final
   answer. Select “Worked”, “Failed” or “Stopped by you” to review the steps.
-  In Compact mode, one “Working…” row below the opening message shows
-  elapsed time, step count and any failed steps. The latest update, questions,
+  In Compact mode, the clock under your opening message shows elapsed time and the
+  tool call count. A small red dot flags a failed call. Select the row to expand or collapse activity.
+  The animated status names the current action below all activity, steered messages and queued follow-ups. The latest update, questions,
   answers and approvals stay visible; when no assistant reply follows the
-  latest thought, that thought stays readable above “Working…”. Running calls update the count
+  latest thought, that thought stays readable above the animated status. Running calls update the count
   without adding temporary rows. Open the row to inspect all work
   in order (up to ten steps visible before scrolling), or search the thread
   to reveal matching steps. New steps leave

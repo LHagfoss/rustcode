@@ -84,6 +84,26 @@ struct RemoteFleetTests {
         await store.suspend()
     }
 
+    @Test func firstGrantCanRefreshWithoutPairingAgain() async throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let vault = Vault()
+        let client = FleetClient(enableSharingOnReconnect: true)
+        let fleet = try RemoteFleet(indexURL: url, credentials: vault.slot) { client }
+        try await fleet.add(.scanned("hub"), deviceName: "phone")
+        await until { fleet.threads.count == 1 }
+        #expect(fleet.needsRosterReconnect("hub"))
+        await fleet.reconnectForRoster("hub")
+        await until { fleet.connectedStore("hub") != nil }
+        #expect(!fleet.needsRosterReconnect("hub"))
+        await fleet.reconnectForRoster("hub")
+        let connections = await client.connections
+        #expect(connections.count == 2)
+        #expect(connections.first == connections.last)
+        #expect(vault.slots.count == 1)
+        fleet.suspend()
+        #expect(!fleet.needsRosterReconnect("hub"))
+    }
+
     @Test func hubLossAndRecoveryKeepSameNamedSessionsSeparate() async throws {
         defer { try? FileManager.default.removeItem(at: url) }
         let vault = Vault()
@@ -93,8 +113,14 @@ struct RemoteFleetTests {
         let member = String(repeating: "a", count: 32)
         let id = "hub/" + member
         let live = HubMember(id: member, name: "Mac", online: true, seen: 1)
+        fleet.reconcile([], hub: "hub")
+        #expect(fleet.gatewayIDs == ["hub"])
         fleet.reconcile([live], hub: "hub")
         await until { fleet.threads.count == 2 }
+        #expect(fleet.gatewayIDs == ["hub", id])
+        #expect(fleet.entries == ["hub"])
+        #expect(!fleet.needsRosterReconnect(id))
+        #expect(fleet.hub(id) == "hub")
         let thread = try #require(fleet.threads.first { $0.id.gatewayID == id })
         #expect(Set(fleet.threads.map(\.id)).count == 2)
         #expect(vault.slots.count == 1)
@@ -396,8 +422,15 @@ private actor FleetClient: RemoteClient {
     private let grant: StoredCredential?
     private(set) var connections: [StoredCredential] = []
 
-    init(grant: StoredCredential? = nil, beforePair: @escaping @Sendable () async -> Void = {}) {
+    private let enableSharingOnReconnect: Bool
+
+    func hostCapabilities() async -> Set<String> {
+        enableSharingOnReconnect && connections.count > 1 ? ["mobile_fleet"] : []
+    }
+
+    init(grant: StoredCredential? = nil, enableSharingOnReconnect: Bool = false, beforePair: @escaping @Sendable () async -> Void = {}) {
         self.grant = grant
+        self.enableSharingOnReconnect = enableSharingOnReconnect
         self.beforePair = beforePair
     }
 

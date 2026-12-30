@@ -3,6 +3,22 @@ import Testing
 @testable import RustCodeRemote
 
 @Suite struct SavedSessionWireTests {
+    @Test func hideOnlyInactiveUntitledShellsWithoutHistory() {
+        var shell = SessionSummary(ref: .init(sessionID: "empty", registrationEpoch: 1),
+                                   title: "", workspace: "", model: "", turnCount: 0)
+        func section(selected: Bool = false) -> SidebarSection {
+            SidebarSection.placement(live: shell, saved: nil, flags: ThreadFlags(),
+                                     selected: selected, searching: false, now: .now)
+        }
+        #expect(section() == .nested)
+        #expect(section(selected: true) == .active)
+        shell.activity = .running
+        #expect(section() == .active)
+        shell.activity = .idle
+        shell.turnCount = 1
+        #expect(section() == .active)
+    }
+
     private func golden(_ name: String) throws -> RemoteMessage {
         let url = Contract.root.appendingPathComponent("golden/frames/\(name).json")
         return try WireCodec().decode(String(contentsOf: url, encoding: .utf8))
@@ -26,6 +42,24 @@ import Testing
         #expect(page.sessions[2].workspace == nil)
         #expect(page.sessions.map(\.openIn) == [nil, nil, .app])
         #expect(page.nextCursor == page.sessions.last?.id)
+    }
+
+    @Test func sidebarClassifiesHistoryWithoutHidingReviewOrSearchResults() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var row = SavedSession(id: "t", title: "Test", updatedAt: now.addingTimeInterval(-3 * 86400))
+        func section(_ row: SavedSession, search: Bool = false) -> SidebarSection {
+            SidebarSection.placement(live: nil, saved: row, flags: row.flags, selected: false, searching: search, now: now)
+        }
+        #expect(section(row) == .settled)
+        row.status = "review"
+        #expect(section(row) == .active)
+        row.parentID = "parent"
+        #expect(section(row) == .nested)
+        #expect(section(row, search: true) == .active)
+        row.flags.pinned = true
+        #expect(section(row) == .pinned)
+        row.flags.settled = true
+        #expect(section(row) == .settled)
     }
 
     @Test func whereASavedSessionIsOpenIsOptionalAndOpenEnded() throws {
@@ -90,7 +124,7 @@ import Testing
     }
 
     @Test func aStateFromANewerHostIsNotOpenable() throws {
-        let text = #"{"kind":"response","protocol_version":1,"request_id":"r","result":{"type":"saved_sessions","sessions":[{"session_id":"s","title":"T","workspace":"/w","message_count":1,"state":"archived","sidebar_folder":"Work","sidebar_key":"f","sidebar_order":2,"sidebar_position":7}]}}"#
+        let text = #"{"kind":"response","protocol_version":1,"request_id":"r","result":{"type":"saved_sessions","sessions":[{"session_id":"s","title":"T","workspace":"/w","message_count":1,"state":"archived","sidebar_folder":"Work","sidebar_key":"f","sidebar_order":2,"sidebar_position":7,"scheduled_job":"daily"}]}}"#
         guard case .reply(_, .savedSessions(let page)) = try WireCodec().decode(text) else {
             Issue.record("expected a saved-session page")
             return
@@ -100,6 +134,13 @@ import Testing
         #expect(page.sessions.first?.sidebarKey == "f")
         #expect(page.sessions.first?.sidebarOrder == 2)
         #expect(page.sessions.first?.sidebarPosition == 7)
+        let saved = try #require(page.sessions.first)
+        #expect(saved.scheduledJob == "daily")
+        for search in [true, false] {
+            let section = SidebarSection.placement(live: nil, saved: saved, flags: saved.flags,
+                                                   selected: false, searching: search, now: .now)
+            #expect(section == (search ? .active : .nested))
+        }
         #expect(page.sessions.first?.canOpen == false)
         #expect(page.nextCursor == nil)
     }

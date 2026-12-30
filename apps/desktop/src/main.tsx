@@ -74,6 +74,20 @@ function RootShell() {
 if (catalog) {
   void import("./ui/Catalog").then(({ Catalog }) => createRoot(root).render(<Catalog />));
 } else {
+  if (isTauri())
+    void import("./lib/freeze").then(({ watchFreezes }) =>
+      watchFreezes(
+        () => {
+          const { selectedId, threads } = store.useApp.getState();
+          const thread = selectedId ? threads[selectedId] : undefined;
+          const running = !!thread?.turn;
+          return { running, streaming: running && thread?.items.at(-1)?.kind === "assistant" };
+        },
+        (incident) => {
+          void shellCall("record_freeze", { incident }).catch(() => undefined);
+        },
+      ),
+    );
   createRoot(root).render(
     <StrictMode>
       <Recoverable>

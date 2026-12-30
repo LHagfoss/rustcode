@@ -278,6 +278,8 @@ export function useThreadDrag({
           gap = folderGap(slot, last, p.top, p.room, SIDEBAR_ROW_GAP);
         } else if (handle || (!zone && (slot.index === p.from || !last))) slot = undefined;
       }
+      const edge = slot && (slot.edge > p.top ? slot.edge - p.room : slot.edge);
+      const gapTop = folder ? edge : gap?.top;
       const hold = handle && !slot ? displacement : 0;
       if (!hold) p.gapOwner = gap && (gap.end < 0 ? handle : key === "unassigned") ? zone : undefined;
       if (gapZone) {
@@ -287,18 +289,13 @@ export function useThreadDrag({
       }
       p.drop = key ? { key, index: slot?.index ?? 0 } : slot && { index: slot.index };
       if (preview) {
-        const glide = gap && preview.hasAttribute("data-gap") && !p.reduced;
+        const glide = gapTop !== undefined && (folder || preview.hasAttribute("data-gap")) && !p.reduced;
         p.el.style.transition = glide ? SLIDE : "";
-        preview.style.transition = glide ? `top ${SLIDE_TIMING}` : "";
+        preview.style.transition = glide && !preview.hidden ? `top ${SLIDE_TIMING}` : "";
         preview.hidden = !slot || (!zone && !folder);
-        preview.toggleAttribute("data-gap", !!gap);
-        preview.style.height = gap ? `${p.room}px` : "";
-      }
-      if (slot) {
-        const edge = slot.edge > p.top ? slot.edge - p.room : slot.edge;
-        if (preview && (zone || folder)) {
-          preview.style.top = `${gap?.top ?? edge}px`;
-        }
+        preview.toggleAttribute("data-gap", gapTop !== undefined);
+        preview.style.height = gapTop !== undefined ? `${p.room}px` : "";
+        if (edge !== undefined && (zone || folder)) preview.style.top = `${gapTop ?? edge}px`;
       }
       const projected =
         hold && zone ? layoutTop(zone, listEl) + (hold < 0 ? zone.offsetHeight : 0) : slot?.edge;
@@ -312,7 +309,7 @@ export function useThreadDrag({
           ? (hits.find((el) => el.hasAttribute("data-drag-part") && zone?.contains(el)) ??
             handle.closest("[data-drag-part]"))
           : null;
-      return { outside, target, listBottom: bounds.bottom, gapTop: gap?.top };
+      return { outside, target, listBottom: bounds.bottom, gapTop };
     };
 
     const follow = (p: Press) => {
@@ -401,6 +398,10 @@ export function useThreadDrag({
       flushSync(() => setDraggedId(p.id));
       const list = opts.current.list.current;
       if (list) {
+        const top = layoutTop(p.el, list);
+        p.scroll0 += top - p.top;
+        p.top = top;
+        p.contentHeight = list.scrollHeight;
         p.observer = new MutationObserver(() => {
           p.measured = undefined;
           p.edge = undefined;

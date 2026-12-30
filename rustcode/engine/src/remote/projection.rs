@@ -782,9 +782,23 @@ pub fn project_history_page(
         }
     };
     let count = (limit as usize).clamp(1, limits.transcript_items);
-    let mut start = end.saturating_sub(count);
+    let start = end.saturating_sub(count);
+    Ok(bounded_history_page(
+        project_messages(state, &revision, start..end, limits),
+        revision,
+        start,
+        limits,
+    ))
+}
+
+pub(super) fn bounded_history_page(
+    messages: Vec<RemoteMessage>,
+    revision: String,
+    mut start: usize,
+    limits: &ProjectionLimits,
+) -> RemoteHistoryPage {
     let mut page = RemoteHistoryPage {
-        messages: project_messages(state, &revision, start..end, limits),
+        messages,
         next_cursor: history_cursor(&revision, start),
         history_revision: revision,
     };
@@ -794,7 +808,7 @@ pub fn project_history_page(
         start += drop;
         page.next_cursor = history_cursor(&page.history_revision, start);
     }
-    Ok(page)
+    page
 }
 
 /// Full text behind a `content_id` handed out by a projection, if it still

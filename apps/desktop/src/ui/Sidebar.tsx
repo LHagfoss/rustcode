@@ -15,7 +15,7 @@ import type { ThreadStatus } from "../acp/v2";
 import { isImeEvent } from "../lib/ime";
 import { onFileDrop } from "../lib/native";
 import { PANEL_SETTLE_MS, sidebarMotionFlags } from "../lib/panelMotion";
-import { appPlatform, primaryModifier } from "../lib/platform";
+import { primaryModifier } from "../lib/platform";
 import { motionAllowed } from "../lib/sendFlight";
 import { readStorage, writeStorage } from "../lib/storage";
 import { useClock } from "../lib/useNow";
@@ -113,7 +113,7 @@ import {
   GroupDialog,
   LooseDropSpace,
   LooseThreads,
-  ThreadDropActions,
+  ThreadDragPreview,
 } from "./FolderControls";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
@@ -246,7 +246,6 @@ export function sidebarShelfOpen(
 }
 
 export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useSidebarWidth> }) {
-  const mac = appPlatform() === "mac";
   const listedSessions = useApp((s) => s.sessions);
   const movingFolders = useMovingMachineFolders();
   // A scheduled job's run lives in the Scheduled Jobs view, never in the thread list.
@@ -830,7 +829,13 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const anchor = useRef<string | null>(null);
   const list = useRef<HTMLElement>(null);
   const viewportHub = useListViewportHub(list);
-  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, sections, layout, picked);
+  const [showEmpty, setShowEmpty] = useState(false);
+  const projects = sections.find((s) => s.id === "threads")?.projects;
+  const hasEmpty = projects?.some((p) => p.key !== "unassigned" && !p.items.length);
+  useEffect(() => {
+    if (!hasEmpty) setShowEmpty(false);
+  }, [hasEmpty]);
+  const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, sections, layout, picked, showEmpty);
   const dragTitle =
     drag.draggedId &&
     (picked.has(drag.draggedId) && picked.size > 1
@@ -984,7 +989,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     if (!action) return;
     if (action?.kind === "clear") {
       e.preventDefault();
-      clearSelection();
+      if (!drag.draggedId && !projectDrag.draggedId) clearSelection();
       return;
     }
     if (action?.kind === "move") {
@@ -1212,12 +1217,12 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             Drop folders to add them as projects
           </div>
         )}
-        <SidebarTitlebar mac={mac} hidden={hidden} toolbar={toolbarOn} />
+        <SidebarTitlebar hidden={hidden} toolbar={toolbarOn} />
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div className="relative flex min-h-0 flex-1 flex-col" inert={settingsOpen} data-glide-group>
             {toolbarOn && <ProjectFilterChip />}
             <GroupDialog />
-            {drag.draggedId && <ThreadDropActions home={dragHome} preview={drag.preview} title={dragTitle} />}
+            {drag.draggedId && <ThreadDragPreview preview={drag.preview} title={dragTitle} />}
             <nav
               ref={list}
               // One tab stop for the whole list (the row the keyboard is on), ↑ ↓ through its rows,
@@ -1246,6 +1251,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                 {listing && <ThreadRowsSkeleton compact={compact} />}
                 <div className="relative flex flex-1 flex-col">
                   {sections.map((section) => {
+                    const groups =
+                      section.id === "threads" && !showEmpty && !drag.draggedId
+                        ? section.projects?.filter((p) => p.key === "unassigned" || p.items.length)
+                        : section.projects;
                     const open = isOpen(section.id);
                     const shelf = isShelf(section.id, layoutMode);
                     return (
@@ -1277,8 +1286,16 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                               onToggle={() => toggle(section.id)}
                             />
                           )}
-                          {section.id === "threads" && (toolbarOn || custom) && <FolderHeading />}
-                          {section.id === "threads" && !section.projects && <ThreadsHeading />}
+                          {section.id === "threads" && (toolbarOn || custom) && (
+                            <FolderHeading
+                              hasEmpty={hasEmpty}
+                              showEmpty={showEmpty}
+                              setShowEmpty={setShowEmpty}
+                            />
+                          )}
+                          {section.id === "threads" && !section.projects && (
+                            <ThreadsHeading group={section} />
+                          )}
                           {section.id === "threads" && !listing && !filtered.length && (
                             <div className="px-2 py-3 text-body text-fg-muted">
                               {unavailable
@@ -1290,7 +1307,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                           )}
                           <div className={cx(shelf && open && "pt-1 pb-2")}>
                             {open &&
-                              section.projects?.map((p, index) => {
+                              groups?.map((p, index) => {
                                 if (p.key === "unassigned" || p.key === "loose-pinned") {
                                   return (
                                     <LooseThreads mixed={index > 0} group={p} key={p.key}>

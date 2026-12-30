@@ -118,7 +118,9 @@ private actor StubClient: RemoteClient {
             try connectResults.removeFirst().get()
         }
         let instance = instanceIDs.count > 1 ? instanceIDs.removeFirst() : instanceIDs[0]
-        return ConnectionIdentity(gatewayID: "gateway", instanceID: instance, hostName: hostName, linkExpiresAt: linkExpiresAt)
+        var identity = ConnectionIdentity(gatewayID: "gateway", instanceID: instance, hostName: hostName, linkExpiresAt: linkExpiresAt)
+        identity.offersConnect = offersConnect
+        return identity
     }
 
     func getContent(_ contentID: String, in session: SessionRef, offset: UInt64, maxBytes: Int) async throws -> ContentChunk {
@@ -143,6 +145,8 @@ private actor StubClient: RemoteClient {
     }
 
     private(set) var refreshCalls = 0
+    var offersConnect = false
+    func advertiseConnect() { offersConnect = true }
     var hostName: String?
     func set(hostName: String) { self.hostName = hostName }
     private(set) var dialed: [HostAddress] = []
@@ -157,6 +161,35 @@ private actor StubClient: RemoteClient {
     /// Errors the next attaches throw, in order, before any succeeds.
     var attachErrors: [RemoteError] = []
     func set(attachErrors: [RemoteError]) { self.attachErrors = attachErrors }
+    private var settleReply: CheckedContinuation<Void, Never>?
+    var pendingSettle: Bool { settleReply != nil }
+    func confirmSettle() { settleReply?.resume(); settleReply = nil }
+    func organize(_ id: String, action: ThreadAction) async throws {
+        guard id == "s1", action == .settle else { throw RemoteError.rejected(.unsupportedOperation) }
+        await withCheckedContinuation { settleReply = $0 }
+    }
+
+    func projects() async throws -> WireProjects {
+        let raw = #"""
+        {"projects":[],"model_labels":{"claude-code":{"opus":"Opus 5.6"}},
+         "model_efforts":{"claude-code":{"opus":["max","default","high","ultra","persistent"]}},
+         "model_defaults":{"claude-code":{"opus":"high"}},
+         "sidebar_sessions":[{"session_id":"older","title":"Renamed","message_count":1,"state":"saved"}]}
+        """#
+        return try JSONDecoder().decode(WireProjects.self, from: Data(raw.utf8))
+    }
+    private var beforePage: (@MainActor @Sendable () -> Void)?
+    func beforeNextPage(_ action: @escaping @MainActor @Sendable () -> Void) { beforePage = action }
+    private var page: SavedSessionPage?
+    func set(page: SavedSessionPage) { self.page = page }
+    func listSavedSessions(cursor: String?, limit: Int, query: String?) async throws -> SavedSessionPage {
+        guard let page else { throw RemoteError.connectionClosed }
+        let action = beforePage
+        beforePage = nil
+        await action?()
+        return page
+    }
+
     var capabilities: Set<String> = []
     func set(capabilities: Set<String>) { self.capabilities = capabilities }
     func hostCapabilities() async -> Set<String> { capabilities }
@@ -319,6 +352,65 @@ private final class DelayLog: Sendable {
             sleep: { [delays] delay in delays.append(delay) },
             randomUnit: { 0.5 }
         )
+    }
+
+    @Test func historyFailureDoesNotReplaceChatNoticeOrLoseOlderActiveRows() async throws {
+        let client = StubClient()
+        await client.set(capabilities: [HostCapability.savedSessions, "projects"])
+        let store = makeStore(client)
+        store.bootstrap()
+        try #require(await waitUntil { store.sessions.first?.id == "s1" })
+        _ = try await store.projects()
+        store.notice = "Draft retained"
+        await store.loadSavedSessions()
+        #expect(store.historyError != nil)
+        #expect(store.notice == "Draft retained")
+        #expect(store.modelLabels["claude-code"]?["opus"] == "Opus 5.6")
+        #expect(store.recentSessions.map(\.id) == ["older"])
+        let row = SavedSession(id: "older", title: "Current", state: .saved)
+        await client.set(page: SavedSessionPage(sessions: [row]))
+        await store.loadSavedSessions()
+        #expect(store.historyError == nil)
+        #expect(store.recentSessions == [row])
+        #expect(makeSession("older").displayTitle(saved: row) == "Current")
+        #expect(store.modelDefaults["claude-code"]?["opus"] == "high")
+        let levels = store.modelEfforts["claude-code"]?["opus"] ?? []
+        #expect(SessionModelChoice.orderedEfforts(levels) == ["default", "high", "max", "ultra", "persistent"])
+        let update = #"{"protocol_version":1,"sessions":[{"session_id":"older","title":"Live","message_count":2,"state":"saved"}]}"#
+        let delta = try JSONDecoder().decode(WireSavedSessionsChanged.self, from: Data(update.utf8))
+        await client.beforeNextPage { store.applySavedChange(delta) }
+        await store.loadSavedSessions()
+        #expect(store.savedByID["older"]?.title == "Live")
+        #expect(store.recentSessions.map(\.title) == ["Live"])
+        let removal = #"{"protocol_version":1,"removed":["older"]}"#
+        store.applySavedChange(try JSONDecoder().decode(WireSavedSessionsChanged.self, from: Data(removal.utf8)))
+        #expect(store.savedByID["older"] == nil)
+        #expect(store.recentSessions.isEmpty)
+        await store.suspend()
+    }
+
+    @Test func effortUsesOnlyAnAdvertisedDefaultWhenTheSessionOmitsIt() {
+        var settings = SessionSettings(models: [.init(id: "m", model: "m", reasoningEfforts: ["low", "high"])],
+                                       selectedModel: "m", reasoningEffort: "", canChange: true)
+        #expect(settings.displayEffort(defaultEffort: "high") == "high")
+        #expect(settings.displayEffort(defaultEffort: "max").isEmpty)
+        settings.reasoningEffort = "low"
+        #expect(settings.displayEffort(defaultEffort: "high") == "low")
+    }
+
+    @Test func settlementWaitsForTheOwningMachine() async throws {
+        let client = StubClient()
+        await client.set(capabilities: ["thread_settle"])
+        let store = makeStore(client)
+        store.bootstrap()
+        try #require(await waitUntil { store.sessions.first?.id == "s1" })
+        let change = Task { try await store.organize("s1", action: .settle) }
+        try #require(await waitUntil { await client.pendingSettle })
+        #expect(!store.flags("s1").settled)
+        await client.confirmSettle()
+        try await change.value
+        #expect(store.flags("s1").settled)
+        await store.suspend()
     }
 
     @Test func failedPinRollsBackAndUnsupportedCreationNeverRuns() async {
@@ -902,6 +994,20 @@ private final class DelayLog: Sendable {
         #expect(store.sessions.count == 1)
     }
 
+    @Test func learnsConnectWithoutReplacingAnExistingRelay() async {
+        for relay in [nil, "rustcode-relay://relay.example:17880"] {
+            let client = StubClient()
+            await client.advertiseConnect()
+            var grant = makeCredential()
+            grant.relay = relay
+            let credentials = InMemoryCredentialStore(grant)
+            let store = makeStore(client, credentials: credentials)
+            store.bootstrap()
+            #expect(await waitUntil { store.connection == .connected })
+            #expect(credentials.load()?.relay == (relay ?? ConnectDial.route))
+        }
+    }
+
     @Test func theHostsReportedNameReplacesTheAddressAndIsStored() async {
         let client = StubClient()
         await client.set(hostName: "studio")
@@ -1091,6 +1197,8 @@ private final class DelayLog: Sendable {
         await store.loadEarlierHistory()
         #expect(store.selectedSession?.turnCount == total)
         #expect(await store.setSessionSettings(model: "demo-fast", reasoningEffort: "high") == false)
+        #expect(store.notice?.contains("model or effort") == true)
+        #expect(store.attached?.settings?.selectedModel != "demo-fast")
         #expect(await store.setSessionSettings(model: "demo-fast", reasoningEffort: "default"))
         #expect(await waitUntil { store.attached?.settings?.selectedModel == "demo-fast" })
         #expect(store.attached?.settings?.reasoningEffort == "default")

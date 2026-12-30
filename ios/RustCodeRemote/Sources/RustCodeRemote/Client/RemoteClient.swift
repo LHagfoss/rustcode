@@ -46,7 +46,7 @@ public protocol RemoteClient: Sendable {
     /// returned.
     func browseDirectories(path: String?) async throws -> DirectoryListing
     func createSession(directory: String?, requestID: RequestID) async throws -> SessionSummary
-    func createSession(directory: String?, harness: String?, model: String?, requestID: RequestID) async throws -> SessionSummary
+    func createSession(directory: String?, harness: String?, model: String?, effort: String?, requestID: RequestID) async throws -> SessionSummary
     func projects() async throws -> WireProjects
     func organize(_ id: String, action: ThreadAction) async throws
 
@@ -109,8 +109,8 @@ public protocol RemoteClient: Sendable {
 }
 
 public extension RemoteClient {
-    func createSession(directory: String?, harness: String?, model: String?, requestID: RequestID) async throws -> SessionSummary {
-        guard harness == nil && model == nil else { throw RemoteError.rejected(.unsupportedOperation) }
+    func createSession(directory: String?, harness: String?, model: String?, effort: String?, requestID: RequestID) async throws -> SessionSummary {
+        guard harness == nil && model == nil && effort == nil else { throw RemoteError.rejected(.unsupportedOperation) }
         return try await createSession(directory: directory, requestID: requestID)
     }
     func projects() async throws -> WireProjects { throw RemoteError.rejected(.unsupportedOperation) }

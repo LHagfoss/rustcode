@@ -114,11 +114,11 @@ test("the labels say where a run is", () => {
   expect(currentPhase(r)).toBe("verify");
   expect(statusWord("timed_out")).toBe("Timed out");
   expect(statusWord("cancelled")).toBe("Stopped");
-  expect(progressText(r)).toBe("1 of 3 workers done · 1 running · 1 failed");
+  expect(progressText(r)).toBe("1/3 done · 1 running · 1 failed");
   expect(progressText(run({ calls: { total: 0, running: 0, done: 0, failed: 0 } }))).toBe("no workers yet");
   expect(elapsedMs(r, 126_000)).toBe(125_000);
   expect(elapsedMs(run({ finished_at: 4_000, status: "done" }), 999_999)).toBe(3_000);
-  expect(runLine(r, 126_000)).toBe("review · verify · 1 of 3 workers done · 1 running · 1 failed · 2m 5s");
+  expect(runLine(r, 126_000)).toBe("verify · 1/3 done · 1 running · 1 failed · 2m 5s");
   expect(workerThread("", r.workers[0]!)).toBe("s-a");
   expect(workerThread("gw-1", r.workers[0]!)).toBe("gw-1/s-a");
   expect(workerThread("", r.workers[2]!)).toBeUndefined();

@@ -490,7 +490,7 @@ fn legacy_set_current(models: &mut Value, model: Option<&str>, effort: Option<&s
     }
 }
 
-fn select_values(option: &SessionConfigOption) -> (String, Vec<(String, String)>) {
+pub(crate) fn select_values(option: &SessionConfigOption) -> (String, Vec<(String, String)>) {
     match &option.kind {
         SessionConfigKind::Select(select) => {
             let choices = match &select.options {

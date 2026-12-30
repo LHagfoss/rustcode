@@ -13,6 +13,7 @@ struct RelayDial: Sendable {
     let key: Data
 
     static func validAddress(_ text: String) -> String? {
+        if text == ConnectDial.route { return text }
         let prefix = "rustcode-relay://"
         guard text.hasPrefix(prefix),
               let target = try? HostAddress.parse(String(text.dropFirst(prefix.count))),
@@ -49,7 +50,7 @@ struct RelayDial: Sendable {
     }
 
     func endpoint(machine: String, fetch: Fetch) async throws -> ConnectionEndpoint {
-        guard let address = Self.validAddress(address), var parts = URLComponents(string: address) else {
+        guard address != ConnectDial.route, let address = Self.validAddress(address), var parts = URLComponents(string: address) else {
             throw URLError(.badURL)
         }
         parts.scheme = "http"

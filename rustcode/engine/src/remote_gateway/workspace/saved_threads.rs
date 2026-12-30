@@ -8,7 +8,7 @@
 
 use super::*;
 use rustcode_session::{SessionMeta, SessionMetadata, SessionStore};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
@@ -187,8 +187,10 @@ pub(super) fn entry(
         state: live.state,
         open_in,
         parent,
-        title: meta
-            .title
+        title: harness_field("title")
+            .filter(|s| !s.trim().is_empty() && !metadata.as_ref().is_some_and(|m| m.user_titled))
+            .as_deref()
+            .unwrap_or(&meta.title)
             .chars()
             .take(MAX_SAVED_SESSION_TITLE_CHARS)
             .collect(),
@@ -222,6 +224,7 @@ pub(super) fn projects(entries: &[RemoteSavedSession]) -> Vec<RemoteProject> {
             continue;
         };
         let project = by_path.entry(path).or_insert_with(|| RemoteProject {
+            icon: None,
             path: path.to_owned(),
             name: Path::new(path).file_name().map_or_else(
                 || path.to_owned(),
@@ -250,8 +253,66 @@ pub(super) fn projects(entries: &[RemoteSavedSession]) -> Vec<RemoteProject> {
     projects
 }
 
+type ModelLabels = BTreeMap<String, BTreeMap<String, String>>;
+
+type ModelEfforts = BTreeMap<String, BTreeMap<String, Vec<String>>>;
+
+fn launch_models(
+    config: &Path,
+    labels: &mut ModelLabels,
+    efforts: &mut ModelEfforts,
+    defaults: &mut ModelLabels,
+    fast: &mut BTreeMap<String, Vec<String>>,
+) -> BTreeMap<String, Vec<String>> {
+    let (_, _, settings) = crate::config::load_config_from(config);
+    let mut cached = crate::harness::cache::catalog_in(config);
+    let mut groups = BTreeMap::new();
+    for harness in crate::harness::resolve_all(&settings.harnesses)
+        .into_iter()
+        .filter(|h| h.enabled)
+    {
+        let models = if harness.id == crate::harness::BUILTIN_ID {
+            crate::harness::profile_models(&settings.models)
+        } else {
+            cached.remove(&harness.id).unwrap_or_default().models
+        };
+        let models = models
+            .into_iter()
+            .map(|m| {
+                if m.fast && harness.id == "codex" {
+                    fast.entry(harness.id.clone())
+                        .or_default()
+                        .push(m.id.clone());
+                }
+                if !m.efforts.is_empty() {
+                    if let Some(value) = m.default_effort.filter(|v| m.efforts.contains(v)) {
+                        defaults
+                            .entry(harness.id.clone())
+                            .or_default()
+                            .insert(m.id.clone(), value);
+                    }
+                    efforts
+                        .entry(harness.id.clone())
+                        .or_default()
+                        .insert(m.id.clone(), m.efforts);
+                }
+                let name = m.name.trim();
+                if !name.is_empty() && name != m.id {
+                    labels
+                        .entry(harness.id.clone())
+                        .or_default()
+                        .insert(m.id.clone(), name.to_owned());
+                }
+                m.id
+            })
+            .collect();
+        groups.insert(harness.id, models);
+    }
+    groups
+}
+
 /// The answer to `list_projects`, bounded to [`MAX_PROJECTS`] and one frame.
-pub(super) fn list_projects(entries: &[RemoteSavedSession]) -> Result<RemoteResult> {
+pub(super) fn list_projects(config: &Path, entries: &[RemoteSavedSession]) -> Result<RemoteResult> {
     let mut all = projects(entries);
     let mut truncated = all.len() > MAX_PROJECTS;
     all.truncate(MAX_PROJECTS);
@@ -266,8 +327,135 @@ pub(super) fn list_projects(entries: &[RemoteSavedSession]) -> Result<RemoteResu
         kept += 1;
     }
     all.truncate(kept);
+    let mut sidebar_folders: Vec<_> = crate::threads::folders::Sidebar::read(config)
+        .folders()
+        .map(
+            |(key, label, rank)| crate::remote::protocol::RemoteSidebarFolder {
+                key: key.to_owned(),
+                label: label.to_owned(),
+                rank,
+            },
+        )
+        .collect();
+    let size = serde_json::to_vec(&sidebar_folders)?.len() + 24;
+    if bytes + size <= FRAME_BUDGET {
+        bytes += size;
+    } else {
+        sidebar_folders.clear();
+    }
+    let cutoff = rfc3339(chrono::Utc::now() - chrono::Duration::days(3));
+    let mut candidates: Vec<_> = entries
+        .iter()
+        .filter(|row| {
+            row.status.as_deref() != Some("done")
+                && (row.pinned
+                    || row.snoozed_until.is_some()
+                    || matches!(
+                        row.status.as_deref(),
+                        Some("running" | "needs_input" | "review")
+                    )
+                    || row.updated_at.as_ref().is_some_and(|date| date >= &cutoff))
+        })
+        .collect();
+    candidates.sort_by(|a, b| {
+        b.pinned
+            .cmp(&a.pinned)
+            .then_with(|| b.updated_at.cmp(&a.updated_at))
+    });
+    let mut sidebar_sessions = Vec::new();
+    bytes += 24;
+    for row in candidates {
+        let size = serde_json::to_vec(row)?.len() + 1;
+        if bytes + size > FRAME_BUDGET {
+            break;
+        }
+        bytes += size;
+        sidebar_sessions.push(row.clone());
+    }
+    let mut fast_models = BTreeMap::new();
+    let mut model_labels = ModelLabels::new();
+    let mut model_efforts = ModelEfforts::new();
+    let mut model_defaults = ModelLabels::new();
+    let mut launch_models = launch_models(
+        config,
+        &mut model_labels,
+        &mut model_efforts,
+        &mut model_defaults,
+        &mut fast_models,
+    );
+    let mut size = serde_json::to_vec(&launch_models)?.len() + 128;
+    if bytes + size > FRAME_BUDGET {
+        let mut largest = launch_models
+            .iter()
+            .map(|(id, models)| Ok((serde_json::to_vec(models)?.len(), id.clone())))
+            .collect::<Result<Vec<_>>>()?;
+        largest.sort();
+        while bytes + size > FRAME_BUDGET {
+            let Some((length, id)) = largest.pop() else {
+                launch_models.clear();
+                break;
+            };
+            launch_models.insert(id.clone(), Vec::new());
+            model_efforts.remove(&id);
+            model_labels.remove(&id);
+            model_defaults.remove(&id);
+            fast_models.remove(&id);
+            size -= length - 2;
+        }
+    }
+    bytes += size;
+    let mut sizes = model_efforts
+        .iter()
+        .map(|(id, values)| {
+            let size = serde_json::to_vec(values)?.len()
+                + serde_json::to_vec(&model_defaults.get(id))?.len()
+                + 2 * serde_json::to_vec(id)?.len()
+                + 6;
+            Ok((size, id.clone()))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    sizes.sort();
+    bytes += 48;
+    for (size, id) in sizes {
+        if launch_models.is_empty() || bytes + size > FRAME_BUDGET {
+            model_efforts.remove(&id);
+            model_defaults.remove(&id);
+        } else {
+            bytes += size;
+        }
+    }
+    let size = serde_json::to_vec(&fast_models)?.len() + 24;
+    if !launch_models.is_empty() && bytes + size <= FRAME_BUDGET {
+        bytes += size;
+    } else {
+        fast_models.clear();
+    }
+    let size = serde_json::to_vec(&model_labels)?.len() + 24;
+    if !launch_models.is_empty() && bytes + size <= FRAME_BUDGET {
+        bytes += size;
+    } else {
+        model_labels.clear();
+    }
+    let mut appearance = crate::threads::appearance::Appearance::read(config).unwrap_or_default();
+    for project in &mut all {
+        if let Some(icon) = appearance.icons.remove(&project.path) {
+            let size = icon.len() + 10;
+            if bytes + size <= FRAME_BUDGET {
+                project.icon = Some(icon);
+                bytes += size;
+            }
+        }
+    }
     Ok(RemoteResult::Projects {
         projects: all,
+        launch_models,
+        fast_models,
+        model_labels,
+        model_efforts,
+        model_defaults,
+        sidebar_folders,
+        sidebar_sessions,
+        machine_icon: appearance.machine,
         truncated,
     })
 }
@@ -454,6 +642,10 @@ pub(super) struct SavedWatch {
 type Scan = Arc<dyn Fn() -> Vec<RemoteSavedSession> + Send + Sync>;
 
 impl SavedWatch {
+    pub(super) fn changed(&self) {
+        self.wake.notify_one();
+    }
+
     fn subscribers(&self) -> std::sync::MutexGuard<'_, Subscribers> {
         self.subscribers
             .lock()

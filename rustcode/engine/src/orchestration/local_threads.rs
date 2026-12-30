@@ -354,8 +354,9 @@ async fn start_one(
     .is_empty();
     if has_accounts
         && !is_own_account(own_account.as_deref(), account.as_deref())
-        && !(crate::acp::settings::value("trust-delegate-accounts") == Some(json!(true))
-            && (account.is_some() || caller_approves(caller, caller)))
+        && !caller_approves(caller, caller)
+        && !(account.is_some()
+            && crate::acp::settings::value("trust-delegate-accounts") == Some(json!(true)))
     {
         approve_account(
             caller,

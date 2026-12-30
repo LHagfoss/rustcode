@@ -4,26 +4,27 @@ import {
   animateStateChange,
   chatArrivals,
   diffArrivals,
+  FEEDBACK_MS,
   isFreshTimestamp,
-  snappyEasing,
 } from "../lib/chatMotion";
 import { displayCommand, stripLeadingCd } from "../lib/command";
 import { revealKeyboardFocus } from "../lib/followEnd";
 import { motionAllowed } from "../lib/sendFlight";
 import { commandOf } from "../lib/toolBody";
-import { workingLabel } from "../lib/workingMotion";
+import { turnFlavor, workingLabel } from "../lib/workingMotion";
 import { inferToolKind, type LiveActivity } from "../state/fold";
 import { formatDuration } from "../state/thread";
 import { thoughtPreview } from "../state/threadFormat";
-import { displayTool } from "../state/toolNames";
+import { displayTool, orchestrationTool } from "../state/toolNames";
 import { databaseCommandLabel } from "../state/toolRowFormat";
-import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
+import { Check, CircleCheck, CircleX, Clock, Sparkles } from "./icons";
 import { Brain, SquareStop } from "./iconsExtra";
 import { Markdown } from "./Markdown";
 import { cx, Tooltip } from "./primitives";
 import { targetSummary, useThreadTargets } from "./ThreadToolTarget";
 import { activityButton, compactRow, RowChevron, RowMark, stepDetail } from "./TranscriptParts";
 import { DotMatrix, WaveText } from "./WorkingIndicator";
+import { useWorkingPosition } from "./workingPosition";
 
 export const LIVE_LIST_CAP = 10;
 
@@ -269,7 +270,9 @@ export const ActivityList = memo(function ActivityList({
  * Live status and finished turn disclosure.
  */
 export function WorkingRow({
-  compact,
+  tools,
+  footer,
+  activity,
   steps,
   failed,
   expanded,
@@ -285,7 +288,9 @@ export function WorkingRow({
   awaitingApproval,
   awaitingAnswer,
 }: {
-  compact?: boolean;
+  tools?: number;
+  footer?: boolean;
+  activity?: import("../state/thread").TranscriptItem;
   steps?: number;
   failed?: number;
   expanded?: boolean;
@@ -316,47 +321,40 @@ export function WorkingRow({
       : awaitingApproval
         ? "approval"
         : "working";
-  const working = phase === "working";
-  const previousTop = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const row = rowRef.current;
-    const before = previousTop.current;
-    const top = working && row ? row.offsetTop : null;
-    previousTop.current = top;
-    if (!row || top === null || before === null || !motionAllowed()) return;
-    const shift = before - top;
-    if (shift && Math.abs(shift) <= 120) {
-      row.animate([{ translate: `0 ${shift}px` }, { translate: "0 0" }], {
-        duration: 200,
-        easing: snappyEasing(row),
-      });
-    }
-  });
+  const header = tools !== undefined;
+  const working = !header && phase === "working";
+  useWorkingPosition(rowRef, working);
 
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
-  const label =
-    working && compact && startedAt && motionAllowed() ? workingLabel(startedAt, elapsed ?? 0) : "Working…";
-  const status = working ? label : phase;
+  const action = workingLabel(activity);
+  const label = footer ? turnFlavor(startedAt).word : action;
+  const detail = footer ? workingAction(activity) : undefined;
+  const generic = label === "Working…";
+  const status = working ? (detail ?? label) : phase;
   const prevPhase = useRef(status);
 
   useLayoutEffect(() => {
-    if (!done && isFreshTimestamp(startedAt) && chatArrivals.claim(`working:${startedAt}`)) {
+    if (!header && !done && isFreshTimestamp(startedAt) && chatArrivals.claim(`working:${startedAt}`)) {
       animateArrival(rowRef.current);
     }
-  }, [done, startedAt]);
+  }, [done, header, startedAt]);
 
   useLayoutEffect(() => {
     if (prevPhase.current !== status) {
       prevPhase.current = status;
-      animateStateChange(labelRef.current);
+      if (!footer) animateStateChange(labelRef.current);
     }
-  }, [status]);
+  }, [status, footer]);
 
-  const time = elapsed !== undefined ? formatDuration(elapsed) : undefined;
+  const time = !footer && elapsed !== undefined ? formatDuration(elapsed) : undefined;
   const Icon = stopped ? SquareStop : failedTurn ? CircleX : done ? CircleCheck : Sparkles;
   const content = (
     <>
-      {working ? (
+      {header ? (
+        <RowMark>
+          <Clock size={16} />
+        </RowMark>
+      ) : working ? (
         <DotMatrix pattern="ring" cycle className="mx-1" />
       ) : (
         <RowMark tone={done ? "neutral" : "warning"}>
@@ -366,10 +364,12 @@ export function WorkingRow({
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <span
           ref={labelRef}
-          role={!steps && !done ? "status" : undefined}
-          aria-live={done ? undefined : "polite"}
+          role={!header && !steps && !done ? "status" : undefined}
+          aria-live={done || header ? undefined : "polite"}
         >
-          {done ? (
+          {header ? (
+            <span className="sr-only">Working</span>
+          ) : done ? (
             stopped ? (
               "Stopped by you"
             ) : failedTurn ? (
@@ -386,10 +386,11 @@ export function WorkingRow({
               <span aria-hidden>
                 <WaveText
                   className="rc-wave-line tabular"
-                  text={time ? `${label.replace(/…$/, "")} for ${time}` : label}
+                  text={time ? `${label.replace(/…$/, "")} ${generic ? "for" : "·"} ${time}` : label}
                 />
               </span>
-              <span className="sr-only">{time ? "Working" : "Working…"}</span>
+              <span className="sr-only">{time ? label.replace(/…$/, "") : label}</span>
+              {detail && <ActionLabel text={detail} />}
             </>
           )}
         </span>
@@ -397,17 +398,29 @@ export function WorkingRow({
           {time && done && <span className="sr-only">{stopped || failedTurn ? " after " : " for "}</span>}
           {time && (
             <span className={working ? "sr-only" : "text-fg-faint"}>
-              {working && "for "}
+              {working && (generic ? "for " : "elapsed ")}
               {time}
             </span>
           )}
-          {!!steps && (
-            <span className={done || working ? "sr-only" : undefined}>
-              {time && "· "}
-              {steps} {steps === 1 ? "step" : "steps"}
+          {header ? (
+            <span className="inline-flex items-center gap-1.5 rounded-chip bg-fill-subtle px-1.5 font-medium">
+              {tools}
+              <span className="sr-only">{tools === 1 ? " tool call" : " tool calls"}</span>
+              {!!failed && (
+                <span className="size-1.5 rounded-full bg-danger opacity-70">
+                  <span className="sr-only">{failed} failed</span>
+                </span>
+              )}
             </span>
+          ) : (
+            !!steps && (
+              <span className={done || working ? "sr-only" : undefined}>
+                {time && "· "}
+                {steps} {steps === 1 ? "step" : "steps"}
+              </span>
+            )
           )}
-          {!!failed && <span className="text-danger">{failed} failed</span>}
+          {!header && !!failed && <span className="text-danger">{failed} failed</span>}
         </span>
         {(summary || timestamp) && (
           <span className="flex min-w-0 items-center gap-2 font-normal">
@@ -444,4 +457,52 @@ export function WorkingRow({
     </div>
   );
   return <Tooltip label={title}>{control}</Tooltip>;
+}
+
+function workingAction(item: import("../state/thread").TranscriptItem | undefined) {
+  if (item?.kind === "assistant") return "Writing reply";
+  if (item?.kind === "thought") return "Thinking";
+  const label = workingLabel(item);
+  if (label !== "Working…") return label.slice(0, -1);
+  if (item?.kind === "tool") {
+    if (item.status === "in_progress" || item.status === "pending") {
+      if (orchestrationTool(item.title) === "start_session") return "Starting thread";
+      return "Running a tool";
+    }
+    return "Reviewing results";
+  }
+  return "Processing request";
+}
+
+function ActionLabel({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef(text);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    const previous = last.current;
+    last.current = text;
+    if (!node || previous === text || !motionAllowed()) return;
+    const old = document.createElement("span");
+    old.className = "absolute left-0 top-0 whitespace-nowrap";
+    old.setAttribute("aria-hidden", "true");
+    old.textContent = previous;
+    node.parentElement?.append(old);
+    const exit = old.animate([{ opacity: 1 }, { opacity: 0 }], FEEDBACK_MS);
+    const enter = node.animate([{ opacity: 0 }, { opacity: 1 }], FEEDBACK_MS);
+    exit.onfinish = () => old.remove();
+    return () => {
+      exit.cancel();
+      enter.cancel();
+      old.remove();
+    };
+  }, [text]);
+  return (
+    <span className="text-fg-faint text-sub font-normal">
+      {" "}
+      ·{" "}
+      <span className="relative inline-block">
+        <span ref={ref}>{text}</span>
+      </span>
+    </span>
+  );
 }

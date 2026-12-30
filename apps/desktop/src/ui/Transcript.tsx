@@ -1,8 +1,9 @@
 import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { ActivityList, LiveThoughtRow } from "./LiveStep";
-import { compactTurn, listActivityRuns } from "./liveTurn";
+import { compactTurn, listActivityRuns, liveToolCount, startsTurn } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
 import { StatusGroupRow } from "./StatusGroupRow";
+import { RowMark } from "./TranscriptParts";
 // The virtualized transcript. Rows are measured as they render; the view
 // stays pinned to the bottom while the reply streams unless the reader has
 // scrolled up, and a "Latest" button brings them back.
@@ -152,6 +153,7 @@ export type Row = {
     steps: number;
     failed?: number;
     stepKey: string;
+    tools?: number;
     compact?: boolean;
     expanded: boolean;
     done?: boolean;
@@ -472,16 +474,11 @@ function TranscriptInner({
     if (!searching && detail !== "hidden") listActivityRuns(out, detail);
     if (showResolved) out.push({ key: "resolved", resolved: true });
     if (report && !peek) out.push({ key: "report", report });
+    let live: Row | undefined;
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
     // transcript the reader is on does not move for it, and the notice it leaves is the record.
     if ((running && !isQuiet(thread)) || settleEnd) {
-      const at =
-        out.findLastIndex(
-          ({ item }) =>
-            (item?.kind === "user" && !item.steered) ||
-            (item?.kind === "turnEnd" && item !== settleEnd) ||
-            (item?.kind === "notice" && item.turnStart === "woken"),
-        ) + 1;
+      const at = out.findLastIndex(({ item }) => item !== settleEnd && startsTurn(item)) + 1;
       const stepKey = `activity-${out[at - 1]?.key ?? thread.turn?.startedAt}`;
       const compact = running && !searching && detail === "compact";
       const expanded = compact ? shown.has(stepKey) : !shown.has(stepKey);
@@ -490,11 +487,15 @@ function TranscriptInner({
         : { count: 0, failed: 0, header: liveHeaderIndex(out, running ? liveActivityStart(out, at) : at) };
       const steps = running && !searching && detail === "hidden" ? compactLiveSteps(out, header) : [];
       if (expanded && steps.length) out.splice(header, 0, { key: "live-steps", activity: steps });
-      out.splice(header, 0, {
-        key: "working",
+      if (compact)
+        out.splice(at, 0, {
+          key: stepKey,
+          working: { stepKey, expanded, steps: count, failed, tools: liveToolCount(visible) },
+        });
+      const status: Row = {
+        key: running ? "working" : stepKey,
         working: {
-          steps: count || steps.length,
-          failed,
+          steps: steps.length,
           stepKey,
           compact,
           expanded,
@@ -504,7 +505,9 @@ function TranscriptInner({
           awaitingAnswer:
             !!ownRequest && !!(ownRequest.question || ownRequest.secret) && !ownRequest.asyncFollowUp,
         },
-      });
+      };
+      if (running) live = status;
+      else out.splice(header, 0, status);
     } else if (wait) {
       const delegatesShown = wait.links.some(
         (link) => link.state === "working" || link.state === "needs_user" || link.state === "queued",
@@ -514,11 +517,8 @@ function TranscriptInner({
         out.push({ key: "waiting", waiting: { links: [], commands: wait.commands } });
     }
     if (!peek) insertThreadStatus(out, searching ? undefined : thread.items);
-    // What waits for the thread comes after all of it: its queued messages, the one quiet line a
-    // wake turn waits under, and Resume when a stopped or failed turn held them. They scroll with
-    // the transcript, and the pinned view follows them like any other row.
     if (recapOpen) out.push({ key: "recap", recap: true });
-    out.push(...queueRows(thread, links));
+    out.push(...queueRows(thread, links, live));
     drawnRows.current = keepUnchangedRows(drawnRows.current, out);
     return drawnRows.current;
   }, [
@@ -735,6 +735,7 @@ function TranscriptInner({
     if (active) virtualizer.measureElement(null);
   });
 
+  const [underHeader, setUnderHeader] = useState(false);
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => setReady(true), []);
 
@@ -924,6 +925,7 @@ function TranscriptInner({
     const el = scrollRef.current;
     if (!el) return;
     // Reading an earlier attempt is below the thread's end: the pill shows there too.
+    if (fades) setUnderHeader(el.scrollTop > FIRST_ROW_PAD);
     const place = { top: el.scrollTop, end: threadEnd(el) };
     pinned.current = followsEnd(pinned.current, lastPlace.current, place);
     lastPlace.current = place;
@@ -1060,6 +1062,8 @@ function TranscriptInner({
 
   const writingAt = writingRow(rows, thread.items, running);
   const items = ready ? virtualizer.getVirtualItems() : [];
+  const liveTail = running && items.at(-1)?.index === rows.length - 1;
+  const offset = items[0]?.start ?? 0;
   const sightings = useRef<{ thread: string; baseline: Row[] | null; at: Map<string, number> | null }>({
     thread: "",
     baseline: null,
@@ -1195,13 +1199,17 @@ function TranscriptInner({
         aria-busy={running}
       >
         <div className="rc-lane-pad flow-root min-h-full">
-          <div ref={innerRef} className="relative w-full" style={{ height: totalSize }}>
+          <div
+            ref={innerRef}
+            className="relative w-full"
+            style={liveTail ? { paddingTop: offset, paddingBottom: bottomInset } : { height: totalSize }}
+          >
             {/* The rendered rows sit in normal flow under one offset: a row that grows pushes the
               ones after it in the same frame. Each row placed at its own measured offset left
               them overlapping it until the measurement landed a frame later (rows jumped). */}
             <div
-              className="absolute top-0 left-0 w-full"
-              style={{ transform: `translateY(${items[0]?.start ?? 0}px)` }}
+              className={liveTail ? "relative w-full" : "absolute top-0 left-0 w-full"}
+              style={liveTail ? undefined : { transform: `translateY(${offset}px)` }}
             >
               {items.map((v) => {
                 const row = rows[v.index]!;
@@ -1308,7 +1316,9 @@ function TranscriptInner({
                         <WorkingRow
                           startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
                           now={now}
-                          compact={row.working.compact}
+                          tools={row.working.tools}
+                          footer={row.working.compact}
+                          activity={row.working.compact ? thread.items.at(-1) : undefined}
                           steps={row.working.steps}
                           failed={row.working.failed}
                           expanded={row.working.expanded}
@@ -1329,7 +1339,9 @@ function TranscriptInner({
                         />
                       ) : item?.kind === "user" && item.text === RESUME_TEXT ? (
                         <NoticeShell>
-                          <RotateCw size={12} className="shrink-0" />
+                          <RowMark>
+                            <RotateCw size={16} />
+                          </RowMark>
                           <span className="truncate">Continued after a restart</span>
                           {(row.repeats ?? 1) > 1 && <span className="shrink-0 tabular">×{row.repeats}</span>}
                         </NoticeShell>
@@ -1430,7 +1442,9 @@ function TranscriptInner({
       </div>
       {fades && (
         <>
-          <div aria-hidden className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0 z-10" />
+          {underHeader && (
+            <div aria-hidden className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0 z-10" />
+          )}
           <div
             aria-hidden
             className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0 z-10"

@@ -12,6 +12,7 @@ public struct PendingSessionCreation: Equatable, Sendable {
     public var hostMessage: String?
     public var harness: String?
     public var model: String?
+    public var effort: String?
 
     public init(directory: String?, requestID: RequestID, startedAt: Date, hostMessage: String? = nil) {
         self.directory = directory

@@ -556,6 +556,7 @@ pub fn golden_qr_payload() -> QrPayload {
         alternates: vec!["192.168.1.20:17879".to_owned()],
         sealed_key: Some("MeAwP9ZBjS-MDni5HyLoyu0Pvkhlbc9HZ-SDT3Abj2I".to_owned()),
         relay: Some("rustcode-relay://relay.example.com:17880".to_owned()),
+        connect_invite: None,
     }
 }
 
@@ -621,6 +622,7 @@ pub fn golden_requests() -> Vec<(&'static str, RemoteRequest)> {
                     path: Some("~/projects".into()),
                     harness: Some("claude-code".into()),
                     model: Some("sonnet".into()),
+                    effort: None,
                 },
             ),
         ),
@@ -1459,6 +1461,14 @@ pub fn golden_frames() -> Vec<(String, RemoteFrame)> {
             None,
             RemoteResult::Projects {
                 projects: vec![golden_project()],
+                machine_icon: None,
+                launch_models: Default::default(),
+                fast_models: Default::default(),
+                model_labels: Default::default(),
+                model_efforts: Default::default(),
+                model_defaults: Default::default(),
+                sidebar_folders: Vec::new(),
+                sidebar_sessions: Vec::new(),
                 truncated: false,
             },
         ),
@@ -1909,6 +1919,7 @@ fn golden_saved_session() -> RemoteSavedSession {
 
 fn golden_project() -> RemoteProject {
     RemoteProject {
+        icon: None,
         path: "/Users/example/projects/parser".to_owned(),
         name: "parser".to_owned(),
         thread_count: 12,

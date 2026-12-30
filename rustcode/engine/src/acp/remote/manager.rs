@@ -92,6 +92,7 @@ pub(crate) struct ThreadStart {
     pub harness: Option<String>,
     /// The model on that harness; absent is the harness's own choice.
     pub model: Option<String>,
+    pub effort: Option<String>,
 }
 
 type ThreadHost = Arc<
@@ -228,6 +229,7 @@ impl RemoteManager {
             path,
             harness,
             model,
+            effort,
         } = request.operation
         else {
             reply.send(
@@ -246,6 +248,7 @@ impl RemoteManager {
             path,
             harness,
             model,
+            effort,
         })
         .await;
         reply.send(match started {
@@ -541,6 +544,7 @@ impl RemoteManager {
         // for the model, absent when the record has none (a thread that has
         // not prompted yet).
         let model = record.model.clone().unwrap_or_default();
+        let capabilities = crate::harness::capabilities(&external.harness);
         let mirror = Arc::new(HarnessMirror::new(
             session_id.clone(),
             external.harness.id.clone(),
@@ -550,10 +554,10 @@ impl RemoteManager {
             external.recorded_history(),
             // What the harness advertises: a steer it does not take is refused
             // rather than offered in the snapshot.
-            crate::harness::capabilities(&external.harness)
-                .steering
-                .live,
+            capabilities.steering.live,
         ));
+        mirror.enable_images(capabilities.images);
+        mirror.set_options(&external.config_options().await);
         let registration = SessionRegistration {
             session_id: session_id.clone(),
             registration_epoch: next_registration_epoch(),
