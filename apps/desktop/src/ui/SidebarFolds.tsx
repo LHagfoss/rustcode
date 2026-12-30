@@ -128,9 +128,19 @@ const TITLE_MIDDLE = ROW_PAD + 10;
  * The lines beside one nested row: a hook from its parent's rail into the row, ending where the
  * row's fill starts, and the rails that go on below it.
  */
-function BranchRails({ depth, continues }: { depth: number; continues: boolean[] }) {
+function BranchRails({
+  depth,
+  continues,
+  middle = TITLE_MIDDLE,
+  group = false,
+}: {
+  depth: number;
+  continues: boolean[];
+  middle?: number;
+  group?: boolean;
+}) {
   return continues.map((on, level) => {
-    const left = railX(level);
+    const left = group ? 14 : railX(level);
     if (level < depth - 1) {
       return (
         on && (
@@ -151,8 +161,8 @@ function BranchRails({ depth, continues }: { depth: number; continues: boolean[]
           style={{
             left,
             top: -ROW_GAP,
-            height: ROW_GAP + TITLE_MIDDLE,
-            width: nestInset(depth) - left,
+            height: ROW_GAP + middle,
+            width: (group ? 20 : nestInset(depth)) - left,
             borderBottomLeftRadius: HOOK_RADIUS,
           }}
         />
@@ -160,12 +170,29 @@ function BranchRails({ depth, continues }: { depth: number; continues: boolean[]
           <span
             aria-hidden
             className={cx(SIDEBAR_RAIL, "bottom-0 z-1")}
-            style={{ left, top: TITLE_MIDDLE - HOOK_RADIUS + 2 }}
+            style={{ left, top: middle - HOOK_RADIUS + 2 }}
           />
         )}
       </Fragment>
     );
   });
+}
+
+export function GroupRow({
+  children,
+  compact,
+  last,
+}: {
+  children: ReactNode;
+  compact: boolean;
+  last: boolean;
+}) {
+  return (
+    <div className="relative flex flex-col pl-5" style={{ gap: ROW_GAP }}>
+      <BranchRails depth={1} continues={[!last]} group middle={compact ? TITLE_MIDDLE : ROW_PAD + 31} />
+      {children}
+    </div>
+  );
 }
 
 /**

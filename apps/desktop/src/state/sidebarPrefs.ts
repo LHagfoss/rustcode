@@ -6,10 +6,12 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { readStorage, writeStorage } from "../lib/storage";
 
 export const PREF = {
+  projectFolders: "rustcode.sidebar.projectFolders",
   groupByProject: "rustcode.sidebar.groupByProject",
   workingSection: "rustcode.sidebar.workingSection",
   onlyProject: "rustcode.sidebar.onlyProject",
   folded: "rustcode.sidebar.folded",
+  groupFolds: "rustcode.sidebar.groupFolds",
   density: "rustcode.sidebar.rows",
   toolbar: "rustcode.sidebar.toolbar",
   restored: "rustcode.sidebar.restored",

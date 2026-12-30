@@ -1,4 +1,5 @@
-import { projectName, type SessionSummary } from "../acp/types";
+import { projectName, type SessionSummary, type ThreadParent } from "../acp/types";
+import { titleFrom } from "../lib/title";
 import type { AppState } from "./appState";
 import type { FolderShelf } from "./folderShelves";
 import { projectLabel } from "./projectBook";
@@ -19,6 +20,43 @@ const storage = "rustcode.sidebar.threadFolders";
 const initial: Folder[] = [{ key: "unassigned", label: "Unassigned", ids: [] }];
 export const readFolders = () => readPref(storage, initial);
 export const useFolders = () => usePref(storage, initial)[0];
+export const inlineGroups = () => !readPref(PREF.projectFolders, false);
+export const useInlineGroups = () => !usePref(PREF.projectFolders, false)[0];
+
+export function sidebarFolders(folders: Folder[], items: SessionSummary[]) {
+  return inlineGroups() ? folders : projectFoldersForThreads(folders, items);
+}
+
+function uniqueLabel(folders: Folder[], title: string) {
+  const base = titleFrom(title, 80) || "Thread group";
+  const names = new Set(folders.map((f) => f.label.toLowerCase()));
+  names.add("unassigned");
+  let label = base;
+  for (let n = 2; names.has(label.toLowerCase()); n++) {
+    const suffix = ` (${n})`;
+    label = titleFrom(base, 80 - suffix.length) + suffix;
+  }
+  return label;
+}
+
+export function groupRelatedThread(
+  source: { id: string; title?: string; parent?: ThreadParent | string },
+  id: string,
+) {
+  if (!inlineGroups() || source.id === id) return;
+  if (source.parent && (typeof source.parent === "string" || source.parent.relationship !== "fork")) return;
+  const folders = readFolders();
+  if (folders.some((f) => f.ids.includes(id))) return;
+  const current = folders.find((f) => f.key !== "unassigned" && f.ids.includes(source.id));
+  if (current) {
+    saveFolders(fileThreads(folders, current.key, [id], current.ids.length));
+    return;
+  }
+  const label = uniqueLabel(folders, source.title || "Thread group");
+  const key = "folder-" + crypto.randomUUID();
+  saveFolders(fileThreads([{ key, label, ids: [] }, ...folders], key, [source.id, id]));
+}
+
 export function folderGroups(folders: Folder[], items: SessionSummary[], manual = true): ProjectGroup[] {
   const remaining = new Map(items.map((item) => [item.id, item]));
   const take = (ids: string[]) =>
@@ -231,12 +269,7 @@ export function repositoryFolders(folders: Folder[], items: SessionSummary[]) {
     const match = matchingFolder(next, path);
     const key = match?.key ?? `folder-${crypto.randomUUID()}`;
     if (!match) {
-      const base = (group.project ? projectLabel(path) : group.label).trim().slice(0, 80);
-      let label = base;
-      for (let n = 2; next.some((f) => f.label.toLowerCase() === label.toLowerCase()); n++) {
-        const suffix = ` (${n})`;
-        label = base.slice(0, 80 - suffix.length) + suffix;
-      }
+      const label = uniqueLabel(next, group.project ? projectLabel(path) : group.label);
       next = [...next, { key, label, defaultCwd: group.project, repositoryName: group.label, ids: [] }];
     }
     next = fileThreads(

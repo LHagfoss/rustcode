@@ -25,12 +25,18 @@ export function setFolderShelf(key: string, shelf?: FolderShelf) {
   saveFolders(readFolders().map((f) => (f.key === key ? { ...f, shelf } : f)));
 }
 
-export function arrangeFolders(folders: Folder[], sections: FolderSection[], manual: boolean, now: number) {
+export function arrangeFolders(
+  folders: Folder[],
+  sections: FolderSection[],
+  manual: boolean,
+  now: number,
+  inline = false,
+) {
   const section = (id: SectionId) => sections.find((s) => s.id === id)!;
   const threads = section("threads");
   const pinned = section("pinned");
   const active = [...threads.items, ...pinned.items];
-  const effective = projectFoldersForThreads(folders, active);
+  const effective = inline ? folders : projectFoldersForThreads(folders, active);
   const activeIds = new Set(active.map((t) => t.id));
   const reopened: string[] = [];
   const shelves = { settled: [] as Folder[], snoozed: [] as Folder[] };
@@ -43,14 +49,22 @@ export function arrangeFolders(folders: Folder[], sections: FolderSection[], man
     shelves[f.shelf.until ? "snoozed" : "settled"].push({ ...f, ids: f.shelf.ids });
     return false;
   });
-  const groups = groupSections(visible, threads.items, pinned.items, manual);
+  const groups = groupSections(visible, threads.items, pinned.items, manual || inline);
   threads.projects = groups.active;
   threads.items = groups.threads;
   pinned.items = groups.pinnedItems;
   pinned.projects = groups.pinned;
   for (const id of ["settled", "snoozed"] as const) {
-    if (!shelves[id].length) continue;
     const target = section(id);
+    if (inline) {
+      const blocks = folderGroups(folders, target.items);
+      target.items = blocks.pop()!.items;
+      target.projects = blocks
+        .filter((g) => g.items.length || shelves[id].some((f) => f.key === g.key))
+        .map((g) => ({ ...g, parked: id }));
+      continue;
+    }
+    if (!shelves[id].length) continue;
     const grouped = folderGroups(shelves[id], target.items);
     target.items = grouped.pop()!.items;
     target.projects = grouped;

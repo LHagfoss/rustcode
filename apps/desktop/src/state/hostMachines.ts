@@ -1288,7 +1288,7 @@ export async function startOnMachine(
     );
   }
   if (standalone) {
-    deliverOwn(id, call.prompt);
+    deliverOwn(id, call.prompt, caller);
     return {
       session_id: id,
       receipt: "started",
@@ -1410,7 +1410,7 @@ export async function fanOutOnMachine(
       });
       (standalone || call.access ? setPermissionMode : handOutAccess)(id, access);
       if (standalone) {
-        deliverOwn(id, call.prompt);
+        deliverOwn(id, call.prompt, caller);
         out.push({
           session_id: id,
           harness: h.harness.id,

@@ -1,8 +1,9 @@
 import { useApp } from "../state/store";
-import { automaticFolder, useFolders } from "../state/threadFolders";
+import { automaticFolder, useFolders, useInlineGroups } from "../state/threadFolders";
 import { Select } from "./Select";
 
 export default function DraftFolder() {
+  const inline = useInlineGroups();
   const folders = useFolders().filter((f) => f.key !== "unassigned");
   const key = useApp((s) => s.newThreadFolderKey);
   const match = useApp((s) => automaticFolder(folders, s)?.label);
@@ -12,19 +13,23 @@ export default function DraftFolder() {
       data-menu-static
       className="flex items-center justify-between gap-2 px-3 py-1 text-callout text-fg-muted"
     >
-      <span className="shrink-0">Sidebar folder</span>
+      <span className="shrink-0">{inline ? "Thread group" : "Sidebar folder"}</span>
       <Select
-        label="Sidebar folder"
+        label={inline ? "Thread group" : "Sidebar folder"}
         size="sm"
-        value={current?.key ?? (key === "unassigned" ? key : "")}
+        value={current?.key ?? (inline ? "unassigned" : key === "unassigned" ? key : "")}
         options={[
-          {
-            value: "",
-            label: "Automatic",
-            detail: match,
-            triggerLabel: match ? `Auto · ${match}` : undefined,
-          },
-          { value: "unassigned", label: "Keep loose" },
+          ...(inline
+            ? []
+            : [
+                {
+                  value: "",
+                  label: "Automatic",
+                  detail: match,
+                  triggerLabel: match ? `Auto · ${match}` : undefined,
+                },
+              ]),
+          { value: "unassigned", label: inline ? "No group" : "Keep loose" },
           ...folders.map((f) => ({
             value: f.key,
             label: f.label,
@@ -35,7 +40,7 @@ export default function DraftFolder() {
           const folder = folders.find((f) => f.key === value);
           useApp.setState((s) => ({
             newThreadFolderKey: value || undefined,
-            ...(!s.newThreadHost && folder?.defaultCwd ? { projectCwd: folder.defaultCwd } : {}),
+            ...(!inline && !s.newThreadHost && folder?.defaultCwd ? { projectCwd: folder.defaultCwd } : {}),
           }));
         }}
       />

@@ -7,6 +7,7 @@ import {
   dropInGroup,
   fileThreads,
   folderGroups,
+  groupRelatedThread,
   groupSections,
   moveGroup,
   projectFoldersForThreads,
@@ -244,4 +245,37 @@ test("a manual move or automatic project match brings an empty settled folder ba
   const active: FolderSection = { id: "threads", items: [{ id: "new", cwd: "/repo" }] };
   expect(arrangeFolders(folders, [active, { id: "pinned", items: [] }], true, 0)).toEqual(["empty"]);
   expect(active.projects?.[2]?.items[0]?.id).toBe("new");
+});
+
+test("inline groups keep member order and split parked threads without auto-filing project matches", () => {
+  const folders = [{ key: "launch", label: "Launch", ids: ["x", "y", "z", "w"] }];
+  const rows = (...ids: string[]) => ids.map((id) => ({ id, cwd: "/Launch" }));
+  const active: FolderSection = { id: "threads", items: rows("new", "z", "x") };
+  const settled: FolderSection = { id: "settled", items: rows("y", "other") };
+  const sleeping: FolderSection = { id: "snoozed", items: rows("w") };
+  arrangeFolders(folders, [active, settled, sleeping, { id: "pinned", items: [] }], false, 0, true);
+  expect(active.projects?.map((g) => g.items)).toEqual([rows("x", "z"), rows("new")]);
+  expect(settled.projects?.[0]).toMatchObject({ key: "launch", parked: "settled", items: rows("y") });
+  expect(sleeping.projects?.[0]).toMatchObject({ key: "launch", parked: "snoozed", items: rows("w") });
+  expect(settled.items).toEqual(rows("other"));
+  expect(folders[0]?.ids).toEqual(["x", "y", "z", "w"]);
+});
+
+test("related threads share a group across hosts and never reclaim a removed thread", () => {
+  const original = readFolders();
+  try {
+    saveFolders([{ key: "other", label: "Launch", ids: ["unrelated"] }]);
+    const source = { id: "a", title: "Launch" };
+    groupRelatedThread(source, "b");
+    groupRelatedThread(source, "remote/c");
+    groupRelatedThread({ ...source, parent: "root" }, "delegate");
+    groupRelatedThread({ ...source, parent: { relationship: "side_chat" } }, "side");
+    expect(readFolders()[0]).toMatchObject({ label: "Launch (2)", ids: ["a", "b", "remote/c"] });
+    saveFolders(fileThreads(readFolders(), "unassigned", ["b"]));
+    groupRelatedThread(source, "b");
+    groupRelatedThread({ id: "remote/c", parent: { relationship: "fork" } }, "fork");
+    expect(readFolders()[0]?.ids).toEqual(["a", "remote/c", "fork"]);
+  } finally {
+    saveFolders(original);
+  }
 });

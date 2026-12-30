@@ -37,7 +37,42 @@ even when all the threads belong to one project. The desktop sends saved
 icons and resets to the project’s machine for its paired phones. Reopen
 Threads on the phone to refresh. This requires an updated desktop and gateway.
 
+## Thread groups
+
+New threads start outside groups. Right-click a thread or a selection and
+choose **Add to group → New group…**. Give the group a name, icon and
+color. Drag threads under the heading to add them or use **Remove from
+group** to take them out. Grouping leaves projects, worktrees and files
+where they are. **Ungroup threads** removes the heading on paired desktops
+and keeps the conversations.
+
+Groups appear above loose threads under **Threads**. Click a heading to
+fold it. The open thread stays visible and a status icon replaces the
+count when a member needs you, is working or has finished. Opening another
+thread leaves the groups as you arranged them. Running members stay in
+their group even with a separate Working section. Pinning one brings
+the active group into Pinned. Settled and snoozed members appear under
+their own collapsed copy of the heading in the corresponding section.
+
+Use the plus on a heading or **New thread in group** in its menu. Pick a
+project if the group spans projects or machines. The draft joins on send.
+You can also choose **Thread group** in the project picker. Forks and
+standalone threads started from a top-level thread through this desktop
+join its group or form one with it. Delegates and side chats keep their
+own nesting.
+
+Choose **Filter threads → Project folders** or search for **Sidebar:
+Project folders** in the command palette to switch to automatic filing.
+Turn it off to go back to groups. Both views use the same saved memberships
+and order. Project and title matching only run in the folder view.
+Icons, colors, view choice and open headings stay on this desktop.
+Paired devices and the existing folder actions use the shared folder names
+and membership described below.
+
 ## Thread folders
+
+In the **Project folders** view, the sidebar has separate **Folders** and
+**Threads** headings.
 
 Choose **New folder** beside **Folders** or right-click threads and choose **Add to folder**.
 Empty folders stay hidden in the active list until you drag a thread or choose

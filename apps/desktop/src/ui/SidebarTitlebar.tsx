@@ -44,11 +44,13 @@ export function SidebarTitlebar({ hidden, toolbar }: { hidden: boolean; toolbar:
 }
 
 export function ThreadsHeading({
+  controls,
   create = true,
   mixed,
   group,
 }: {
   group: Pick<ProjectGroup, "items" | "hidden">;
+  controls?: React.ReactNode;
   create?: boolean;
   mixed?: boolean;
 }) {
@@ -95,6 +97,7 @@ export function ThreadsHeading({
               counts
             )}
           </div>
+          {controls}
           {create && (
             <Tooltip label={newKey ? `New thread (${newKey})` : "New thread"}>
               <button

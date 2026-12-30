@@ -1,3 +1,4 @@
+import { groupRelatedThread } from "./threadFolders";
 // Sending from the composer: submitting, forking, quoting and side chats, steering a running turn,
 // and the queue of messages that wait for it. Split out of state/store.ts; the state these write
 // still lives in the app store.
@@ -376,6 +377,8 @@ export async function forkThread(id: string, upToUserTurn?: number): Promise<voi
       }
       const forkedKey = threadKey(host, newRawId);
       await refreshSessions();
+      const source = sessionById(get(), id);
+      if (source) groupRelatedThread(source, forkedKey);
       const title = str(answer?.title) || sessionById(get(), forkedKey)?.title || "a new thread";
       toast(`Forked into "${title}"`, "success", {
         action: { label: "Open", openOnClick: true, run: () => selectThread(forkedKey) },
@@ -390,6 +393,8 @@ export async function forkThread(id: string, upToUserTurn?: number): Promise<voi
   await refreshSessions();
   const fork = get().sessions.find((x) => !before.has(x.id));
   if (!fork) return;
+  const source = sessionById(get(), id);
+  if (source && fork.parent?.id === id) groupRelatedThread(source, fork.id);
   toast(`Forked into "${fork.title || "a new thread"}"`, "success", {
     action: { label: "Open", openOnClick: true, run: () => selectThread(fork.id) },
   });

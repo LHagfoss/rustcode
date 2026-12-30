@@ -1,11 +1,13 @@
 import type { ProjectGroup } from "../state/sidebarGroups";
-import { startNewThreadFromContext } from "../state/threadOpen";
 import { Fold } from "./Fold";
+import { newGroupThread } from "./FolderControls";
 import { ProjectHeader } from "./ProjectHeader";
 import { cx } from "./primitives";
 import { SIDEBAR_ROW_LIFTED } from "./sidebarRowStyle";
+import { foldKey } from "./useProjectFolds";
 
 export function SidebarFolder({
+  inline,
   group: p,
   section,
   open: projectOpen,
@@ -17,6 +19,7 @@ export function SidebarFolder({
   keepOpen,
   children,
 }: {
+  inline: boolean;
   group: ProjectGroup;
   section: string;
   open: boolean;
@@ -31,7 +34,7 @@ export function SidebarFolder({
   return (
     <div
       key={p.key}
-      data-project-id={p.key}
+      data-project-id={p.parked ? undefined : p.key}
       data-thread-folder={section === "threads" ? "" : undefined}
       data-drop-label={p.label}
       className={cx(
@@ -40,10 +43,11 @@ export function SidebarFolder({
       )}
     >
       <ProjectHeader
+        inline={inline}
         label={p.label}
         group={p}
         onPickThreads={(ids) => {
-          if (!projectOpen) toggle(`project:${p.key}`);
+          if (!projectOpen) toggle(foldKey(p));
           pick(ids);
         }}
         count={p.items.length}
@@ -51,11 +55,11 @@ export function SidebarFolder({
         hidden={p.hidden}
         open={projectOpen}
         containsCurrent={current}
-        onToggle={(event) => toggle(`project:${p.key}`, event.shiftKey)}
-        onNew={() => startNewThreadFromContext(p.key)}
+        onToggle={(event) => toggle(foldKey(p), event.shiftKey)}
+        onNew={() => newGroupThread(p.key)}
         dragging={dragging}
       />
-      <Fold open={projectOpen || keepOpen} className="pt-1">
+      <Fold open={projectOpen || keepOpen} className={inline ? undefined : "pt-1"}>
         {p.items.length ? (
           children
         ) : (

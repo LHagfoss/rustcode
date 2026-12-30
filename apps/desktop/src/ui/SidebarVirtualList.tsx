@@ -23,7 +23,7 @@ import {
   sidebarGroupHeight,
   type VirtualWindow,
 } from "../state/sidebarVirtual";
-import { MAX_BRANCH_ROWS, ROW_GAP } from "./SidebarFolds";
+import { GroupRow, MAX_BRANCH_ROWS, ROW_GAP } from "./SidebarFolds";
 
 export interface ListViewportHub {
   scrollEl: RefObject<HTMLElement | null>;
@@ -103,7 +103,8 @@ export function SidebarVirtualList({
   compact,
   branchesOf,
   draggedId,
-  renderItem,
+  grouped,
+  renderItem: render,
 }: {
   items: readonly SessionSummary[];
   hub: ListViewportHub;
@@ -111,8 +112,17 @@ export function SidebarVirtualList({
   compact: boolean;
   branchesOf: (id: string) => { rows: BranchRow[]; more: number } | undefined;
   draggedId: string | null;
+  grouped?: boolean;
   renderItem: (session: SessionSummary) => ReactNode;
 }) {
+  const renderItem = (session: SessionSummary) =>
+    grouped ? (
+      <GroupRow compact={compact} last={items.at(-1) === session}>
+        {render(session)}
+      </GroupRow>
+    ) : (
+      render(session)
+    );
   const virtual = items.length > SIDEBAR_VIRTUAL_THRESHOLD;
   const containerRef = useRef<HTMLDivElement>(null);
 

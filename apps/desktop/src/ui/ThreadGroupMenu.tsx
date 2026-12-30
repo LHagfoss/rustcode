@@ -3,9 +3,10 @@ import type { SessionSummary } from "../acp/types";
 import { changeFolder } from "../state/changeFolder";
 import { byProjectName, projectDrop, sidebarProjects } from "../state/sidebarGroups";
 import { moveThread, moveThreadToMachine, useApp } from "../state/store";
-import { projectFoldersForThreads, useFolders } from "../state/threadFolders";
+import { sidebarFolders, useFolders, useInlineGroups } from "../state/threadFolders";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { openGroupEditor } from "./FolderControls";
+import { GroupIcon } from "./GroupIcon";
 import { ChevronRight, Folder, FolderOpen, FolderPlus } from "./icons";
 import { cx, menuItem, menuSurface, surfaceCollisionPadding } from "./primitives";
 import { RowMachine } from "./SidebarRowLayout";
@@ -18,14 +19,15 @@ export function ThreadGroupMenu({
   onFile,
 }: MenuProps & { ids: string[]; onClear?: () => void; onFile?: (key?: string) => void }) {
   const sessions = useApp((s) => s.sessions);
-  const folders = projectFoldersForThreads(
+  const inline = useInlineGroups();
+  const folders = sidebarFolders(
     useFolders(),
     sessions.filter((t) => ids.includes(t.id)),
   );
   const groups = folders.filter((f) => f.key !== "unassigned").sort((a, b) => a.label.localeCompare(b.label));
   const grouped = groups.some((f) => ids.some((id) => f.ids.includes(id)));
   const move = (label: string) => {
-    changeFolder("move", label, ids);
+    changeFolder("move", label, ids, inline ? Number.MAX_SAFE_INTEGER : 1);
     onClear?.();
   };
   return (
@@ -33,7 +35,7 @@ export function ThreadGroupMenu({
       <Menu.Sub>
         <Menu.SubTrigger className={menuItem}>
           <Folder size={13} />
-          {grouped ? "Move to folder" : "Add to folder"}
+          {grouped ? "Move to" : "Add to"} {inline ? "group" : "folder"}
           <ChevronRight size={12} className="ml-auto text-fg-muted" />
         </Menu.SubTrigger>
         <Menu.Portal>
@@ -50,7 +52,7 @@ export function ThreadGroupMenu({
               }}
             >
               <FolderPlus size={13} />
-              New folder…
+              {inline ? "New group…" : "New folder…"}
             </Menu.Item>
             {groups
               .filter((f) => ids.some((id) => !f.ids.includes(id)))
@@ -61,7 +63,7 @@ export function ThreadGroupMenu({
                   onClick={(e) => onFile?.(e.detail === 0 ? f.key : undefined)}
                   onSelect={() => move(f.label)}
                 >
-                  <Folder size={13} /> {f.label}{" "}
+                  {inline ? <GroupIcon id={f.key} /> : <Folder size={13} />} {f.label}{" "}
                   {f.shelf && <span className="ml-auto text-caption text-fg-muted">Reopen</span>}
                 </Menu.Item>
               ))}
@@ -71,7 +73,7 @@ export function ThreadGroupMenu({
       {grouped && (
         <Menu.Item className={menuItem} onSelect={() => move("Unassigned")}>
           <FolderOpen size={13} />
-          Remove from folder
+          Remove from {inline ? "group" : "folder"}
         </Menu.Item>
       )}
     </>

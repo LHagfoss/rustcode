@@ -4,6 +4,7 @@ import { ContextMenu, DropdownMenu } from "radix-ui";
 import { lazy, Suspense } from "react";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { type HiddenCounts, hasHiddenStatus } from "../state/sidebarRows";
+import { GroupIcon } from "./GroupIcon";
 import {
   Check,
   ChevronDown,
@@ -69,6 +70,7 @@ export function HiddenStatusPills({ counts }: { counts?: HiddenCounts }) {
 }
 
 export function ProjectHeader({
+  inline,
   label,
   group,
   count,
@@ -81,6 +83,7 @@ export function ProjectHeader({
   onPickThreads,
   dragging = false,
 }: {
+  inline?: boolean;
   label: string;
   group?: ProjectGroup;
   count: number;
@@ -94,7 +97,21 @@ export function ProjectHeader({
   /** Being dragged to another place: the shared hover fill lets it go. */
   dragging?: boolean;
 }) {
-  const remaining = count - (hidden ? hidden.needs + hidden.working + hidden.finished : 0);
+  const status = inline && !open && hasHiddenStatus(hidden) ? hidden : undefined;
+  const remaining = inline
+    ? status
+      ? 0
+      : count
+    : count - (hidden ? hidden.needs + hidden.working + hidden.finished : 0);
+  const chevron = (
+    <ChevronDown
+      size={12}
+      className={cx(
+        "shrink-0 text-fg-muted transition-transform duration-200 ease-snappy",
+        !open && "-rotate-90",
+      )}
+    />
+  );
   const header = (
     <div
       className={cx("group relative flex h-8 items-center", SIDEBAR_ROW_RADIUS)}
@@ -113,13 +130,20 @@ export function ProjectHeader({
           SIDEBAR_ROW_RADIUS,
         )}
       >
-        <span className={SIDEBAR_MARK_COLUMN}>
-          {open ? (
-            <FolderOpen size={18} className="text-accent" />
-          ) : (
-            <Folder size={18} className="text-fg-muted" />
-          )}
-        </span>
+        {inline && group ? (
+          <>
+            {chevron}
+            <GroupIcon id={group.key} />
+          </>
+        ) : (
+          <span className={SIDEBAR_MARK_COLUMN}>
+            {open ? (
+              <FolderOpen size={18} className="text-accent" />
+            ) : (
+              <Folder size={18} className="text-fg-muted" />
+            )}
+          </span>
+        )}
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           <span dir="auto" className="min-w-0 truncate">
             {label}
@@ -147,41 +171,56 @@ export function ProjectHeader({
                   : "group-hover:min-w-6 group-has-[:focus-visible]:min-w-6"),
             )}
           >
-            <HiddenStatusPills counts={hidden} />
+            {inline ? (
+              status &&
+              (status.needs ? (
+                <ShieldQuestion size={16} className="text-warning" aria-label="Needs you" />
+              ) : status.working ? (
+                <CircleDashed size={16} className="text-accent" aria-label="Working" />
+              ) : (
+                <Check size={16} className="text-success" aria-label="Finished" />
+              ))
+            ) : (
+              <HiddenStatusPills counts={hidden} />
+            )}
             {remaining > 0 && (
               <RollingNumber value={remaining} className="font-normal text-fg-muted text-sub tabular-nums" />
             )}
           </span>
         )}
-        <ChevronDown
-          size={12}
-          className={cx(
-            "shrink-0 text-fg-muted transition-transform duration-200 ease-snappy",
-            !open && "-rotate-90",
-          )}
-        />
+        {!inline && chevron}
       </button>
       {onNew && !dragging && (
         <span
           data-row-actions
           className={cx(
             "pointer-events-none absolute flex items-center opacity-0 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100",
-            "right-7 gap-0.5",
+            "gap-0.5",
+            inline ? "right-1" : "right-7",
           )}
         >
-          <RowButton label={`New thread in folder ${label}`} onClick={onNew}>
+          <RowButton label={`New thread in ${inline ? "group" : "folder"} ${label}`} onClick={onNew}>
             <Plus size={14} />
           </RowButton>
           {group && (
             <DropdownMenu.Root modal={false}>
               <DropdownMenu.Trigger asChild>
-                <button type="button" aria-label={`Folder actions for ${label}`} className={ROW_BUTTON}>
+                <button
+                  type="button"
+                  aria-label={`${inline ? "Group" : "Folder"} actions for ${label}`}
+                  className={ROW_BUTTON}
+                >
                   <Ellipsis size={16} />
                 </button>
               </DropdownMenu.Trigger>
               <MenuContent align="end">
                 <Suspense fallback={null}>
-                  <FolderMenuItems group={group} onPickThreads={onPickThreads} Menu={DropdownMenu} />
+                  <FolderMenuItems
+                    inline={inline}
+                    group={group}
+                    onPickThreads={onPickThreads}
+                    Menu={DropdownMenu}
+                  />
                 </Suspense>
               </MenuContent>
             </DropdownMenu.Root>
@@ -196,7 +235,7 @@ export function ProjectHeader({
       <ContextMenu.Trigger asChild>{header}</ContextMenu.Trigger>
       <ContextMenuSurface>
         <Suspense fallback={null}>
-          <FolderMenuItems group={group} onPickThreads={onPickThreads} Menu={ContextMenu} />
+          <FolderMenuItems inline={inline} group={group} onPickThreads={onPickThreads} Menu={ContextMenu} />
         </Suspense>
       </ContextMenuSurface>
     </ContextMenu.Root>

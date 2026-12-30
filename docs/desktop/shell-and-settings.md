@@ -487,13 +487,12 @@ Part of [docs/desktop.md](../desktop.md).
   new-thread screen in the same folder. Settling from a page view, review or
   compare stays on that view, settling any other thread changes nothing on
   screen, and a status set by an agent or the engine never moves it. The
-  Filter menu beside Folders can limit the list to the current project
-  or create editable folders from repositories. Choosing
+  Filter menu beside Threads can limit the list to the current project,
+  turn on **Project folders** or import repositories. By default,
+  [thread groups](../desktop.md#thread-groups) sit above loose threads. Choosing
   *Move to project* in a thread’s menu moves it into that folder on the
   thread's own machine, or on a computer that has the folder when its machine
-  has none (the thread moves there with it). Working
-  stays above the folders when it has a shelf of its own, and a folded
-  folder keeps the open thread visible below its heading.
+  has none (the thread moves there with it). A folded group keeps the open thread visible below its heading.
   Search matches titles and folders at once, and from three characters
   also what was said: the engine's SQLite index (`index.sqlite`,
   `_rustcode/threads/search`) adds threads whose messages match, with the
@@ -505,7 +504,7 @@ Part of [docs/desktop.md](../desktop.md).
   The title row carries RustCode, Search and Hide sidebar. Search opens the
   command palette (⌘K on macOS or Ctrl+K on Windows and Linux). Search for a
   thread by title, project, branch, pull request or message, or run a command.
-  The first **Folders** heading groups New folder, Sort and Filter.
+  Hover over **Threads** for Sort and Filter. Use **New group** to create a group.
   Hover over the compose icon beside the first **Threads** heading to see
   **New thread** and its current shortcut (⌘N or Ctrl+N by default).
   The footer shows Settings, Pull requests, Issues, Statistics and the
