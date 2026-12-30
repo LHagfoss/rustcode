@@ -88,7 +88,14 @@ test("compact Working shows elapsed time and tool calls while only the footer an
   expect(header).toContain("1 failed");
   expect(header).not.toContain("text-danger");
   expect(header).not.toContain("rc-wave-line");
-  const footer = renderToStaticMarkup(createElement(WorkingRow, { ...props, footer: true }));
+  const single = renderToStaticMarkup(createElement(WorkingRow, { ...props, compact: "single" }));
+  expect(single).toContain("Processing request · 6m 15s");
+  expect(single).toContain("rc-wave-line");
+  expect(single).not.toContain("tool calls");
+  const thoughts = renderToStaticMarkup(createElement(WorkingRow, { ...props, tools: 0, steps: 2 }));
+  expect(thoughts).toContain("2 steps");
+  expect(thoughts).not.toContain("tool calls");
+  const footer = renderToStaticMarkup(createElement(WorkingRow, { ...props, compact: "split" }));
   expect(footer).toContain("rc-wave-line");
   expect(footer).toContain("Processing request");
   expect(footer).not.toContain("6m 15s");

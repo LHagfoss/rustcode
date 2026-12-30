@@ -271,7 +271,7 @@ export const ActivityList = memo(function ActivityList({
  */
 export function WorkingRow({
   tools,
-  footer,
+  compact,
   activity,
   steps,
   failed,
@@ -289,7 +289,7 @@ export function WorkingRow({
   awaitingAnswer,
 }: {
   tools?: number;
-  footer?: boolean;
+  compact?: "single" | "split";
   activity?: import("../state/thread").TranscriptItem;
   steps?: number;
   failed?: number;
@@ -326,9 +326,10 @@ export function WorkingRow({
   useWorkingPosition(rowRef, working);
 
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
-  const action = workingLabel(activity);
+  const footer = compact === "split";
+  const action = compact ? workingAction(activity) : workingLabel(activity);
   const label = footer ? turnFlavor(startedAt).word : action;
-  const detail = footer ? workingAction(activity) : undefined;
+  const detail = footer ? action : undefined;
   const generic = label === "Working…";
   const status = working ? (detail ?? label) : phase;
   const prevPhase = useRef(status);
@@ -402,7 +403,7 @@ export function WorkingRow({
               {time}
             </span>
           )}
-          {header ? (
+          {tools ? (
             <span className="inline-flex items-center gap-1.5 rounded-chip bg-fill-subtle px-1.5 font-medium">
               {tools}
               <span className="sr-only">{tools === 1 ? " tool call" : " tool calls"}</span>

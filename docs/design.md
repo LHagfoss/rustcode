@@ -1245,18 +1245,17 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Use Show more to see the rest or Show fewer to go back.
   Each entry can open its thread or stop running work when available. A launch
   without a target opens its details. Status checks stay under Worked.
-- **Turn fold:** a shimmering `Working…` label and elapsed time head the
-  running turn. Compact starts collapsed, with one toggle for the entire
-  turn, a step count and a failed count when needed. The latest update
-  remains visible: the newest assistant reply, or when no reply follows
-  the latest thought, readable live thought prose and any currently
-  running tool call underneath `Working…`. Open the toggle to follow up
+- **Turn fold:** Compact starts with one animated status line showing
+  the current action and elapsed time, for example `Processing request · 3s`.
+  Once there are tool calls or steps to inspect, elapsed time moves to a
+  header below the opening prompt. It shows the tool count or, before the
+  first call, the step count. The animated status stays below the latest
+  reply or live thought, including any steers and queued messages. Open the toggle to follow up
   to ten recent steps at a glance without cramped scrolling; progress replies
   remain readable as text and thoughts stay separate from tool groups. Select a step to read its details directly beneath it. The list grows
   and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
-  Compact keeps the ordered step list under Working. When work resumes
-  after a report, progress message or status update, the header and list
-  follow that update. Opening the live list at the end of chat keeps it
+  Compact keeps the ordered step list under the header.
+  Opening the live list at the end of chat keeps it
   above the composer. If the list is open when the turn ends, Worked
   stays open and inherits focus from the live controls. A command
   waiting for approval stays ahead of later steps.
