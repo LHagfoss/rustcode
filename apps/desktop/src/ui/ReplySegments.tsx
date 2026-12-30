@@ -27,7 +27,7 @@ export function ReplySegments({
   revealKey?: string;
 }) {
   const segments = useMemo(() => splitReply(text, !streaming), [text, streaming]);
-  const selected = useApp((s) => (threadId ? undefined : s.selectedId));
+  const selected = useApp((s) => s.selectedId);
   const id = threadId ?? selected ?? undefined;
   const [only] = segments;
   if (segments.length === 1 && only?.kind === "markdown")

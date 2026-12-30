@@ -20,11 +20,11 @@ import { copiesOnClick } from "../lib/copyOnClick";
 import { type FileRef, parseInlineRef, parseLinkRef, resolveRef } from "../lib/fileRefs";
 import { highlight, peekHighlight } from "../lib/highlight";
 import { githubRefOf } from "../lib/links";
-import { markdownBlocks } from "../lib/markdownBlocks";
+import { createBlockSplitter } from "../lib/markdownBlocks";
 import { remarkMathAsCode, remarkMoneySafeMath } from "../lib/markdownMath";
 import { numericColumns, readTable, toCsv, toMarkdown } from "../lib/markdownTable";
 import { openExternal, openInEditor } from "../lib/native";
-import { advance, newRevealState, type RevealState, rehypeReveal } from "../lib/reveal";
+import { advance, newRevealState, type RevealState, rehypeReveal, revealText } from "../lib/reveal";
 import { hasShell } from "../lib/shell";
 import { toast, useApp } from "../state/store";
 import { CopyButton } from "./CopyButton";
@@ -406,26 +406,18 @@ const components: Components = {
 /** What a message the user typed renders its links with (`Markdown`'s `links`). */
 const plainComponents: Components = { ...components, a: linkAsText };
 
-type RemarkPlugins = ComponentProps<typeof ReactMarkdown>["remarkPlugins"];
+const plugins = [remarkGfm, remarkMoneySafeMath, remarkMathAsCode, remarkThreadMentions];
 
-const GFM_SYNTAX = /[|~@]|(?:https?|xmpp):\/\/|www\.|mailto:|\[[ xX^]/i;
-const PLUGIN_SETS: Record<number, RemarkPlugins> = {
-  0: [],
-  1: [remarkGfm],
-  2: [remarkMoneySafeMath, remarkMathAsCode],
-  3: [remarkGfm, remarkMoneySafeMath, remarkMathAsCode],
-  4: [remarkThreadMentions],
-  5: [remarkGfm, remarkThreadMentions],
-  6: [remarkMoneySafeMath, remarkMathAsCode, remarkThreadMentions],
-  7: [remarkGfm, remarkMoneySafeMath, remarkMathAsCode, remarkThreadMentions],
-};
+function paragraph(children: ReactNode) {
+  return (
+    <>
+      <p key="p-0">{children}</p>
+    </>
+  );
+}
 
-function pluginsFor(text: string): RemarkPlugins {
-  const mask =
-    (GFM_SYNTAX.test(text) ? 1 : 0) |
-    (text.includes("$$") ? 2 : 0) |
-    (text.includes("rustcode://thread/") ? 4 : 0);
-  return PLUGIN_SETS[mask]!;
+function plainParagraph(text: string) {
+  return /^[\p{L}][\p{L}\p{M}\p{N} ,.!?'’():;-]*$/u.test(text) && !/www\./i.test(text);
 }
 
 /** react-markdown's safe URLs, plus `file://` and `data:image/` for pictures (MarkdownMedia.tsx checks them). */
@@ -451,12 +443,14 @@ export function renderBlock(text: string, links: Links = "chip"): ReactElement {
     rendered.set(key, hit);
     return hit;
   }
-  const element = ReactMarkdown({
-    children: text,
-    remarkPlugins: pluginsFor(text),
-    components: links === "plain" ? plainComponents : components,
-    urlTransform,
-  });
+  const element = plainParagraph(text)
+    ? paragraph(text.trimEnd())
+    : ReactMarkdown({
+        children: text,
+        remarkPlugins: plugins,
+        components: links === "plain" ? plainComponents : components,
+        urlTransform,
+      });
   rendered.set(key, element);
   if (rendered.size > RENDERED_MAX) rendered.delete(rendered.keys().next().value as string);
   return element;
@@ -490,9 +484,24 @@ export function renderLive(text: string, stateKey: string): ReactElement {
   if (revealStates.size > REVEAL_STATES_MAX) {
     revealStates.delete(revealStates.keys().next().value as string);
   }
+  if (plainParagraph(text)) {
+    let index = 0;
+    const words = revealText<ReactNode>(
+      text.trimEnd(),
+      state,
+      performance.now(),
+      (value) => value,
+      (value, birth) => (
+        <span key={`span-${index++}`} className="rc-reveal" data-birth={birth}>
+          {value}
+        </span>
+      ),
+    );
+    return paragraph(words);
+  }
   return ReactMarkdown({
     children: text,
-    remarkPlugins: pluginsFor(text),
+    remarkPlugins: plugins,
     rehypePlugins: [[rehypeReveal, { state, now: performance.now() }]],
     components,
     urlTransform,
@@ -523,31 +532,17 @@ const pinnedBirths = new WeakMap<Element, number>();
 export function pinReveal(root: Element | null) {
   if (!root) return;
   const unpinned = new Map<Element, number>();
-  const scopes = new Set<Element>();
-  const collect = (list: HTMLCollectionOf<Element>) => {
-    for (let i = 0; i < list.length; i++) {
-      const el = list[i] as HTMLElement;
-      const raw = el.dataset.birth;
-      if (!raw) continue;
-      const birth = Number(raw);
-      if (pinnedBirths.get(el) === birth) continue;
-      pinnedBirths.set(el, birth);
-      unpinned.set(el, birth);
-      let top: Element = el;
-      while (top.parentElement && top.parentElement !== root) top = top.parentElement;
-      scopes.add(top);
-    }
-  };
-  collect(root.getElementsByClassName("rc-reveal"));
-  collect(root.getElementsByClassName("rc-reveal-block"));
-  if (unpinned.size === 0) return;
-  for (const scope of scopes) {
-    if (!scope.getAnimations) continue;
-    for (const animation of scope.getAnimations({ subtree: true })) {
-      const target = (animation.effect as KeyframeEffect | null)?.target;
-      const birth = target ? unpinned.get(target) : undefined;
-      if (birth !== undefined && animation.startTime !== birth) animation.startTime = birth;
-    }
+  for (const el of root.querySelectorAll<HTMLElement>("[data-birth]")) {
+    const birth = Number(el.dataset.birth);
+    if (pinnedBirths.get(el) === birth) continue;
+    pinnedBirths.set(el, birth);
+    unpinned.set(el, birth);
+  }
+  if (unpinned.size === 0 || !root.getAnimations) return;
+  for (const animation of root.getAnimations({ subtree: true })) {
+    const target = (animation.effect as KeyframeEffect | null)?.target;
+    const birth = target ? unpinned.get(target) : undefined;
+    if (birth !== undefined && animation.startTime !== birth) animation.startTime = birth;
   }
 }
 
@@ -572,7 +567,8 @@ export const Markdown = memo(function Markdown({
 }) {
   // A finished text is one block (one parse, cached by its text); a streaming one is split so the
   // blocks above the one being written keep their elements. Splitting costs a parser per block.
-  const blocks = useMemo(() => (streaming ? markdownBlocks(text) : [text]), [text, streaming]);
+  const split = useMemo(() => (streaming ? createBlockSplitter() : null), [streaming]);
+  const blocks = useMemo(() => split?.(text) ?? [text], [text, split]);
   const tail = blocks.length - 1;
   const root = useRef<HTMLDivElement>(null);
   const ownKey = useRef<string>(`reveal-${Math.random().toString(36).slice(2)}`);

@@ -236,7 +236,7 @@ import { refreshSessions, resetWholeLists, syncPinsAndSettled } from "./sessionS
 import { adoptedSetupDrafts } from "./setupDrafts";
 import type { SidebarOrder } from "./sidebarOrder";
 import { resetStops, setStopSink } from "./stopTrace";
-import { endTurn, foldingBatch, isBatchOwned, ownInBatch, type ThreadState } from "./thread";
+import { endTurn, foldingBatch, type ThreadState } from "./thread";
 import { LOCAL_HOST } from "./threadKeys";
 import { resetThreadListGuards } from "./threadListGuards";
 import { autoRepaired, loading, opening, openThread, resetFocusList, selectThread } from "./threadOpen";
@@ -535,32 +535,22 @@ const set = useApp.setState;
 const get = useApp.getState;
 
 export function updateThread(id: string, fn: (thread: ThreadState) => ThreadState) {
-  const apply = (state: AppState) => {
+  set((state) => {
     const thread = state.threads[id];
-    if (!thread) return null;
+    if (!thread) return state;
     const next = fn(thread);
-    if (next === thread) return null;
-    const configChanged = next.configOptions !== thread.configOptions;
-    if (batcher.inBatch() && isBatchOwned(state.threads) && !configChanged) {
-      state.threads[id] = next;
-      return null;
-    }
+    if (next === thread) return state;
     const model =
-      configChanged && next.configOptions ? selectOption(next.configOptions, "model")?.current : undefined;
-    const threads = batcher.inBatch()
-      ? ownInBatch({ ...state.threads, [id]: next })
-      : { ...state.threads, [id]: next };
+      next.configOptions !== thread.configOptions && next.configOptions
+        ? selectOption(next.configOptions, "model")?.current
+        : undefined;
     return {
-      threads,
-      ...(model ? { sessions: state.sessions.map((x) => (x.id === id ? { ...x, model } : x)) } : {}),
+      threads: { ...state.threads, [id]: next },
+      ...(model && next.configOptions !== thread.configOptions
+        ? { sessions: state.sessions.map((x) => (x.id === id ? { ...x, model } : x)) }
+        : {}),
     };
-  };
-  if (batcher.inBatch()) {
-    const patch = apply(get());
-    if (patch) set(patch);
-    return;
-  }
-  set((state) => apply(state) ?? state);
+  });
 }
 
 /**

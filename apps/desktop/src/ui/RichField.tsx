@@ -168,17 +168,13 @@ function prefixWidget(line: DraftLine): Decoration {
   return hidden;
 }
 
-function decorate(
-  view: EditorView,
-  mentions: readonly Mention[] | undefined,
-): { decorations: DecorationSet; interactive: boolean } {
+function decorate(view: EditorView, mentions: readonly Mention[] | undefined): DecorationSet {
   const { doc, selection } = view.state;
   const text = doc.toString();
   const lines = linesOf(doc);
   const touched = (from: number, to: number) =>
     view.hasFocus && selection.ranges.some((range) => range.from <= to && range.to >= from);
   const out: Range<Decoration>[] = [];
-  let interactive = false;
 
   const tokens: { from: number; to: number; className: string }[] = [];
   let offset = 0;
@@ -215,7 +211,6 @@ function decorate(
     }
     if (line.kind === "code") return;
     if (line.kind === "fenceOpen" || line.kind === "fenceClose") {
-      interactive = true;
       if (held) out.push(Decoration.mark({ class: "rc-md-marker" }).range(from, to));
       else if (shut) out.push(hidden.range(from, to));
       else {
@@ -226,14 +221,13 @@ function decorate(
       return;
     }
     if (line.kind === "rule") {
-      interactive = true;
       if (held) out.push(Decoration.mark({ class: "rc-md-marker" }).range(from, to));
       else out.push(Decoration.replace({ widget: new LabelWidget("rc-md-rule") }).range(from, to));
       return;
     }
     const body = from + line.prefix;
     if (line.prefix) out.push(prefixWidget(line).range(from, body));
-    const literal = tokens.length ? tokens.filter((token) => token.from >= body && token.to <= to) : tokens;
+    const literal = tokens.filter((token) => token.from >= body && token.to <= to);
     for (const token of literal) {
       out.push(Decoration.mark({ class: token.className }).range(token.from, token.to));
       if (token.className === fieldMention)
@@ -241,9 +235,8 @@ function decorate(
     }
     const inline = inlineSpans(
       line.text.slice(line.prefix),
-      literal.length ? literal.map((token) => ({ from: token.from - body, to: token.to - body })) : undefined,
+      literal.map((token) => ({ from: token.from - body, to: token.to - body })),
     );
-    if (inline.length) interactive = true;
     for (const span of inline) {
       const start = body + span.from;
       const end = body + span.to;
@@ -255,7 +248,7 @@ function decorate(
       );
     }
   });
-  return { decorations: Decoration.set(out, true), interactive };
+  return Decoration.set(out, true);
 }
 
 interface CodeBlock {
@@ -601,23 +594,29 @@ export function RichField(props: RichFieldProps) {
   const shown = useRef(draftKey);
 
   const start = useRef((doc: string) => {
+    const hasCollapsible = (doc: Text) => {
+      const lines = linesOf(doc);
+      return lines.some(
+        (line) =>
+          line.kind === "fenceOpen" ||
+          line.kind === "fenceClose" ||
+          line.kind === "rule" ||
+          inlineSpans(line.text.slice(line.prefix)).length > 0,
+      );
+    };
     const painter = ViewPlugin.define(
-      (view) => {
-        const initial = decorate(view, latest.current.mentions);
-        return {
-          decorations: initial.decorations,
-          interactive: initial.interactive,
-          update(update: ViewUpdate) {
-            if (update.docChanged || refreshed(update)) {
-              const next = decorate(update.view, latest.current.mentions);
-              this.interactive = next.interactive;
-              this.decorations = next.decorations;
-            } else if (update.focusChanged || (update.selectionSet && this.interactive)) {
-              this.decorations = decorate(update.view, latest.current.mentions).decorations;
-            }
-          },
-        };
-      },
+      (view) => ({
+        decorations: decorate(view, latest.current.mentions),
+        interactive: hasCollapsible(view.state.doc),
+        update(update: ViewUpdate) {
+          if (update.docChanged || refreshed(update)) {
+            this.interactive = hasCollapsible(update.state.doc);
+            this.decorations = decorate(update.view, latest.current.mentions);
+          } else if (update.focusChanged || (update.selectionSet && this.interactive)) {
+            this.decorations = decorate(update.view, latest.current.mentions);
+          }
+        },
+      }),
       { decorations: (plugin) => plugin.decorations },
     );
     const markerEdge =

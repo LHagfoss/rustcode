@@ -40,10 +40,8 @@ import { whenPrimaryWindow } from "./state/windowRole";
 import { useChatRecapWatch } from "./ui/ChatRecap";
 import { ChatView } from "./ui/ChatView";
 import { ConnectionQueueProvider, ConnectionQueueSlot } from "./ui/ConnectionQueueHost";
-import { useLightboxOpen } from "./ui/lightboxState";
+import { Lightbox } from "./ui/Lightbox";
 import { useIconEditor } from "./ui/projectIcons";
-
-const Lightbox = lazy(() => import("./ui/Lightbox").then((m) => ({ default: m.Lightbox })));
 
 const GrantDialog = lazy(() => import("./ui/Links").then((m) => ({ default: m.GrantDialog })));
 
@@ -304,18 +302,26 @@ function AppLayout() {
   // The sidebar's Loop badges: which threads loops ran in (issue 3937).
   useLoopBadges(useApp((s) => sessionsListed(s.engine)));
   useEffect(() => {
-    const warm = () => {
+    const raf = requestAnimationFrame(() => {
       preload(loadCommandPalette());
       preload(loadSettings());
+    });
+    const warm = () => {
       preload(import("./ui/IconMotion.css"));
       preload(import("./ui/Transcript"));
     };
     if (typeof requestIdleCallback === "function") {
       const id = requestIdleCallback(warm, { timeout: 1500 });
-      return () => cancelIdleCallback(id);
+      return () => {
+        cancelAnimationFrame(raf);
+        cancelIdleCallback(id);
+      };
     }
-    const timer = window.setTimeout(warm, 500);
-    return () => window.clearTimeout(timer);
+    const timer = window.setTimeout(warm, 1500);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
   }, []);
   const sidebarWidth = useSidebarWidth();
   const settings = useApp((s) => s.settings !== null);
@@ -349,11 +355,7 @@ function AppLayout() {
         <div
           data-tauri-drag-region
           inert={settings}
-          className={cx(
-            "flex h-full w-full overflow-hidden",
-            settings && "invisible",
-            settings && "[content-visibility:hidden]",
-          )}
+          className={cx("flex h-full w-full overflow-hidden", settings && "invisible")}
         >
           <Sidebar sidebarWidth={sidebarWidth} />
           <div className="rc-main-panel relative flex min-w-0 flex-1 overflow-hidden bg-main">
@@ -433,18 +435,8 @@ function AppLayout() {
           <NewProjectDialogHost />
         </Suspense>
       )}
-      <LightboxHost />
-    </Tooltip.Provider>
-  );
-}
-
-function LightboxHost() {
-  const open = useLightboxOpen();
-  if (!open) return null;
-  return (
-    <Suspense fallback={null}>
       <Lightbox />
-    </Suspense>
+    </Tooltip.Provider>
   );
 }
 

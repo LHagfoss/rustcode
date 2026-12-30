@@ -15,7 +15,7 @@ import {
 import { toast } from "../state/store";
 import { localId } from "../state/thread";
 import { ChevronUp, FileText, X } from "./icons";
-import { openLightbox } from "./lightboxState";
+import { openLightbox } from "./Lightbox";
 import { PasteChip } from "./PasteChip";
 import { cx, Pill, Tooltip } from "./primitives";
 

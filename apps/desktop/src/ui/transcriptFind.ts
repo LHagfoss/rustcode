@@ -3,33 +3,10 @@ import { stripAnsi } from "../lib/toolOutput";
 import { statusReply } from "../state/delegateStatus";
 import type { TranscriptItem } from "../state/thread";
 
-let selectionTracked = false;
-let selectionDirty = true;
-let hasActiveSelection = false;
-
-function readSelection(): boolean {
-  const s = window.getSelection();
-  return !!s && s.rangeCount > 0 && !s.isCollapsed;
-}
-
-function trackSelection(): void {
-  if (selectionTracked || typeof document === "undefined" || typeof document.addEventListener !== "function")
-    return;
-  selectionTracked = true;
-  document.addEventListener("selectionchange", () => {
-    selectionDirty = true;
-  });
-}
-
 /** Whether the reader has text marked: following the stream would scroll it away. */
 export function selecting(): boolean {
-  trackSelection();
-  if (!selectionTracked) return readSelection();
-  if (selectionDirty) {
-    hasActiveSelection = readSelection();
-    selectionDirty = false;
-  }
-  return hasActiveSelection;
+  const s = window.getSelection();
+  return !!s && s.rangeCount > 0 && !s.isCollapsed;
 }
 
 /** The words a row offers find-in-thread. */

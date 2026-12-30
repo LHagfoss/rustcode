@@ -306,56 +306,16 @@ function queryWords(query: string): string[] {
   return lastQueryWords;
 }
 
-const LETTER_ONLY = /^\p{L}+$/u;
-const WORD_SPLIT = /[^\p{L}\p{N}]+/u;
-const titlePartsCache = new Map<string, { lower: string; words: string[]; initials: string }>();
-
-function titleParts(title: string): { lower: string; words: string[]; initials: string } {
-  const hit = titlePartsCache.get(title);
-  if (hit) return hit;
-  const lower = title.toLowerCase();
-  const words = lower.split(WORD_SPLIT);
-  let initials = "";
-  for (const w of words) if (w) initials += w[0];
-  const entry = { lower, words, initials };
-  if (titlePartsCache.size >= 2048) titlePartsCache.clear();
-  titlePartsCache.set(title, entry);
-  return entry;
-}
-
-/** Every word of the query appears in a pre-lowercased haystack. */
-export function matchesLower(lowerText: string, query: string): boolean {
-  const words = queryWords(query);
-  if (words.length === 0) return true;
-  for (let i = 0; i < words.length; i++) {
-    if (!lowerText.includes(words[i]!)) return false;
-  }
-  return true;
-}
-
 /** Every word of the query appears in the text. */
 export function matches(text: string, query: string): boolean {
   const words = queryWords(query);
   if (words.length === 0) return true;
   const hay = text.toLowerCase();
-  for (let i = 0; i < words.length; i++) {
-    if (!hay.includes(words[i]!)) return false;
-  }
-  return true;
-}
-
-function isSubsequence(needle: string, haystack: string): boolean {
-  let at = 0;
-  for (let i = 0; i < needle.length; i++) {
-    at = haystack.indexOf(needle[i]!, at);
-    if (at < 0) return false;
-    at++;
-  }
-  return true;
+  return words.every((w) => hay.includes(w));
 }
 
 function nearWord(word: string, q: string) {
-  if (word.length <= q.length * 2 && isSubsequence(q, word) && fuzzyScore(q, word) !== null) return true;
+  if (word.length <= q.length * 2 && fuzzyScore(q, word) !== null) return true;
   if (q.length < 4 || Math.abs(word.length - q.length) > 1) return false;
   let i = 0;
   while (i < q.length && q[i] === word[i]) i++;
@@ -367,18 +327,25 @@ function nearWord(word: string, q: string) {
   );
 }
 
+const titleParts = new Map<string, { words: string[]; initials: string }>();
+
+function splitTitle(lower: string) {
+  const cached = titleParts.get(lower);
+  if (cached) return cached;
+  const words = lower.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const parts = { words, initials: words.map((w) => w[0]).join("") };
+  if (titleParts.size >= 2048) titleParts.clear();
+  titleParts.set(lower, parts);
+  return parts;
+}
+
 export function fuzzyTitle(title: string, query: string) {
-  const qWords = queryWords(query);
-  if (qWords.length === 0) return true;
-  const cached = titlePartsCache.get(title);
-  const lower = cached ? cached.lower : title.toLowerCase();
-  let parts = cached;
-  for (let i = 0; i < qWords.length; i++) {
-    const q = qWords[i]!;
+  const lower = title.toLowerCase();
+  for (const q of queryWords(query)) {
     if (lower.includes(q)) continue;
-    if (q.length < 3 || !LETTER_ONLY.test(q)) return false;
-    parts ??= titleParts(title);
-    if (!parts.initials.includes(q) && !parts.words.some((w) => nearWord(w, q))) return false;
+    if (q.length < 3 || !/^\p{L}+$/u.test(q)) return false;
+    const { words, initials } = splitTitle(lower);
+    if (!initials.includes(q) && !words.some((w) => nearWord(w, q))) return false;
   }
   return true;
 }
@@ -387,7 +354,7 @@ export function fuzzyTitle(title: string, query: string) {
 export function titleMatches(title: string, query: string): boolean {
   const qWords = queryWords(query);
   if (qWords.length === 0) return true;
-  const { words } = titleParts(title);
+  const { words } = splitTitle(title.toLowerCase());
   return qWords.every((q) => words.some((w) => w.startsWith(q)));
 }
 

@@ -17,22 +17,12 @@ import { motionAllowed } from "../lib/sendFlight";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight, Minus, Plus, X } from "./icons";
-import {
-  collectPictures,
-  getLightboxState,
-  type LightboxImage,
-  type LightboxState,
-  openChatLightbox,
-  openLightbox,
-  PICTURES_ATTR,
-  picturesAttr,
-  readPictures,
-  setLightboxState,
-  subscribeLightbox,
-} from "./lightboxState";
 import { cx, Pill } from "./primitives";
 
-export { collectPictures, type LightboxImage, openChatLightbox, openLightbox, PICTURES_ATTR, picturesAttr };
+export interface LightboxImage {
+  src: string;
+  alt: string;
+}
 
 export interface LightboxRect {
   left: number;
@@ -81,23 +71,109 @@ export function computeLightboxFlip(target: LightboxRect, origin: LightboxRect):
   return { dx, dy, scale };
 }
 
+interface LightboxState {
+  images: LightboxImage[];
+  index: number;
+  initialIndex: number;
+  origin: Element | null;
+  root: ParentNode | null;
+  closing: boolean;
+  session: number;
+}
+
+let state: LightboxState | null = null;
+let sessionCounter = 0;
+const listeners = new Set<() => void>();
+const emit = () => {
+  for (const l of listeners) l();
+};
+
+export function openLightbox(
+  images: LightboxImage[],
+  index = 0,
+  origin: Element | null = null,
+  root: ParentNode | null = null,
+) {
+  if (!images.length) return;
+  const clamped = Math.max(0, Math.min(index, images.length - 1));
+  sessionCounter += 1;
+  state = {
+    images,
+    index: clamped,
+    initialIndex: clamped,
+    origin,
+    root,
+    closing: false,
+    session: sessionCounter,
+  };
+  emit();
+}
+
+/** Marks an element as holding these pictures, so a chat-wide lightbox can find them in order. */
+export const PICTURES_ATTR = "data-rc-pictures";
+
+export function picturesAttr(images: readonly LightboxImage[]): Record<string, string> {
+  return { [PICTURES_ATTR]: JSON.stringify(images) };
+}
+
+function readPictures(el: Element): LightboxImage[] {
+  try {
+    const parsed: unknown = JSON.parse(el.getAttribute(PICTURES_ATTR) ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((p): p is LightboxImage => typeof p?.src === "string" && typeof p?.alt === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Every picture marked with `PICTURES_ATTR` under `root`, in reading order, and where the pictures of
+ * `own` start among them (-1 when `own` is not under `root`).
+ */
+export function collectPictures(
+  root: ParentNode,
+  own: Element | null,
+): { images: LightboxImage[]; start: number } {
+  const images: LightboxImage[] = [];
+  let start = -1;
+  for (const el of root.querySelectorAll(`[${PICTURES_ATTR}]`)) {
+    if (el === own) start = images.length;
+    images.push(...readPictures(el));
+  }
+  return { images, start };
+}
+
+/**
+ * Opens `images[index]` among every picture of the chat `from` sits in, so ←→ go on past its own
+ * message. Outside a chat it opens just `images`.
+ */
+export function openChatLightbox(from: Element, images: LightboxImage[], index = 0) {
+  const own = from.closest(`[${PICTURES_ATTR}]`);
+  const chat = from.closest('[role="log"]');
+  if (!own || !chat) return openLightbox(images, index, from);
+  const all = collectPictures(chat, own);
+  if (all.start < 0 || all.images.length <= images.length) return openLightbox(images, index, from, chat);
+  openLightbox(all.images, all.start + index, from, chat);
+}
+
 function goTo(index: number) {
-  const state = getLightboxState();
   if (!state || state.closing || index === state.index) return;
-  setLightboxState({ ...state, index });
+  state = { ...state, index };
+  emit();
 }
 
 function close() {
-  const state = getLightboxState();
   if (!state || state.closing) return;
-  setLightboxState({ ...state, closing: true });
+  state = { ...state, closing: true };
+  emit();
 }
 
 function finishClose(session: number, dialogEl: HTMLElement | null) {
-  const state = getLightboxState();
   if (!state || state.session !== session) return;
   const origin = state.origin;
-  setLightboxState(null);
+  state = null;
+  emit();
   if (origin instanceof HTMLElement && origin.isConnected) {
     const active = document.activeElement;
     if (!active || active === document.body || dialogEl?.contains(active)) {
@@ -107,10 +183,10 @@ function finishClose(session: number, dialogEl: HTMLElement | null) {
 }
 
 function step(by: number) {
-  const state = getLightboxState();
   if (!state || state.closing) return;
   const n = state.images.length;
-  setLightboxState({ ...state, index: (state.index + by + n) % n });
+  state = { ...state, index: (state.index + by + n) % n };
+  emit();
 }
 
 function imageMatches(el: Element | null, target: LightboxImage): boolean {
@@ -172,6 +248,11 @@ function visibleOriginRect(current: LightboxState): LightboxRect | null {
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 8;
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
@@ -232,7 +313,7 @@ export function zoomAt(view: View, zoom: number, px: number, py: number): View {
 const CLICK_SLOP_PX = 4;
 
 export function Lightbox() {
-  const current = useSyncExternalStore(subscribeLightbox, getLightboxState);
+  const current = useSyncExternalStore(subscribe, () => state);
   const open = current !== null && !current.closing;
   const closing = current?.closing ?? false;
   const session = current?.session;
@@ -366,7 +447,7 @@ export function Lightbox() {
 
   useLayoutEffect(() => {
     if (!session || closing) return;
-    const snap = getLightboxState();
+    const snap = state;
     const wrap = motionWrap.current;
     const chromeEl = chrome.current;
     if (!snap || !wrap || typeof wrap.animate !== "function") return;
@@ -397,7 +478,7 @@ export function Lightbox() {
 
   useLayoutEffect(() => {
     if (!session || !closing) return;
-    const snap = getLightboxState();
+    const snap = state;
     const wrap = motionWrap.current;
     const scrimEl = scrim.current;
     const chromeEl = chrome.current;
@@ -480,7 +561,7 @@ export function Lightbox() {
     if (!mounted) return;
     const onKey = (e: KeyboardEvent) => {
       if (isImeEvent(e)) return;
-      if (getLightboxState()?.closing) {
+      if (state?.closing) {
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();

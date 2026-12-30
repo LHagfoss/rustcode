@@ -7,23 +7,38 @@
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const CONTINUES = /^(\s|[-*+] |\d{1,9}[.)] |\||\[[^\]]*\]:|\[\^)/;
-const MAY_CONTINUE_START = /^[\s\-*+\d|[]/;
-const REF_DEF = /^ {0,3}\[[^\]]+\]:/m;
 
-let lastInput = "";
-let lastBlocks: string[] = [];
-let lastTailOffset = 0;
+const REFERENCE = /^ {0,3}\[[^\]]+\]:/m;
 
-function splitWithTailOffset(text: string): { blocks: string[]; tailOffset: number } {
+export function createBlockSplitter() {
+  let previous = "";
+  let blocks: string[] = [];
+  return (text: string) => {
+    if (text === previous && blocks.length) return blocks;
+    const tail = blocks.at(-1);
+    const offset = previous.length - (tail?.length ?? 0);
+    if (blocks.length > 1 && text.startsWith(previous) && !(text.includes("]:") && REFERENCE.test(text))) {
+      const rest = text.slice(offset);
+      blocks = CONTINUES.test(rest)
+        ? markdownBlocks(text)
+        : [...blocks.slice(0, -1), ...markdownBlocks(rest)];
+    } else {
+      blocks = markdownBlocks(text);
+    }
+    previous = text;
+    return blocks;
+  };
+}
+
+export function markdownBlocks(text: string): string[] {
   const lines = text.split("\n");
   const blocks: string[] = [];
   let current: string[] = [];
   let fence: string | null = null;
   let blank = false;
-  let offset = 0;
-  let tailOffset = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
+  // A definition anywhere ([x]: url, [^1]: note) can be used by any block: keep the reply whole.
+  if (REFERENCE.test(text)) return [text];
+  for (const line of lines) {
     if (fence) {
       current.push(line);
       const close = FENCE.exec(line);
@@ -34,60 +49,24 @@ function splitWithTailOffset(text: string): { blocks: string[]; tailOffset: numb
         !line.trim().slice(close[0].trim().length).trim()
       )
         fence = null;
-      offset += line.length + 1;
       continue;
     }
     if (!line.trim()) {
       blank = true;
       current.push(line);
-      offset += line.length + 1;
       continue;
     }
     if (blank && current.some((l) => l.trim()) && !CONTINUES.test(line)) {
+      // Drop the blank lines between blocks; each block renders on its own.
       while (current.length && !current[current.length - 1]!.trim()) current.pop();
       blocks.push(current.join("\n"));
       current = [];
-      tailOffset = offset;
     }
     blank = false;
     current.push(line);
     const open = FENCE.exec(line);
     if (open) fence = open[1]!;
-    offset += line.length + 1;
   }
   if (current.length) blocks.push(current.join("\n"));
-  return { blocks: blocks.length ? blocks : [""], tailOffset };
-}
-
-export function markdownBlocks(text: string): string[] {
-  if (text === lastInput && lastBlocks.length) return lastBlocks;
-  if (
-    lastBlocks.length >= 2 &&
-    lastTailOffset > 0 &&
-    text.startsWith(lastInput) &&
-    (lastInput.indexOf("\n", lastTailOffset) !== -1 ||
-      (lastTailOffset < lastInput.length && !MAY_CONTINUE_START.test(lastInput[lastTailOffset]!)))
-  ) {
-    const tailText = text.slice(lastTailOffset);
-    if (!REF_DEF.test(tailText)) {
-      const nextTail = splitWithTailOffset(tailText);
-      const merged = [...lastBlocks.slice(0, -1), ...nextTail.blocks];
-      lastInput = text;
-      lastBlocks = merged;
-      lastTailOffset = lastTailOffset + nextTail.tailOffset;
-      return merged;
-    }
-  }
-  if (REF_DEF.test(text)) {
-    const whole = [text];
-    lastInput = text;
-    lastBlocks = whole;
-    lastTailOffset = 0;
-    return whole;
-  }
-  const result = splitWithTailOffset(text);
-  lastInput = text;
-  lastBlocks = result.blocks;
-  lastTailOffset = result.tailOffset;
-  return result.blocks;
+  return blocks.length ? blocks : [""];
 }

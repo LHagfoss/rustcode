@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { COMMAND_MARK, linkTooltip, renderBlock } from "./Markdown";
+import { COMMAND_MARK, forgetReveal, linkTooltip, renderBlock, renderLive } from "./Markdown";
 
 /** One block of a reply, drawn by the components the transcript uses (a chip needs the tooltip's provider). */
 const drawn = (text: string) =>
@@ -20,6 +20,25 @@ describe("markdown render cache", () => {
 });
 
 describe("blocks in a reply", () => {
+  test("plain streaming prose keeps its words when Markdown syntax arrives", () => {
+    const key = "test-live-prose";
+    const draw = (text: string) =>
+      renderToStaticMarkup(createElement(Tooltip.Provider, null, renderLive(text, `${key}\u00000`)));
+    try {
+      const first = draw("First line ");
+      expect(first).toContain("rc-reveal");
+      expect(first.replace(/<[^>]+>/g, "")).toBe("First line");
+      const next = draw("First line **bold**");
+      expect(next).toContain("<strong>");
+      expect(next.replace(/<[^>]+>/g, "")).toBe("First line bold");
+      expect(drawn("First line ")).toBe("<p>First line</p>");
+      expect(drawn("See www.example.com")).toContain("href=");
+      expect(drawn("First line\n---")).toBe("<h2>First line</h2>");
+    } finally {
+      forgetReveal(key);
+    }
+  });
+
   test("a fenced block sits on the code surface, as diffs and diagrams do", () => {
     expect(drawn("```ts\nlet a = 1;\n```")).toContain("bg-code-bg");
   });

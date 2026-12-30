@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { parseDeepLink, threadLink } from "../lib/deepLinks";
 import { isMentionLink, type MentionLink, parseMentionLink } from "../state/mentionLinks";
 import { selectThread, useApp } from "../state/store";
-import { sessionById } from "../state/threadStatus";
 import { HarnessIcon } from "./HarnessIcon";
 import { mentionPrefix, mentionStyle } from "./mentionStyle";
 import { cx, Tooltip } from "./primitives";
@@ -57,7 +56,7 @@ export const isAppLink = (url: string) => !!threadId(url) || isMentionLink(url);
  * since the message was sent reads current; a thread that is gone keeps the name it was sent with.
  */
 function ThreadChip({ id, label }: { id: string; label?: string }) {
-  const title = useApp((s) => sessionById(s, id)?.title) ?? label ?? "A thread";
+  const title = useApp((s) => s.sessions.find((session) => session.id === id)?.title) ?? label ?? "A thread";
   return (
     <Tooltip label={`Open “${title}”`}>
       <a

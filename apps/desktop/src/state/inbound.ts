@@ -315,54 +315,52 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
   const sessionId = str(params.sessionId);
   if (!sessionId) return;
   const metadata = obj(obj(obj(params.update)?._meta)?.rustcode);
-  if (metadata) {
-    if (receiveFollowUpUpdate(sessionId, metadata)) return;
-    if (
-      typeof metadata.pinned === "boolean" &&
-      !changesFor(host).some((change) => change.kind === "pin" && change.key === sessionId)
-    ) {
-      const on = metadata.pinned;
-      const before = get().pinned;
-      const pinned =
-        before.includes(sessionId) === on
-          ? before
-          : on
-            ? [sessionId, ...before]
-            : before.filter((id) => id !== sessionId);
-      set((s) => ({
-        pinned,
-        sessions: s.sessions.map((row) => (row.id === sessionId ? { ...row, pinned: on } : row)),
-      }));
-      if (pinned !== before) store(STORAGE.pinned, JSON.stringify(pinned));
-      if (host) patchMachineSession(host, splitThreadKey(sessionId).id, { pinned: on });
-    }
-    if (metadata.snoozedUntil === null || typeof metadata.snoozedUntil === "number") {
-      const until = metadata.snoozedUntil as number | null;
-      const value = until !== null && until > Date.now() ? until : null;
-      const order = sidebarEventOrder(conn, sessionId, "snooze", metadata.snoozeRevision);
-      if (order === "unversioned" && conn) {
-        noteUnorderedSnooze(sessionId);
-        requestSidebarRefresh(host);
-      } else if (order !== "stale" && receiveSnooze(sessionId, value) && host) {
-        patchMachineSession(host, splitThreadKey(sessionId).id, { snoozedUntil: value });
-      }
-    }
-    if (typeof metadata.cwd === "string") {
-      const order = sidebarEventOrder(conn, sessionId, "folder", metadata.folderRevision);
-      const repo = typeof metadata.repo === "string" ? metadata.repo : undefined;
-      if (
-        (order === "unversioned" && conn) ||
-        (order !== "stale" && metadata.taskWorkspaceId != null && !("worktree" in metadata))
-      ) {
-        noteUnorderedFolder(sessionId);
-        requestSidebarRefresh(host);
-      } else if (order !== "stale")
-        receiveSessionFolder(sessionId, metadata.cwd, repo, parseWorktree(metadata.worktree));
-    }
-    const shownOn = parseShownOn(metadata.shownOn);
-    if (shownOn)
-      set((s) => ({ sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, shownOn } : x)) }));
+  if (metadata && receiveFollowUpUpdate(sessionId, metadata)) return;
+  if (
+    typeof metadata?.pinned === "boolean" &&
+    !changesFor(host).some((change) => change.kind === "pin" && change.key === sessionId)
+  ) {
+    const on = metadata.pinned;
+    const before = get().pinned;
+    const pinned =
+      before.includes(sessionId) === on
+        ? before
+        : on
+          ? [sessionId, ...before]
+          : before.filter((id) => id !== sessionId);
+    set((s) => ({
+      pinned,
+      sessions: s.sessions.map((row) => (row.id === sessionId ? { ...row, pinned: on } : row)),
+    }));
+    if (pinned !== before) store(STORAGE.pinned, JSON.stringify(pinned));
+    if (host) patchMachineSession(host, splitThreadKey(sessionId).id, { pinned: on });
   }
+  if (metadata?.snoozedUntil === null || typeof metadata?.snoozedUntil === "number") {
+    const until = metadata.snoozedUntil as number | null;
+    const value = until !== null && until > Date.now() ? until : null;
+    const order = sidebarEventOrder(conn, sessionId, "snooze", metadata.snoozeRevision);
+    if (order === "unversioned" && conn) {
+      noteUnorderedSnooze(sessionId);
+      requestSidebarRefresh(host);
+    } else if (order !== "stale" && receiveSnooze(sessionId, value) && host) {
+      patchMachineSession(host, splitThreadKey(sessionId).id, { snoozedUntil: value });
+    }
+  }
+  if (typeof metadata?.cwd === "string") {
+    const order = sidebarEventOrder(conn, sessionId, "folder", metadata.folderRevision);
+    const repo = typeof metadata.repo === "string" ? metadata.repo : undefined;
+    if (
+      (order === "unversioned" && conn) ||
+      (order !== "stale" && metadata.taskWorkspaceId != null && !("worktree" in metadata))
+    ) {
+      noteUnorderedFolder(sessionId);
+      requestSidebarRefresh(host);
+    } else if (order !== "stale")
+      receiveSessionFolder(sessionId, metadata.cwd, repo, parseWorktree(metadata.worktree));
+  }
+  const shownOn = parseShownOn(metadata?.shownOn);
+  if (shownOn)
+    set((s) => ({ sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, shownOn } : x)) }));
   let update = parseSessionUpdate(params);
   // A compaction the app sent for the thread's own good says so, whichever
   // harness produced the card. The card's before → after comes from the usage
@@ -393,74 +391,71 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
     return;
   }
   const status = statusInUpdate(params);
-  if (status) {
-    const statusVersion = num(metadata?.statusVersion);
-    const currentVersion = sessionById(get(), sessionId)?.statusVersion;
-    const staleStatusVersion =
-      statusVersion !== undefined && currentVersion !== undefined && statusVersion < currentVersion;
-    const statusOrder = sidebarEventOrder(conn, sessionId, "status", metadata?.statusRevision);
-    if (statusOrder === "new") forgetUnorderedStatus(sessionId);
-    if (!staleStatusVersion && statusOrder === "unversioned" && conn) {
-      const leaveWhenConfirmed =
-        status === "done" &&
-        metadata?.selfSettled === true &&
-        get().selectedId === sessionId &&
-        statusOf(get(), sessionId) !== "done";
-      watchUnorderedStatus(sessionId, (confirmed) => {
-        if (statusWritePending(sessionId)) return false;
-        if (!confirmed) return true;
-        if (isRemoteThread(sessionId) && (confirmed === "running" || confirmed === "needs_input"))
-          void openThread(sessionId);
-        if (confirmed === "done") clearSettledNotifications([sessionId]);
-        const { [sessionId]: mark, ...marks } = get().statusMarks;
-        const keepDoneMark = mark === "done" && engineBusy(confirmed);
-        set((s) => ({
-          engineRunning: engineBusy(confirmed)
-            ? s.engineRunning
-            : clearAdoptedRun(sessionId, s.engineRunning),
-          ...(mark === undefined || keepDoneMark ? {} : { statusMarks: marks }),
-        }));
-        if (mark !== undefined && !keepDoneMark) store(STORAGE.statusMarks, JSON.stringify(marks));
-        if (leaveWhenConfirmed && confirmed === "done" && get().selectedId === sessionId)
-          leaveSettledThreads([sessionId]);
-        lostTurnStatus(sessionId, confirmed);
-        if (confirmed !== "running" && confirmed !== "needs_input") reconcileLinks();
-        return true;
-      });
-      noteUnorderedStatus(sessionId);
-      requestSidebarRefresh(host);
-    }
-    if (
-      !staleStatusVersion &&
-      statusOrder !== "stale" &&
-      (statusOrder !== "unversioned" || !conn) &&
-      receiveStatus(sessionId, status, statusVersion)
-    ) {
-      if (isRemoteThread(sessionId) && (status === "running" || status === "needs_input"))
+  const statusVersion = num(metadata?.statusVersion);
+  const currentVersion = sessionById(get(), sessionId)?.statusVersion;
+  const staleStatusVersion =
+    statusVersion !== undefined && currentVersion !== undefined && statusVersion < currentVersion;
+  const statusOrder = status ? sidebarEventOrder(conn, sessionId, "status", metadata?.statusRevision) : null;
+  if (statusOrder === "new") forgetUnorderedStatus(sessionId);
+  if (status && !staleStatusVersion && statusOrder === "unversioned" && conn) {
+    const leaveWhenConfirmed =
+      status === "done" &&
+      metadata?.selfSettled === true &&
+      get().selectedId === sessionId &&
+      statusOf(get(), sessionId) !== "done";
+    watchUnorderedStatus(sessionId, (confirmed) => {
+      if (statusWritePending(sessionId)) return false;
+      if (!confirmed) return true;
+      if (isRemoteThread(sessionId) && (confirmed === "running" || confirmed === "needs_input"))
         void openThread(sessionId);
-      const justSettled =
-        status === "done" &&
-        statusVersion !== undefined &&
-        statusVersion > (currentVersion ?? 0) &&
-        get().selectedId === sessionId &&
-        statusOf(get(), sessionId) !== "done";
-      if (status === "done") clearSettledNotifications([sessionId]);
+      if (confirmed === "done") clearSettledNotifications([sessionId]);
       const { [sessionId]: mark, ...marks } = get().statusMarks;
-      const keepDoneMark = mark === "done" && engineBusy(status);
-      const patch = statusVersion === undefined ? { status } : { status, statusVersion };
+      const keepDoneMark = mark === "done" && engineBusy(confirmed);
       set((s) => ({
-        sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, ...patch } : x)),
-        engineRunning: engineBusy(status) ? s.engineRunning : clearAdoptedRun(sessionId, s.engineRunning),
+        engineRunning: engineBusy(confirmed) ? s.engineRunning : clearAdoptedRun(sessionId, s.engineRunning),
         ...(mark === undefined || keepDoneMark ? {} : { statusMarks: marks }),
       }));
       if (mark !== undefined && !keepDoneMark) store(STORAGE.statusMarks, JSON.stringify(marks));
-      if (host) patchMachineSession(host, splitThreadKey(sessionId).id, patch);
-      if (justSettled || (status === "done" && metadata?.selfSettled === true))
+      if (leaveWhenConfirmed && confirmed === "done" && get().selectedId === sessionId)
         leaveSettledThreads([sessionId]);
-      // A lost turn on this thread is settled now if the machine says it stopped running there.
-      lostTurnStatus(sessionId, status);
-      if (status !== "running" && status !== "needs_input") reconcileLinks();
-    }
+      lostTurnStatus(sessionId, confirmed);
+      if (confirmed !== "running" && confirmed !== "needs_input") reconcileLinks();
+      return true;
+    });
+    noteUnorderedStatus(sessionId);
+    requestSidebarRefresh(host);
+  }
+  if (
+    status &&
+    !staleStatusVersion &&
+    statusOrder !== "stale" &&
+    (statusOrder !== "unversioned" || !conn) &&
+    receiveStatus(sessionId, status, statusVersion)
+  ) {
+    if (isRemoteThread(sessionId) && (status === "running" || status === "needs_input"))
+      void openThread(sessionId);
+    const justSettled =
+      status === "done" &&
+      statusVersion !== undefined &&
+      statusVersion > (currentVersion ?? 0) &&
+      get().selectedId === sessionId &&
+      statusOf(get(), sessionId) !== "done";
+    if (status === "done") clearSettledNotifications([sessionId]);
+    const { [sessionId]: mark, ...marks } = get().statusMarks;
+    const keepDoneMark = mark === "done" && engineBusy(status);
+    const patch = statusVersion === undefined ? { status } : { status, statusVersion };
+    set((s) => ({
+      sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, ...patch } : x)),
+      engineRunning: engineBusy(status) ? s.engineRunning : clearAdoptedRun(sessionId, s.engineRunning),
+      ...(mark === undefined || keepDoneMark ? {} : { statusMarks: marks }),
+    }));
+    if (mark !== undefined && !keepDoneMark) store(STORAGE.statusMarks, JSON.stringify(marks));
+    if (host) patchMachineSession(host, splitThreadKey(sessionId).id, patch);
+    if (justSettled || (status === "done" && metadata?.selfSettled === true))
+      leaveSettledThreads([sessionId]);
+    // A lost turn on this thread is settled now if the machine says it stopped running there.
+    lostTurnStatus(sessionId, status);
+    if (status !== "running" && status !== "needs_input") reconcileLinks();
   }
   if (update.kind === "title") {
     set((s) => ({
@@ -474,22 +469,20 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
     const item = index === undefined ? undefined : thread?.items[index];
     if (item?.kind === "tool" && item.status === "completed") {
       const pull = createdPull(item.input, item.output ?? "");
-      if (pull) {
-        const cwd = sessionById(get(), sessionId)?.cwd;
-        if (cwd)
-          void connectionForThread(sessionId)
-            ?.request(
-              "_rustcode/pulls/watch/start",
-              {
-                sessionId: splitThreadKey(sessionId).id,
-                cwd,
-                ...pull,
-                link: true,
-              },
-              60_000,
-            )
-            .catch(() => {});
-      }
+      const cwd = get().sessions.find((session) => session.id === sessionId)?.cwd;
+      if (pull && cwd)
+        void connectionForThread(sessionId)
+          ?.request(
+            "_rustcode/pulls/watch/start",
+            {
+              sessionId: splitThreadKey(sessionId).id,
+              cwd,
+              ...pull,
+              link: true,
+            },
+            60_000,
+          )
+          .catch(() => {});
     }
   }
 }

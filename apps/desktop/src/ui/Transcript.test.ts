@@ -675,5 +675,6 @@ test("visibleTurnRange binary-searches reading and visible turns", () => {
   ];
   expect(visibleTurnRange(turns, starts, 0, 120)).toEqual({ at: 0, onScreen: 1 });
   expect(visibleTurnRange(turns, starts, 150, 280)).toEqual({ at: 1, onScreen: 2 });
+  expect(visibleTurnRange(turns, starts, 116, 200)).toEqual({ at: 1, onScreen: 1 });
   expect(visibleTurnRange(turns, starts, 350, 500)).toEqual({ at: 3, onScreen: 3 });
 });

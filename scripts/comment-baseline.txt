@@ -126,7 +126,7 @@
 4 apps/desktop/src/lib/latest.ts
 3 apps/desktop/src/lib/links.test.ts
 7 apps/desktop/src/lib/links.ts
-6 apps/desktop/src/lib/markdownBlocks.ts
+8 apps/desktop/src/lib/markdownBlocks.ts
 2 apps/desktop/src/lib/markdownMath.test.tsx
 4 apps/desktop/src/lib/markdownMath.ts
 2 apps/desktop/src/lib/markdownTable.ts
@@ -565,7 +565,7 @@
 6 apps/desktop/src/ui/Titlebar.tsx
 27 apps/desktop/src/ui/Toaster.tsx
 7 apps/desktop/src/ui/Transcript.test.ts
-75 apps/desktop/src/ui/Transcript.tsx
+80 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx
 27 apps/desktop/src/ui/TurnTrace.tsx
 4 apps/desktop/src/ui/Updates.tsx
@@ -589,7 +589,7 @@
 11 apps/desktop/src/ui/overview.ts
 5 apps/desktop/src/ui/paletteActions.test.ts
 8 apps/desktop/src/ui/paletteActions.ts
-5 apps/desktop/src/ui/paletteSearch.ts
+6 apps/desktop/src/ui/paletteSearch.ts
 4 apps/desktop/src/ui/primitives.test.tsx
 6 apps/desktop/src/ui/primitives.tsx
 1 apps/desktop/src/ui/replyActions.test.ts

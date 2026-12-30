@@ -678,17 +678,6 @@ export function foldingBatch(fn: () => void): void {
   }
 }
 
-/** Marks an object created inside the active `foldingBatch` as safe to update in place until the batch ends. */
-export function ownInBatch<T extends object>(value: T): T {
-  owned?.add(value);
-  return value;
-}
-
-/** Whether `value` was allocated inside the active `foldingBatch` and may be mutated in place. */
-export function isBatchOwned(value: object): boolean {
-  return !!owned?.has(value);
-}
-
 function writable<T extends object>(value: T, copy: (v: T) => T): T {
   if (owned?.has(value)) return value;
   const next = copy(value);

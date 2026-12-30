@@ -196,8 +196,6 @@ export const UserRow = memo(function UserRow({
   const steerBadge = useRef<HTMLSpanElement>(null);
   const prevSteering = useRef(item.steering);
   const [long, setLong] = useState(false);
-  const longRef = useRef(false);
-  longRef.current = long;
   useLayoutEffect(() => {
     if (prevSteering.current && !item.steering && item.steered) {
       animateStateChange(steerBadge.current);
@@ -207,13 +205,7 @@ export const UserRow = memo(function UserRow({
   useEffect(() => {
     const el = body.current;
     if (!el) return;
-    return observeSize(el, (entry) => {
-      const height =
-        !longRef.current && entry
-          ? (entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
-          : el.scrollHeight;
-      setLong(messageCollapses(height));
-    });
+    return observeSize(el, () => setLong(messageCollapses(el.scrollHeight)));
   }, []);
   const attachments = item.attachments ?? [];
   // A message sent from here shows the pictures it carried; a replayed one reads its files back

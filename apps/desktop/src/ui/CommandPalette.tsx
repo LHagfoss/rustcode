@@ -16,7 +16,7 @@ import { Tooltip } from "./primitives";
 
 import { Command } from "cmdk";
 import { Dialog } from "radix-ui";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { modelName, projectName, type SessionSummary } from "../acp/types";
 import { dismissAllTips } from "../lib/hover";
 import { canOpenTerminal, openFolderInEditor, openNewWindow, openPath, openTerminalAt } from "../lib/native";
@@ -465,13 +465,25 @@ export function baseActions(): PaletteAction[] {
   ];
 }
 
-function ThreadMarker({ id, open }: { id: string; open: boolean }) {
+const ThreadProject = memo(function ThreadProject({ session }: { session: SessionSummary }) {
+  const path = session.worktree?.repo || session.cwd;
+  return (
+    <ProjectMark
+      name={projectName(path)}
+      project={session.workspaceUnknown ? undefined : { path, host: session.host }}
+      className="relative z-10 mr-1"
+      size={24}
+    />
+  );
+});
+
+const ThreadMarker = memo(function ThreadMarker({ id, open }: { id: string; open: boolean }) {
   const status = useApp((s) => statusOf(s, id));
   const label = open ? "Current thread" : status === "done" ? "Settled" : null;
   return (
     label && <span className="relative z-10 shrink-0 text-caption font-medium text-fg-muted">{label}</span>
   );
-}
+});
 
 function highlight(text: string, query: string) {
   const q = query.trim().toLowerCase();
@@ -683,46 +695,47 @@ export function CommandPalette({
         "settings-general",
       ].flatMap((id) => actions.filter((r) => r.action.id === id && !r.action.disabled));
     }
-    const fuzzyThreads = new Set<string>();
-    const threads = scopedThreads
-      // By title, project, branch and pull request, or by what was said in it.
-      .filter(({ session: s, haystack }) => {
-        if (matches(haystack, q) || s.id in contentHits) return true;
-        if (!fuzzyTitle(s.title ?? "", q)) return false;
-        fuzzyThreads.add(s.id);
-        return true;
-      })
-      .sort(
-        ({ session: a }, { session: b }) =>
-          Number(fuzzyThreads.has(a.id)) - Number(fuzzyThreads.has(b.id)) ||
-          (sort === "title"
-            ? (a.title || "New thread").localeCompare(b.title || "New thread")
-            : sort === "activity"
-              ? Number(runningSet.has(b.id)) - Number(runningSet.has(a.id)) ||
-                (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
-              : (b.updatedAt ?? 0) - (a.updatedAt ?? 0)),
-      )
-      .slice(0, 40)
-      .map(({ session: s, pull, haystack }): Result => {
-        return {
-          kind: "thread",
-          session: s,
-          id: s.id,
-          title: s.title || "New thread",
-          detail:
-            contentHits[s.id] && !matches(haystack, q)
-              ? `“${contentHits[s.id]}”`
-              : [
-                  projectName(s.worktree?.repo || s.cwd),
-                  s.worktree?.branch,
-                  pull && `#${pull.number}`,
-                  modelName(s.model),
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-          open: s.id === selectedId,
-        };
-      });
+    const compare = (
+      { session: a }: (typeof scopedThreads)[number],
+      { session: b }: (typeof scopedThreads)[number],
+    ) =>
+      sort === "title"
+        ? (a.title || "New thread").localeCompare(b.title || "New thread")
+        : sort === "activity"
+          ? Number(runningSet.has(b.id)) - Number(runningSet.has(a.id)) ||
+            (b.updatedAt ?? 0) - (a.updatedAt ?? 0)
+          : (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+    const limit = 40;
+    const direct = scopedThreads
+      .filter(({ session, haystack }) => matches(haystack, q) || session.id in contentHits)
+      .sort(compare);
+    if (direct.length < limit) {
+      const matched = new Set(direct);
+      const fuzzy = scopedThreads
+        .filter((entry) => !matched.has(entry) && fuzzyTitle(entry.session.title ?? "", q))
+        .sort(compare);
+      direct.push(...fuzzy.slice(0, limit - direct.length));
+    }
+    const threads = direct.slice(0, limit).map(({ session: s, pull, haystack }): Result => {
+      return {
+        kind: "thread",
+        session: s,
+        id: s.id,
+        title: s.title || "New thread",
+        detail:
+          contentHits[s.id] && !matches(haystack, q)
+            ? `“${contentHits[s.id]}”`
+            : [
+                projectName(s.worktree?.repo || s.cwd),
+                s.worktree?.branch,
+                pull && `#${pull.number}`,
+                modelName(s.model),
+              ]
+                .filter(Boolean)
+                .join(" · "),
+        open: s.id === selectedId,
+      };
+    });
     // Direct destinations are useful immediately. Keep keyword-only matches below threads.
     let keywordSettings = 0;
     const destinations = [...actions.slice(0, 12), ...found].filter(
@@ -1041,19 +1054,7 @@ export function CommandPalette({
                         >
                           {r.kind === "thread" ? (
                             <>
-                              <ProjectMark
-                                name={projectName(r.session.worktree?.repo || r.session.cwd)}
-                                project={
-                                  r.session.workspaceUnknown
-                                    ? undefined
-                                    : {
-                                        path: r.session.worktree?.repo || r.session.cwd,
-                                        host: r.session.host,
-                                      }
-                                }
-                                className="relative z-10 mr-1"
-                                size={24}
-                              />
+                              <ThreadProject session={r.session} />
                               <span className="relative z-10 min-w-0 flex-1">
                                 <span className="block truncate text-callout leading-5 text-fg">
                                   {highlight(r.title, q)}

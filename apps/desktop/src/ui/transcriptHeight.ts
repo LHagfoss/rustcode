@@ -5,34 +5,6 @@ import { COLLAPSED_MESSAGE_HEIGHT, messageCollapses, splitImageMarkers } from ".
 import { LIVE_LIST_CAP } from "./LiveStep";
 import type { Row } from "./Transcript";
 
-export const rowSizes = new Map<string, number>();
-const ROW_SIZES_MAX = 20_000;
-
-/** Remembers a measured row height in a bounded LRU map keyed by row id. */
-export function rememberSize(key: string, size: number) {
-  if (!rowSizes.has(key) && rowSizes.size >= ROW_SIZES_MAX)
-    rowSizes.delete(rowSizes.keys().next().value as string);
-  rowSizes.set(key, size);
-}
-
-/** Measures a virtualized transcript row and caches its height by key. */
-export function measureTranscriptRow(
-  rows: readonly Row[],
-  element: Element,
-  entry: ResizeObserverEntry | undefined,
-  instance: {
-    indexFromElement: (el: Element) => number;
-    options: { estimateSize: (index: number) => number };
-  },
-): number {
-  const index = instance.indexFromElement(element);
-  const key = rows[index]?.key;
-  if (!entry) return (key && rowSizes.get(key)) || instance.options.estimateSize(index);
-  const size = measuredRowHeight(entry);
-  if (key && key !== "working") rememberSize(key, size);
-  return size;
-}
-
 export function measuredRowHeight(entry: Pick<ResizeObserverEntry, "borderBoxSize" | "contentRect">): number {
   return entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
 }
@@ -140,31 +112,18 @@ export function visibleTurnRange(
   reading: number,
   bottom: number,
 ): { at: number; onScreen: number } {
-  let lo = 0;
-  let hi = turns.length - 1;
-  let at = 0;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const start = starts[turns[mid]!.row]?.start;
-    if (start === undefined) hi = mid - 1;
-    else if (start + 16 <= reading) {
-      at = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
-  lo = at;
-  hi = turns.length - 1;
-  let onScreen = at;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const start = starts[turns[mid]!.row]?.start;
-    if (start === undefined || start >= bottom) hi = mid - 1;
-    else {
-      onScreen = mid;
-      lo = mid + 1;
+  function lastBefore(limit: number, inclusive: boolean) {
+    let lo = 0;
+    let hi = turns.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      const start = starts[turns[mid]!.row]?.start;
+      if (start !== undefined && (inclusive ? start <= limit : start < limit)) lo = mid + 1;
+      else hi = mid;
     }
+    return Math.max(0, lo - 1);
   }
-  return { at, onScreen };
+  return { at: lastBefore(reading - 16, true), onScreen: lastBefore(bottom, false) };
 }
 
 export function rowGap(rows: readonly Row[], index: number): number {

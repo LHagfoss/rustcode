@@ -120,20 +120,38 @@ function reveal(parent: Root | Element, state: RevealState, now: number, walk: W
 }
 
 function splitWords(text: string, state: RevealState, now: number, walk: Walk): ElementContent[] {
-  const out: ElementContent[] = [];
+  return revealText<ElementContent>(
+    text,
+    state,
+    now,
+    (value) => ({ type: "text", value }),
+    (value, birth) => ({
+      type: "element",
+      tagName: "span",
+      properties: { className: ["rc-reveal"], dataBirth: birth },
+      children: [{ type: "text", value }],
+    }),
+    walk,
+  );
+}
+
+export function revealText<T>(
+  text: string,
+  state: RevealState,
+  now: number,
+  plain: (value: string) => T,
+  fading: (value: string, birth: number) => T,
+  walk: Walk = { words: 0, fresh: { count: 0 } },
+): T[] {
+  const out: T[] = [];
   let at = 0;
   let start = 0;
   let end = 0;
   let pending: number | undefined;
   function flush() {
     if (pending === undefined) return;
-    if (start > at) out.push({ type: "text", value: text.slice(at, start) });
-    out.push({
-      type: "element",
-      tagName: "span",
-      properties: { className: ["rc-reveal"], dataBirth: Math.round(pending) },
-      children: [{ type: "text", value: text.slice(start, end) }],
-    });
+    if (start > at) out.push(plain(text.slice(at, start)));
+    out.push(fading(text.slice(start, end), Math.round(pending)));
     at = end;
     pending = undefined;
   }
@@ -146,8 +164,7 @@ function splitWords(text: string, state: RevealState, now: number, walk: Walk): 
     end = match.index + match[0].length;
   }
   flush();
-  if (at === 0) return [{ type: "text", value: text }];
-  if (at < text.length) out.push({ type: "text", value: text.slice(at) });
+  if (at < text.length) out.push(plain(text.slice(at)));
   return out;
 }
 

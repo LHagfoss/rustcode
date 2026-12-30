@@ -132,9 +132,8 @@ import {
   estimatedRowHeight,
   flowRow,
   isUserBubble,
-  measureTranscriptRow,
+  measuredRowHeight,
   rowGap,
-  rowSizes,
   visibleTurnRange,
 } from "./transcriptHeight";
 import { insertThreadStatus, prepareRequestHistory, SettledBar } from "./transcriptRequests";
@@ -220,7 +219,17 @@ const NO_FOLDS: ReadonlySet<string> = new Set();
 const NO_CHECKPOINTS: Record<string, Checkpoint> = {};
 const ALL_OPEN: ReadonlySet<string> = { has: () => true } as unknown as ReadonlySet<string>;
 
+// Measured row heights by item id, kept across mounts and threads: reopening a
+// thread or scrolling back estimates each row exactly, so the virtualizer does
+// not chase estimate errors (each one a re-layout) while pinning to the bottom.
+const rowSizes = new Map<string, number>();
+const ROW_SIZES_MAX = 20_000;
 let lastLaneSize = { width: 0, height: 0 };
+function rememberSize(key: string, size: number) {
+  if (!rowSizes.has(key) && rowSizes.size >= ROW_SIZES_MAX)
+    rowSizes.delete(rowSizes.keys().next().value as string);
+  rowSizes.set(key, size);
+}
 
 /**
  * Rows ride left with the composer when the details card needs the lane's end.
@@ -399,8 +408,10 @@ function TranscriptInner({
   const resolved = useApp((s) => s.resolvedApprovals[thread.id]);
   const showResolved =
     interactive && !!resolved && !thread.items.some((item) => item.id === `question-${resolved.rpcId}`);
-  const branches = useApp((s) => branchesOf(s.sessions, thread.id));
+  // The branches as a string, so a status change elsewhere in the list does not rebuild the rows.
+  const branchKey = useApp((s) => JSON.stringify(branchesOf(s.sessions, thread.id)));
   const spokenTitle = useApp((s) => spokenTitleOf(s, thread.id));
+  const branches = useMemo<Branch[]>(() => JSON.parse(branchKey), [branchKey]);
   const started = useMemo(
     () =>
       threadActions(
@@ -693,34 +704,24 @@ function TranscriptInner({
   }, [rows, find?.query]);
   const currentRow = find && matches.length ? matches[Math.min(find.index, matches.length - 1)] : undefined;
 
-  const getScrollElement = useCallback(() => scrollRef.current, []);
-  const getItemKey = useCallback((i: number) => rows[i]?.key ?? i, [rows]);
-  const initialOffset = useCallback(() => scrollRef.current?.scrollTop ?? 0, []);
-  const rowsRef = useRef(rows);
-  rowsRef.current = rows;
-  const measureRowElement = useCallback(
-    (
-      element: Element,
-      entry: ResizeObserverEntry | undefined,
-      instance: {
-        indexFromElement: (el: Element) => number;
-        options: { estimateSize: (index: number) => number };
-      },
-    ) => measureTranscriptRow(rowsRef.current, element, entry, instance),
-    [],
-  );
-
   const [size, setSize] = useState(() => lastLaneSize);
   const toolMatch = currentRow !== undefined && rows[currentRow]?.item?.kind === "tool";
+  const getItemKey = useCallback((i: number) => rows[i]?.key ?? i, [rows]);
   const virtualizer = useVirtualizer({
     count: rows.length,
-    getScrollElement,
+    getScrollElement: () => scrollRef.current,
     estimateSize: estimateRow,
     getItemKey,
-    initialOffset,
-    measureElement: measureRowElement,
+    initialOffset: () => scrollRef.current?.scrollTop ?? 0,
+    measureElement: (element, entry, instance) => {
+      const index = instance.indexFromElement(element);
+      const key = rows[index]?.key;
+      if (!entry) return (key && rowSizes.get(key)) || instance.options.estimateSize(index);
+      const size = measuredRowHeight(entry);
+      if (key && key !== "working") rememberSize(key, size);
+      return size;
+    },
     overscan: 8,
-    useFlushSync: false,
     useAnimationFrameWithResizeObserver: true,
     scrollPaddingStart: toolMatch ? topInset + (size.height - topInset - bottomInset) / 3 : topInset,
     paddingStart: FIRST_ROW_PAD + topInset,
@@ -739,9 +740,8 @@ function TranscriptInner({
     [virtualizer],
   );
   useEffect(() => {
-    void rows;
     if (active) virtualizer.measureElement(null);
-  }, [active, rows, virtualizer]);
+  });
 
   const [underHeader, setUnderHeader] = useState(false);
   const [ready, setReady] = useState(false);
@@ -843,19 +843,13 @@ function TranscriptInner({
   const totalSize = virtualizer.getTotalSize();
   const focusInset = useRef<FocusInset>(bottomInset);
   const mountedPin = useRef(false);
-  const lastPinInputs = useRef({ rowsLength: rows.length, bottomInset });
-  const runningRef = useRef(running);
-  runningRef.current = running;
   // biome-ignore lint/correctness/useExhaustiveDependencies: new rows and a taller composer re-pin
   useLayoutEffect(() => {
-    const prev = lastPinInputs.current;
-    lastPinInputs.current = { rowsLength: rows.length, bottomInset };
     if (!mountedPin.current) {
       mountedPin.current = true;
       return;
     }
-    const sizeOnly = prev.rowsLength === rows.length && prev.bottomInset === bottomInset;
-    if (activeRef.current && pinned.current && (!runningRef.current || !sizeOnly) && !selecting()) toBottom();
+    if (activeRef.current && pinned.current && !selecting()) toBottom();
     if (shouldRevealFocus(focusInset.current, bottomInset)) {
       focusInset.current = bottomInset;
       if (scrollRef.current) revealKeyboardFocus(scrollRef.current);
@@ -908,6 +902,8 @@ function TranscriptInner({
   const [readTurn, setReadTurn] = useSettledState(0);
   const [lastOnScreen, setLastOnScreen] = useSettledState(0);
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
   const replyOf = useCallback((row: number) => {
     let reply: string | undefined;
     for (let i = row + 1; i < rowsRef.current.length; i++) {
@@ -942,10 +938,12 @@ function TranscriptInner({
     pinned.current = followsEnd(pinned.current, lastPlace.current, place);
     lastPlace.current = place;
     setShowLatest(!pinned.current);
-    if (!pinned.current && turns.length > 0) {
+    if (!pinned.current) {
+      // The turn being read: the last one whose first line is above 30% of the visible part.
       const reading = el.scrollTop + topInset + (el.clientHeight - bottomInset - topInset) * 0.3;
+      const starts = virtualizer.measurementsCache;
       const bottom = el.scrollTop + el.clientHeight - bottomInset;
-      const { at, onScreen } = visibleTurnRange(turns, virtualizer.measurementsCache, reading, bottom);
+      const { at, onScreen } = visibleTurnRange(turns, starts, reading, bottom);
       setReadTurn(at);
       setLastOnScreen(onScreen);
     }
@@ -1038,8 +1036,6 @@ function TranscriptInner({
     virtualizer.scrollToIndex(currentRow, { align: toolMatch ? "start" : "center" });
   }, [active, currentRow, toolMatch, find?.query]);
 
-  const items = ready ? virtualizer.getVirtualItems() : [];
-  const findRangeKey = find ? `${items[0]?.index ?? -1}:${items.at(-1)?.index ?? -1}` : "";
   const hadFind = useRef(false);
   useEffect(() => {
     if (!active) {
@@ -1055,10 +1051,8 @@ function TranscriptInner({
       find && currentRow !== undefined
         ? (innerRef.current?.querySelector<HTMLElement>(`[data-index="${currentRow}"]`) ?? null)
         : null;
-    void rows;
-    void findRangeKey;
     paintMatches(find ? innerRef.current : null, find?.query.trim() ?? "", current);
-  }, [active, find, currentRow, rows, findRangeKey]);
+  });
   useEffect(() => () => paintMatches(null, "", null), []);
 
   const step = (delta: number) =>
@@ -1067,6 +1061,7 @@ function TranscriptInner({
     );
 
   const writingAt = writingRow(rows, thread.items, running);
+  const items = ready ? virtualizer.getVirtualItems() : [];
   const liveTail = running && items.at(-1)?.index === rows.length - 1;
   const offset = items[0]?.start ?? 0;
   const sightings = useRef<{ thread: string; baseline: Row[] | null; at: Map<string, number> | null }>({

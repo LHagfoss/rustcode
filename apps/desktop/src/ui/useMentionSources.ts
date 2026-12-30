@@ -27,43 +27,32 @@ export interface MentionSources {
  * delegate started from the open thread inherits its harness and login, and a new thread's
  * delegate the harness and login the new thread will start on.
  */
-const EMPTY_THREADS: ThreadChoice[] = [];
-const EMPTY_AGENTS: ReturnType<typeof agentChoices> = [];
-const EMPTY_IDS: string[] = [];
-
 export function useMentionSources({
   openId,
   host,
   harnesses,
   cwdForFiles,
-  enabled = true,
 }: {
   openId: string | undefined;
   host: string | undefined;
   harnesses: Parameters<typeof agentChoices>[0] | undefined;
   cwdForFiles: string | undefined;
-  enabled?: boolean;
 }): MentionSources {
   const sessions = useApp((s) => s.sessions);
-  const links = useApp((s) => (enabled ? s.links : undefined));
-  const planCache = useApp((s) => (enabled ? s.planCache : undefined));
-  const newHarness = useApp((s) => (enabled ? newThreadChoice(s)?.harness : undefined));
-  const newAccount = useApp((s) => (enabled ? s.newThreadAccount : undefined));
-  const signedOut = useApp((s) => (enabled ? s.signedOutLogins : undefined));
+  const links = useApp((s) => s.links);
+  const planCache = useApp((s) => s.planCache);
+  const newHarness = useApp((s) => newThreadChoice(s)?.harness);
+  const newAccount = useApp((s) => s.newThreadAccount);
+  const signedOut = useApp((s) => s.signedOutLogins);
   const open = openId ? sessionById({ sessions }, openId) : undefined;
   const home = open ? projectKeyOf(open) : cwdForFiles;
   const working = useApp(
-    useShallow((s) =>
-      enabled ? Object.values(s.threads).flatMap((t) => (isRunning(t) ? [t.id] : [])) : EMPTY_IDS,
-    ),
+    useShallow((s) => Object.values(s.threads).flatMap((t) => (isRunning(t) ? [t.id] : []))),
   );
   const asking = useApp(
-    useShallow((s) =>
-      enabled ? Object.values(s.threads).flatMap((t) => (t.permissions.length ? [t.id] : [])) : EMPTY_IDS,
-    ),
+    useShallow((s) => Object.values(s.threads).flatMap((t) => (t.permissions.length ? [t.id] : []))),
   );
   const threadChoices = useMemo(() => {
-    if (!enabled) return EMPTY_THREADS;
     const workingIds = new Set(working);
     const askingIds = new Set(asking);
     return sessions.flatMap((session): ThreadChoice[] => {
@@ -82,9 +71,9 @@ export function useMentionSources({
         },
       ];
     });
-  }, [enabled, sessions, openId, home, working, asking]);
+  }, [sessions, openId, home, working, asking]);
   const delegates = useMemo(() => {
-    if (!enabled || !openId || !links) return EMPTY_THREADS;
+    if (!openId) return [];
     const workingIds = new Set(working);
     const askingIds = new Set(asking);
     const found: ThreadChoice[] = [];
@@ -114,18 +103,18 @@ export function useMentionSources({
     };
     walk(delegateTree(openId, links.links));
     return found;
-  }, [enabled, openId, sessions, links, working, asking]);
+  }, [openId, sessions, links, working, asking]);
   const parent = useMemo(
     () => ({
       harness: openId ? open?.harness : newHarness,
-      account: openId ? (open?.account ?? null) : (newAccount ?? null),
+      account: openId ? (open?.account ?? null) : newAccount,
     }),
     [openId, open, newHarness, newAccount],
   );
-  const plans = host || !planCache ? NO_PLANS : planCache;
+  const plans = host ? NO_PLANS : planCache;
   const agents = useMemo(
-    () => (enabled ? agentChoices(harnesses ?? [], plans, signedOut ?? {}, parent) : EMPTY_AGENTS),
-    [enabled, harnesses, plans, signedOut, parent],
+    () => agentChoices(harnesses ?? [], plans, signedOut, parent),
+    [harnesses, plans, signedOut, parent],
   );
   return { home, threadChoices, delegates, agents };
 }

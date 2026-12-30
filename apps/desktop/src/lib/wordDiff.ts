@@ -85,14 +85,9 @@ export function wordDiff(oldText: string, newText: string): WordMarks | null {
   const midM = m - prefix - suffix;
   const keptA = new Uint8Array(n);
   const keptB = new Uint8Array(m);
-  for (let k = 0; k < prefix; k++) {
-    keptA[k] = 1;
-    keptB[k] = 1;
-  }
-  for (let k = 0; k < suffix; k++) {
-    keptA[n - 1 - k] = 1;
-    keptB[m - 1 - k] = 1;
-  }
+  keptA.fill(1, 0, prefix).fill(1, n - suffix);
+  keptB.fill(1, 0, prefix).fill(1, m - suffix);
+
   if (midN > 0 && midM > 0) {
     const stride = midM + 1;
     const lcs = new Uint32Array((midN + 1) * stride);

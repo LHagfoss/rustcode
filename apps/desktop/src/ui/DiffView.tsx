@@ -82,43 +82,14 @@ export function Fragments({
   );
 }
 
-interface CachedDiffModel {
-  lines: ReturnType<typeof diffLines>;
-  texts: string[];
-  marks: (WordRange[] | undefined)[];
-  counts: ReturnType<typeof diffCounts>;
-}
-
-const diffModelCache = new WeakMap<FileDiff, CachedDiffModel>();
-const patchMarksCache = new WeakMap<PatchLine[], { texts: string[]; marks: (WordRange[] | undefined)[] }>();
-
-function cachedDiffModel(diff: FileDiff): CachedDiffModel {
-  const hit = diffModelCache.get(diff);
-  if (hit) return hit;
-  const lines = diffLines(diff);
-  const texts = lines.map((line) => line.text);
-  const marks = runWordMarks(lines);
-  const counts = diffCounts([diff]);
-  const model = { lines, texts, marks, counts };
-  diffModelCache.set(diff, model);
-  return model;
-}
-
-function cachedPatchModel(lines: PatchLine[]): { texts: string[]; marks: (WordRange[] | undefined)[] } {
-  const hit = patchMarksCache.get(lines);
-  if (hit) return hit;
-  const texts = lines.map((line) => line.text);
-  const marks = runWordMarks(lines);
-  const model = { texts, marks };
-  patchMarksCache.set(lines, model);
-  return model;
-}
-
 /** A file's diff in a transcript row, folded to its first lines. */
 export function DiffView({ diff, header = true }: { diff: FileDiff; header?: boolean }) {
-  const { lines, texts, marks, counts } = useMemo(() => cachedDiffModel(diff), [diff]);
+  const lines = useMemo(() => diffLines(diff), [diff]);
+  const texts = useMemo(() => lines.map((line) => line.text), [lines]);
+  const marks = useMemo(() => runWordMarks(lines), [lines]);
   const { pieces, html, starts } = useMarkedFragments(texts, marks, diff.path);
   const [all, setAll] = useState(false);
+  const counts = useMemo(() => diffCounts([diff]), [diff]);
   const shown = all || lines.length <= 15 ? lines.length : 12;
   const width = String(
     Math.max(...lines.map((l) => (l.kind === "removed" ? l.oldNumber : l.newNumber) ?? 0), 1),
@@ -194,7 +165,8 @@ const wordTintOf = (kind: PatchLine["kind"]) =>
   kind === "add" ? ("add" as const) : kind === "del" ? ("del" as const) : undefined;
 
 export function Patch({ lines, path, wrap = false }: { lines: PatchLine[]; path: string; wrap?: boolean }) {
-  const { texts, marks } = useMemo(() => cachedPatchModel(lines), [lines]);
+  const texts = useMemo(() => lines.map((line) => line.text), [lines]);
+  const marks = useMemo(() => runWordMarks(lines), [lines]);
   const { pieces, html, starts } = useMarkedFragments(texts, marks, path);
   const width = String(Math.max(...lines.map((line) => line.new ?? line.old ?? 0), 1)).length;
   const hunkRow = (key: string, text: string) => (
