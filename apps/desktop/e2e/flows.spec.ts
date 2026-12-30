@@ -248,15 +248,18 @@ test("settles a thread from the sidebar", async ({ page }) => {
   await expect(settled).toHaveCount(1);
   await search.press("Escape");
   await expect(search).toHaveCount(0);
-  const row = aside.locator("[data-glide-row]").filter({ hasText: "Bump the bun lockfile" });
-  await expect(async () => {
-    await row.hover();
-    await row.getByRole("button", { name: "Settle", exact: true }).click({ timeout: 2_000 });
-  }).toPass();
+  for (const title of ["Bump the bun lockfile", "Give the settings panel a search field"]) {
+    const row = aside.locator("[data-glide-row]").filter({ hasText: title });
+    await expect(async () => {
+      await row.hover();
+      await row.getByRole("button", { name: "Settle", exact: true }).click({ timeout: 2_000 });
+    }).toPass();
+    await expect(aside.getByText(title)).toHaveCount(0);
+  }
 
-  await expect(aside.getByText("Bump the bun lockfile")).toHaveCount(0);
   await shelf.click();
-  await expect(settled).toHaveCount(10);
+  await settled.nth(9).scrollIntoViewIfNeeded();
+  await expect(settled).toHaveCount(11);
   await expect(settled.filter({ hasText: "Bump the bun lockfile" })).toBeVisible();
 });
 

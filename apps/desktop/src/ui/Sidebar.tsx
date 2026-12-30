@@ -794,9 +794,13 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       setSettledStored((prev) => !shelfOpen("settled", prev, activeThreads === 0 && hasIdleSettled));
     else toggleProject(id, shift);
   };
-  const settledScope = JSON.stringify([onlyProject && projectCwd, panel.filters]);
+  const settledScope = JSON.stringify([panelOpen, onlyProject && projectCwd, panel.filters]);
   const [settledTail, setSettledTail] = useState({ scope: settledScope, count: SHELF_FIRST });
   const settledLimit = settledTail.scope === settledScope ? settledTail.count : SHELF_FIRST;
+  const showMoreSettled = useCallback(
+    () => setSettledTail({ scope: settledScope, count: settledLimit + SHELF_STEP }),
+    [settledScope, settledLimit],
+  );
   const keptRow = pageOpen ? null : (openRoot ?? selectedId ?? pending?.id);
   const { working: workingOpen, snoozed: snoozedOpen, settled: settledOpen } = shelfIsOpen;
   const drawnRows = useCallback(
@@ -1382,9 +1386,8 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                             {section.id === "settled" && open && (
                               <ShelfMore
                                 left={section.items.length - drawnRows(section).length}
-                                onMore={() =>
-                                  setSettledTail({ scope: settledScope, count: settledLimit + SHELF_STEP })
-                                }
+                                autoScrollRoot={panelOpen ? list : undefined}
+                                onMore={showMoreSettled}
                               />
                             )}
                           </div>
