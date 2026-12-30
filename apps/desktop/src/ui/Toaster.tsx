@@ -346,10 +346,12 @@ export function Toaster({
       setConnectionHeight(request.offsetHeight);
     };
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(plane);
-    observer.observe(request);
-    return () => observer.disconnect();
+    const stopPlane = observeSize(plane, measure);
+    const stopConnection = observeSize(request, measure);
+    return () => {
+      stopPlane();
+      stopConnection();
+    };
   }, [plane]);
   // The stack holds only the front card in flow; the cards behind it are absolute and need the
   // front card's height, and their own, to fan out below it without overlapping.

@@ -799,12 +799,12 @@ function ChatContent() {
       root.style.setProperty("--rc-chat-notice-bottom", `${Math.ceil(Math.max(current, centered) + 16)}px`);
     };
     reserve();
-    const observer = new ResizeObserver(reserve);
-    observer.observe(stack);
-    observer.observe(root);
+    const stopStack = observeSize(stack, reserve);
+    const stopViewport = observeSize(root, reserve);
     stack.addEventListener("transitionend", reserve);
     return () => {
-      observer.disconnect();
+      stopStack();
+      stopViewport();
       stack.removeEventListener("transitionend", reserve);
       root.style.removeProperty("--rc-chat-notice-bottom");
     };
