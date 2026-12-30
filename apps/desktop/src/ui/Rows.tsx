@@ -1371,6 +1371,16 @@ export function TurnEndRow({
           />
         )}
         {changes}
+        {parts.length > 0 && (
+          <span
+            className={cx(
+              "shrink-0 whitespace-nowrap tabular",
+              !latest && item.outcome !== "cancelled" && item.outcome !== "failed" && FADE_UNTIL_HOVER,
+            )}
+          >
+            {parts.join(" · ")}
+          </span>
+        )}
         {(row.copy || row.fork || row.sideChat) && (
           <span
             className={cx(
@@ -1393,16 +1403,6 @@ export function TurnEndRow({
             )}
             {row.fork && <ReplyForkButton threadId={threadId!} upToUserTurn={userTurnIndex} />}
             {row.sideChat && row.copy && <ReplySideChatButton threadId={threadId!} reply={row.copy} />}
-          </span>
-        )}
-        {parts.length > 0 && (
-          <span
-            className={cx(
-              "shrink-0 whitespace-nowrap tabular",
-              !latest && item.outcome !== "cancelled" && item.outcome !== "failed" && FADE_UNTIL_HOVER,
-            )}
-          >
-            {parts.join(" · ")}
           </span>
         )}
       </div>
