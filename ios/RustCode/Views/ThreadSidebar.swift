@@ -766,14 +766,17 @@ private struct ThreadShelves<Rows: View>: View {
     let compact: Bool
     let loadEarlier: () -> Void
     let rows: ([SidebarItem]) -> Rows
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("showSettledThreads") private var showSettled = false
     @AppStorage("showSnoozedThreads") private var showSnoozed = false
 
     var body: some View {
         let bothOpen = showSnoozed && !snoozed.isEmpty && showSettled && !done.isEmpty
         let limit = min(318, max(0, height - 94) * 0.6) / (bothOpen ? 2 : 1)
-        shelf("Snoozed", symbol: "clock", items: snoozed, expanded: $showSnoozed, limit: limit)
-        shelf("Settled", symbol: "checkmark.circle", items: done, expanded: $showSettled, limit: limit)
+        VStack(spacing: 0) {
+            shelf("Snoozed", symbol: "clock", items: snoozed, expanded: $showSnoozed, limit: limit)
+            shelf("Settled", symbol: "checkmark.circle", items: done, expanded: $showSettled, limit: limit)
+        }
     }
 
     @ViewBuilder
@@ -781,18 +784,17 @@ private struct ThreadShelves<Rows: View>: View {
         if !items.isEmpty {
             Divider()
             Button {
-                var transaction = Transaction(animation: nil)
-                transaction.disablesAnimations = true
-                transaction.scrollContentOffsetAdjustmentBehavior = .disabled
-                withTransaction(transaction) { expanded.wrappedValue.toggle() }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                    expanded.wrappedValue.toggle()
+                }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: symbol).foregroundStyle(.secondary)
                     Text(title).font(.subheadline.weight(.semibold))
                     Spacer()
                     Text(items.count, format: .number).font(.caption).foregroundStyle(.secondary)
-                    Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.right")
-                        .contentTransition(.identity)
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(expanded.wrappedValue ? 90 : 0))
                         .frame(width: 14, height: 14)
                         .font(.caption.bold()).foregroundStyle(.secondary)
                 }
@@ -802,16 +804,18 @@ private struct ThreadShelves<Rows: View>: View {
             .accessibilityIdentifier(title.lowercased() + "-shelf")
             .accessibilityValue(expanded.wrappedValue ? "Expanded" : "Collapsed")
             .sensoryFeedback(.selection, trigger: expanded.wrappedValue)
-            if expanded.wrappedValue {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) { rows(items) }
-                }
-                .transition(.identity)
-                .frame(height: min(limit, CGFloat(items.count) * (compact ? 64 : 96)))
-                .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
-                    if reached { loadEarlier() }
-                }
+            let listHeight = min(limit, CGFloat(items.count) * (compact ? 64 : 96))
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) { rows(items) }
             }
+            .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
+                if reached && expanded.wrappedValue { loadEarlier() }
+            }
+            .frame(height: listHeight)
+            .frame(height: expanded.wrappedValue ? listHeight : 0, alignment: .top)
+            .clipped()
+            .allowsHitTesting(expanded.wrappedValue)
+            .accessibilityHidden(!expanded.wrappedValue)
         }
     }
 }
