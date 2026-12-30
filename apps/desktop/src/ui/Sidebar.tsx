@@ -113,7 +113,7 @@ import {
   GroupDialog,
   LooseDropSpace,
   LooseThreads,
-  ThreadDropActions,
+  ThreadDragPreview,
 } from "./FolderControls";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
@@ -837,7 +837,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     if (!hasEmpty) setShowEmpty(false);
   }, [hasEmpty]);
   const { orderRows, drag, projectDrag } = useFolderDrag(list, homes, sections, layout, picked, showEmpty);
-  const reserveActions = mac && !!drag.draggedId;
   const dragTitle =
     drag.draggedId &&
     (picked.has(drag.draggedId) && picked.size > 1
@@ -1224,9 +1223,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
           <div className="relative flex min-h-0 flex-1 flex-col" inert={settingsOpen} data-glide-group>
             {toolbarOn && <ProjectFilterChip />}
             <GroupDialog />
-            {drag.draggedId && (
-              <ThreadDropActions mac={mac} home={dragHome} preview={drag.preview} title={dragTitle} />
-            )}
+            {drag.draggedId && <ThreadDragPreview preview={drag.preview} title={dragTitle} />}
             <nav
               ref={list}
               // One tab stop for the whole list (the row the keyboard is on), ↑ ↓ through its rows,
@@ -1244,7 +1241,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
               style={{ maskImage: fade, WebkitMaskImage: fade }}
             >
               <DropPreview />
-              <div className={cx("relative flex min-h-full flex-col", reserveActions && "pt-8")}>
+              <div className="relative flex min-h-full flex-col">
                 <GlideHighlight
                   clip
                   radius={SIDEBAR_ROW_RADIUS}
@@ -1290,7 +1287,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                               onToggle={() => toggle(section.id)}
                             />
                           )}
-                          {section.id === "threads" && (toolbarOn || custom) && !reserveActions && (
+                          {section.id === "threads" && (toolbarOn || custom) && (
                             <FolderHeading
                               hasEmpty={hasEmpty}
                               showEmpty={showEmpty}
