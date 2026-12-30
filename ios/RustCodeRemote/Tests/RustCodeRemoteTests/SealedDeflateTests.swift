@@ -144,5 +144,5 @@ private actor ProjectsCountingClient: RemoteClient {
     func cancel(turnID: String, in session: SessionRef, requestID: RequestID) async throws -> RequestReceipt { fatalError() }
     func answerQuestion(_ questionID: String, with answer: QuestionAnswer, in session: SessionRef, requestID: RequestID) async throws -> RequestReceipt { fatalError() }
     func resolveApproval(batchID: String, decision: ApprovalDecision, in session: SessionRef, requestID: RequestID) async throws -> RequestReceipt { fatalError() }
-    func getRequestStatus(_ requestID: String, in session: SessionRef) async throws -> RequestReceipt { fatalError() }
+    func getRequestStatus(_ requestID: RequestID, in session: SessionRef) async throws -> RequestReceipt { fatalError() }
 }
