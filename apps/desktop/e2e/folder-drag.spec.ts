@@ -171,11 +171,8 @@ test("drops directly into pinned, active and settled sections", async ({ page })
   const pinned = page.locator('[data-drop-section="pinned"]');
   const settled = page.locator('[data-shelf="settled"]');
   await expect(row).toBeVisible();
-  await first.hover();
-  await page.mouse.down();
-  await page.mouse.move(10, 10);
-  await page.locator('[data-project-id="drop-pin"]').hover({ force: true });
-  await page.mouse.up();
+  await first.click({ button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "Pin", exact: true }).click();
   await expect(pinned).toBeVisible();
   await row.dragTo(first);
   await expect(pinned.locator("[data-row-id]")).toHaveCount(2);

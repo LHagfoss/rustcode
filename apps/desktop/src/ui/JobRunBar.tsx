@@ -6,7 +6,7 @@ import { isJobRunThread, useLoopThreads } from "../state/loops";
 import { useApp } from "../state/store";
 import { setView } from "../state/viewActions";
 import { Repeat } from "./icons";
-import { Pill } from "./primitives";
+import { TranscriptPair } from "./TranscriptParts";
 
 /** Open the Jobs view on one job, expanded: the way back from one of its runs. */
 export function showJob(id: string): void {
@@ -28,20 +28,20 @@ export function JobRunBar({ threadId }: { threadId: string }) {
   const run = useJobRun(threadId);
   if (!run) return null;
   return (
-    <div
-      role="status"
-      className="rc-glass-overlay relative flex h-8 items-center gap-2 rounded-full pr-1.5 pl-3 text-caption rc-in"
-    >
-      <Repeat size={12} className="shrink-0 text-fg-muted" />
-      <span className="min-w-0 flex-1 truncate text-fg-muted">
-        <span className="font-medium text-fg">Autopilot</span>
-        {run.name && <> · {run.name}</>}
-      </span>
-      {run.id && (
-        <Pill size="sm" quiet onClick={() => run.id && showJob(run.id)}>
-          View loop
-        </Pill>
-      )}
+    <div role="status" className="flex max-w-xl items-start gap-2 py-1 rc-in">
+      <TranscriptPair icon={<Repeat size={16} />} title={run.name || "Autopilot"}>
+        {run.id ? (
+          <button
+            type="button"
+            className="hover:text-fg hover:underline"
+            onClick={() => run.id && showJob(run.id)}
+          >
+            View autopilot
+          </button>
+        ) : (
+          "Scheduled run"
+        )}
+      </TranscriptPair>
     </div>
   );
 }

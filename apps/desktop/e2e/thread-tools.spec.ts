@@ -166,7 +166,14 @@ test("filing into a closed folder keeps the remaining source threads visible", a
   await launch.locator("[data-project-handle]").click();
   const target = website.locator("[data-project-handle]");
   await expect(target).toHaveAttribute("aria-expanded", "false");
-  await launch.locator('[data-row-id="mock-thread-claude"]').dragTo(target);
+  const source = launch.locator('[data-row-id="mock-thread-claude"]');
+  await source.hover();
+  const box = (await source.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(box.x + 20, box.y + 10);
+  await target.hover();
+  await expect(website).toHaveAttribute("data-drop-into", "");
+  await page.mouse.up();
   await expect(website.locator('[data-row-id="mock-thread-claude"]')).toBeVisible();
   await expect(launch.locator('[data-row-id="mock-thread-attempts"]')).toBeVisible();
 });
@@ -260,37 +267,23 @@ test("groups selected threads, inserts at the drop position and moves the group 
   await expect(third).toBeVisible();
 });
 
-test("thread actions share the top row without moving the list or Settings", async ({ page }) => {
-  const row = page.getByRole("button", { name: /^Give the settings panel a search field/ });
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
-  const list = page.getByRole("navigation", { name: "Thread list" });
+test("dragging a thread keeps the sidebar headings in place without an action bar", async ({ page }) => {
+  const row = page.locator('[data-row-id="mock-thread-attempts"]');
+  const folders = page.getByRole("button", { name: "New folder", exact: true });
+  const threads = page.locator('[data-drop-section="threads"]');
+  await row.hover();
+  const heading = await folders.boundingBox();
+  const top = (await threads.boundingBox())!.y;
+  await page.mouse.down();
+  await page.mouse.move(10, 10, { steps: 5 });
+  await expect(row).toBeHidden();
+  await expect(page.locator('[data-project-id^="drop-"]')).toHaveCount(0);
+  await expect(folders).toBeVisible();
+  expect(await folders.boundingBox()).toEqual(heading);
+  expect((await threads.boundingBox())!.y).toBe(top);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
   await expect(row).toBeVisible();
-  const footer = await settings.boundingBox();
-  const bounds = (await list.boundingBox())!;
-  for (const action of ["snooze", "settled"]) {
-    await row.hover();
-    await page.mouse.down();
-    await page.mouse.move(bounds.x + bounds.width / 2, page.viewportSize()!.height - 1);
-    const target = page.locator(`[data-project-id="drop-${action}"]`);
-    await expect(target).toBeVisible();
-    await expect(target).not.toHaveAttribute("data-drop-into", "");
-    const pin = (await page.locator('[data-project-id="drop-pin"]').boundingBox())!;
-    const box = (await target.boundingBox())!;
-    expect(box.y).toBe(pin.y);
-    if (await page.locator('html[data-platform="mac"]').count()) expect(box.y).toBeGreaterThanOrEqual(48);
-    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(target).toHaveAttribute("data-drop-into", "");
-    expect(await settings.boundingBox()).toEqual(footer);
-    expect(await list.boundingBox()).toEqual(bounds);
-    await page.mouse.up();
-    if (action === "snooze") {
-      await expect(page.getByRole("dialog", { name: "Snooze until" })).toBeVisible();
-      await page.keyboard.press("Escape");
-    } else {
-      await expect(row).toBeHidden();
-    }
-  }
 });
 
 test("an uploaded project icon survives full preference storage, reload and reset", async ({ page }) => {

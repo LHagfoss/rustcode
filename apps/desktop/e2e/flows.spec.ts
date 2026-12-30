@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, openThread, openView, test } from "./fixtures";
+import { draftOf, expect, openThread, openView, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -81,6 +81,82 @@ test("declines one of two pending approvals", async ({ page }) => {
   await main.getByRole("log", { name: "Add the login form" }).press("Escape");
   await expect(approvals).toHaveCount(1);
   await expect(dock).toContainText("LoginForm.tsx");
+});
+
+test("keeps the pending approval visible while composer suggestions own the keys", async ({ page }) => {
+  await openThread(page, "Add the login form");
+  const dock = page.getByRole("region", { name: "Pending requests" });
+  const allow = dock.getByRole("button", { name: /^Allow once/ });
+  const composer = page.getByRole("textbox", { name: "Message" });
+  const drawer = page.getByRole("listbox");
+  await expect(allow).toBeVisible();
+  const original = (await dock.textContent()) ?? "";
+
+  for (const draft of ["/", "@", "#", "/no-such-command"]) {
+    await composer.fill(draft);
+    await expect(drawer).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [list, requests] = await Promise.all([drawer.boundingBox(), dock.boundingBox()]);
+        return !!list && !!requests && list.y + list.height <= requests.y;
+      })
+      .toBe(true);
+    await allow.click({ trial: true });
+    if (draft === "/no-such-command") {
+      await composer.press("Enter");
+      await expect.poll(() => draftOf(composer)).toBe(draft);
+    }
+    await composer.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect.poll(() => draftOf(composer)).toBe(draft);
+    await expect(dock).toHaveText(original);
+  }
+});
+
+test("requires deliberate approval of a destructive request", async ({ page }) => {
+  await openThread(page, "Add the login form");
+  const dock = page.getByRole("region", { name: "Pending requests" });
+  const log = page.getByRole("log", { name: "Add the login form" });
+  const allow = dock.getByRole("button", { name: /^Allow once/ });
+  await expect(dock.getByRole("button", { name: /^Deny/ })).toContainText("Esc");
+
+  for (const key of ["Enter", "1", "2"]) {
+    await log.press(key);
+    await expect(dock).toContainText("Destructive");
+  }
+
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("");
+  await expect(composer).toHaveJSProperty("value", "");
+  for (const key of ["Enter", "1", "2"]) {
+    await composer.press(key);
+    await expect(dock).toContainText("Destructive");
+  }
+
+  await dock.getByRole("button", { name: "More options" }).press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Allow 1 of 2 waiting" })).toBeVisible();
+  await page.keyboard.press("2");
+  await expect(dock).toContainText("Destructive");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  await allow.press("Enter");
+  await expect(dock.getByRole("region", { name: "Approval needed" })).toContainText("LoginForm.tsx");
+  await expect(allow).toContainText("⏎");
+  await log.press("Enter");
+  await expect(dock).toHaveCount(0);
+});
+
+test("bulk approval leaves the destructive request pending", async ({ page }) => {
+  await openThread(page, "Add the login form");
+  const dock = page.getByRole("region", { name: "Pending requests" });
+  await dock.getByRole("button", { name: "More options" }).click();
+  await page.getByRole("menuitem", { name: "Allow 1 of 2 waiting" }).click();
+
+  await expect(dock).toContainText("Destructive");
+  await expect(dock).not.toContainText("LoginForm.tsx");
+  await expect(dock.getByRole("button", { name: "More options" })).toHaveCount(0);
 });
 
 test("approval shortcuts wait for the current actions to become visible", async ({ page }) => {

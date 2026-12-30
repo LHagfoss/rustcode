@@ -16,7 +16,7 @@ test("the phone shows one decision and advances to the next approval in place", 
   await expect(approval.getByText("deletes a tree")).toBeInViewport({ ratio: 1 });
   expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await approval.getByRole("button", { name: "More options" }).click();
-  await expect(page.getByRole("menuitem", { name: "Allow all 2 waiting" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Allow 1 of 2 waiting" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Always allow" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -117,3 +117,86 @@ test("restoring the last archived thread returns to all threads", async ({ page 
   await expect(toggle).toBeVisible();
   await expect(actions(first)).toBeVisible();
 });
+
+test("phone review keeps the selected file across Back and rotation and scopes drafts to the thread", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto("/");
+  const changes = page.getByRole("dialog", { name: "Changes" });
+  const review = page.getByRole("main", { name: "Review" });
+  const openChanges = async (thread: RegExp) => {
+    await page.getByRole("button", { name: thread }).first().click();
+    await page.getByRole("button", { name: "View changes" }).click();
+  };
+  const openReview = async () => {
+    await changes.getByRole("button", { name: "Review", exact: true }).click();
+    await expect(review).toBeVisible();
+  };
+  const back = page.getByRole("button", { name: "Back to Changes" });
+  const note = page.getByRole("textbox", { name: "Review note" });
+
+  await openChanges(/^Fix the composer focus ring/);
+  const composer = changes.getByRole("button", { name: /Composer\.tsx/ }).first();
+  await composer.click();
+  await openReview();
+  await expect(review.getByText("src/ui/Composer.tsx", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add note" }).click();
+  await note.fill("Keep the composer focused after sending.");
+  await back.click();
+  await expect(composer).toHaveAttribute("aria-expanded", "true");
+  await openReview();
+
+  for (const viewport of [
+    { width: 900, height: 430 },
+    { width: 393, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(review.getByText("src/ui/Composer.tsx", { exact: true })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Edit note" }).click();
+  await expect(note).toHaveValue("Keep the composer focused after sending.");
+
+  await back.click();
+  await changes.getByRole("button", { name: "Close Changes" }).click();
+  await page.getByRole("button", { name: "Back to threads" }).click();
+  await openChanges(/^Add the login form/);
+  await changes
+    .getByRole("button", { name: /LoginForm\.tsx/ })
+    .first()
+    .click();
+  await openReview();
+  await expect(review.getByRole("heading", { name: /Add the login form/ })).toBeVisible();
+  await expect(review.getByText("src/ui/LoginForm.tsx", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add note" }).click();
+  await expect(note).toHaveValue("");
+});
+
+for (const path of ["/", "/m", "/?view=mobile", "/desk"]) {
+  test(`web layout from ${path} can switch and restore the selected thread`, async ({ page }) => {
+    await page.goto(path);
+    const returnToMobile = page.getByRole("button", { name: "Return to mobile" });
+    if (path === "/desk") await returnToMobile.click();
+
+    await page
+      .getByRole("button", { name: /^Fix the composer focus ring/ })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Back to threads" }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Switch to Desktop view" }).click();
+    await expect(returnToMobile).toBeVisible();
+    await expect(page).toHaveURL(/[?&]view=desktop/);
+    const request = page.getByText("Permission required", { exact: true }).first();
+    await expect(request).toBeVisible();
+
+    await page.reload();
+    await expect(request).toBeVisible();
+    await returnToMobile.click();
+    await expect(page).toHaveURL(/[?&]view=mobile/);
+    const back = page.getByRole("button", { name: "Back to threads" });
+    await expect(back).toBeVisible();
+    await page.reload();
+    await expect(back).toBeVisible();
+  });
+}

@@ -230,11 +230,16 @@ Part of [docs/desktop.md](../desktop.md).
   The first approval shows the action, its risk, *Deny* and *Allow once*.
   Press the command to inspect its folder, paths and diff. Later requests
   can be inspected before they become actionable. *More* offers available
-  grants and batch actions. Destructive calls allow only a one-time decision.
+  grants and batch actions. To approve a destructive request, click *Allow once*
+  or focus that button and press Enter or Space. Esc still denies the request.
+  Batch approval shows how many waiting requests in that thread can be allowed
+  once. Destructive requests and requests offering only standing grants stay pending.
   Send a different instruction to deny the current approval and redirect
   the agent. If an approval arrives while you are writing, the first Enter
   keeps your draft and the request intact. Press Enter again to redirect.
-  After a decision, chat briefly shows the result.
+  Composer suggestions open above pending requests. Enter selects from the
+  open list and Escape closes it with the draft intact. After a decision,
+  chat briefly shows the result.
   *Plan ready* shows the proposed Markdown and a Copy button. Choose
   *Show the whole plan* to expand a long proposal. *Keep planning* (Esc)
   and *Build* (Enter, ask for each edit) stay together below the plan.
@@ -243,7 +248,8 @@ Part of [docs/desktop.md](../desktop.md).
   *Plan allowed · ‹answer›* or *Kept planning*.
   A timed grant is kept by the engine beside the permanent always-allow
   rules and listed with its minutes left under Details › Allowed, where
-  Revoke drops it. Keys 1–9 still pick in the engine's order. A child thread's approval or question
+  Revoke drops it. For ordinary approvals, keys 1–9 select answers in the card's
+  shortcut order. A child thread's approval or question
   also appears above the parent’s composer. Click the child’s name to
   open it. Answering from either thread clears the request in both. The composer is glass
   (`--rc-composer-bg`: 80% of the raised surface, 88% on focus; blur 12px,

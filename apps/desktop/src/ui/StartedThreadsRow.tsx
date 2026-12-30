@@ -13,7 +13,7 @@ import { linkFailure, type ThreadAction } from "../state/transcriptDelegates";
 import { AgentTip } from "./AgentViews";
 import { HarnessIcon } from "./HarnessIcon";
 import { ArrowUpRight, Bot, Check, Layers, PanelRight, X } from "./icons";
-import { LinkStateIcon } from "./Links";
+import { LinkDuration, LinkStateIcon } from "./Links";
 import { cx, Tooltip } from "./primitives";
 import {
   activityButton,
@@ -22,6 +22,7 @@ import {
   RowChevron,
   RowMark,
   stepDetail,
+  TranscriptPair,
 } from "./TranscriptParts";
 
 type State = LinkState | "starting" | "started" | "unknown";
@@ -119,7 +120,7 @@ function Status({ state }: { state: State }) {
   return (
     <span
       className={cx(
-        "flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sub @max-md:col-start-1 @max-md:row-start-2 @max-md:ml-8",
+        "flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sub",
         state === "failed" ? "text-danger" : state === "needs_user" ? "text-warning" : "text-fg-muted",
       )}
     >
@@ -172,20 +173,17 @@ function ThreadButton({
       events={link?.events}
     />
   );
-  const row = "flex min-w-0 items-start gap-2 rounded-chip text-left text-callout text-fg-muted";
+  const row = "min-w-0 rounded-chip text-left text-fg-muted";
   const body = (
-    <>
-      <RowMark>
-        <Mark entry={entry} />
-      </RowMark>
-      <span className="min-w-0 pt-0.5">
-        <span className="line-clamp-2 text-fg [overflow-wrap:anywhere]">{title}</span>
-        {reason && <span className="line-clamp-2 text-sub [overflow-wrap:anywhere]">{reason}</span>}
-      </span>
-    </>
+    <TranscriptPair icon={<Mark entry={entry} />} title={title}>
+      <Status state={single && reported(entry) ? "started" : state} />
+      {link && isLinkState(state) && <LinkDuration link={link} state={state} />}
+      {link?.harnessName && <span className="truncate">· {link.harnessName}</span>}
+      {reason && <span className="line-clamp-2 [overflow-wrap:anywhere]">{reason}</span>}
+    </TranscriptPair>
   );
   return (
-    <div className="group/thread relative -ml-1.5 flex w-fit min-w-0 max-w-full items-center gap-x-2 rounded-chip px-1.5 py-0.5 hover:bg-fill-subtle focus-within:bg-fill-subtle @max-md:grid @max-md:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="group/thread relative -ml-1.5 flex w-fit min-w-0 max-w-full items-start gap-2 rounded-chip px-1.5 py-1 hover:bg-fill-subtle focus-within:bg-fill-subtle">
       <Tooltip label={tip}>
         {target || entry.check ? (
           <button
@@ -201,7 +199,7 @@ function ThreadButton({
         )}
       </Tooltip>
       {link && (
-        <div className="pointer-events-none relative order-last flex shrink-0 items-center opacity-0 @max-md:col-start-2 @max-md:row-span-2 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+        <div className="pointer-events-none relative order-last flex shrink-0 items-center opacity-0 group-hover/thread:pointer-events-auto group-hover/thread:opacity-100 group-focus-within/thread:pointer-events-auto group-focus-within/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           {target && (
             <Tooltip label="Show beside this thread">
               <button
@@ -240,7 +238,6 @@ function ThreadButton({
           )}
         </div>
       )}
-      <Status state={single && reported(entry) ? "started" : state} />
     </div>
   );
 }

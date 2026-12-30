@@ -21,14 +21,13 @@ import { restoreZoom } from "./lib/zoom";
 import { startDeepLinks } from "./state/deepLinks";
 import { sessionsListed } from "./state/engine";
 import { useNewProjectDialog } from "./state/newProject";
-import { forgetOutside, OUTSIDE_POLL_MS, refreshOutside, useOutside } from "./state/outside";
-import { useScopeMachines } from "./state/settingsScope";
 import { runShortcut } from "./state/shortcuts";
 import {
   closeConfirm,
   dismissToast,
   openSettings,
   setOnboarding,
+  setPanel,
   setSwitcher,
   setView,
   shortcutFor,
@@ -40,13 +39,9 @@ import { startUpdateChecks, useUpdates } from "./state/updates";
 import { whenPrimaryWindow } from "./state/windowRole";
 import { useChatRecapWatch } from "./ui/ChatRecap";
 import { ChatView } from "./ui/ChatView";
-import { useIconEditor } from "./ui/projectIcons";
-
-const ConnectRequests = lazy(() =>
-  import("./ui/ConnectRequests").then((m) => ({ default: m.ConnectRequests })),
-);
-
+import { ConnectionQueueProvider, ConnectionQueueSlot } from "./ui/ConnectionQueueHost";
 import { Lightbox } from "./ui/Lightbox";
+import { useIconEditor } from "./ui/projectIcons";
 
 const GrantDialog = lazy(() => import("./ui/Links").then((m) => ({ default: m.GrantDialog })));
 
@@ -54,7 +49,6 @@ import { useLoopBadges } from "./ui/LoopBadge";
 import { PANEL_SLOT_ID } from "./ui/panelSlot";
 import { cx, Pill } from "./ui/primitives";
 import { Sidebar, useSidebarWidth } from "./ui/Sidebar";
-import { Toaster } from "./ui/Toaster";
 import { WindowControls } from "./ui/WindowControls";
 
 function preload(module: Promise<unknown>) {
@@ -74,6 +68,7 @@ export const loadCommandPalette = async () => {
   return { default: CommandPalette };
 };
 
+const Toaster = lazy(() => import("./ui/Toaster").then((m) => ({ default: m.Toaster })));
 const LazySettingsPage = lazy(loadSettings);
 const LazyCommandPalette = lazy(loadCommandPalette);
 const Onboarding = lazy(() => import("./ui/Onboarding").then((m) => ({ default: m.Onboarding })));
@@ -87,9 +82,6 @@ const NewProjectDialogHost = lazy(() =>
   import("./ui/NewProjectDialog").then((m) => ({ default: m.NewProjectDialogHost })),
 );
 const ReleasePanel = lazy(() => import("./ui/WhatsNewCard").then((m) => ({ default: m.ReleasePanel })));
-const OutsideApprovals = lazy(() =>
-  import("./ui/OutsideApprovals").then((m) => ({ default: m.OutsideApprovals })),
-);
 
 /**
  * Paints the appearance on :root (lib/themes.ts) whenever the mode, the picked
@@ -290,39 +282,15 @@ function useCrashReportNotice() {
   }, [ready, configured, onboarding]);
 }
 
-function OutsideApprovalsHost() {
-  const engine = useApp((s) => s.engine.phase);
-  const machines = useScopeMachines();
-  const byHost = useOutside((s) => s.byHost);
-  const hosts = machines
-    .filter((m) => m.online)
-    .map((m) => m.host)
-    .join("\u0000");
-  const waiting = Object.values(byHost).some((s) => s.pending.length > 0 || s.signIns.length > 0);
-
-  useEffect(() => {
-    if (engine !== "ready") return;
-    const list = hosts.split("\u0000");
-    for (const host of Object.keys(useOutside.getState().byHost)) {
-      if (!list.includes(host)) forgetOutside(host);
-    }
-    const ask = () => {
-      for (const host of list) void refreshOutside(host);
-    };
-    ask();
-    const timer = setInterval(ask, waiting ? OUTSIDE_POLL_MS : 30_000);
-    return () => clearInterval(timer);
-  }, [engine, hosts, waiting]);
-
-  if (!waiting) return null;
+export function App() {
   return (
-    <Suspense fallback={null}>
-      <OutsideApprovals />
-    </Suspense>
+    <ConnectionQueueProvider>
+      <AppLayout />
+    </ConnectionQueueProvider>
   );
 }
 
-export function App() {
+function AppLayout() {
   useEffect(() => startDeepLinks(), []);
   useTheme();
   useFocusReturn();
@@ -365,7 +333,13 @@ export function App() {
   const release = useUpdates((s) => (s.whatsNew?.requested ? s.whatsNew : null));
   const view = useApp((s) => s.view);
   const granting = useApp((s) => !!s.grant);
-  const notices = <Toaster contained={!settings} />;
+  const notices = (
+    <Suspense fallback={null}>
+      <Toaster contained={!settings} reserveChat={!settings && view.kind === "chat"}>
+        <ConnectionQueueSlot />
+      </Toaster>
+    </Suspense>
+  );
   return (
     // Every tip times itself and shares one open/close behaviour (lib/hover.ts); the provider is
     // what Radix's Tooltip and HoverCard require, and nothing here waits on it.
@@ -399,7 +373,21 @@ export function App() {
                     {view.kind === "loops" && <Loops />}
                     {view.kind === "machines" && <MachinesView />}
                     {view.kind === "dashboard" && <Dashboard />}
-                    {view.kind === "review" && <Review key={view.threadId} threadId={view.threadId} />}
+                    {view.kind === "review" && (
+                      <Review
+                        key={view.threadId}
+                        threadId={view.threadId}
+                        fromChanges={view.fromChanges}
+                        onBackToChanges={
+                          view.fromChanges
+                            ? () => {
+                                setView({ kind: "chat" });
+                                if (useApp.getState().panel !== "changes") setPanel("changes");
+                              }
+                            : undefined
+                        }
+                      />
+                    )}
                     {view.kind === "compare" && <Compare fanOut={view.fanOut} />}
                   </Suspense>
                 )}
@@ -447,10 +435,6 @@ export function App() {
           <NewProjectDialogHost />
         </Suspense>
       )}
-      <Suspense fallback={null}>
-        <ConnectRequests />
-      </Suspense>
-      <OutsideApprovalsHost />
       <Lightbox />
     </Tooltip.Provider>
   );

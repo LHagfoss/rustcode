@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, useSyncExternalStore } from "react";
+import { lazy, StrictMode, Suspense, useLayoutEffect, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { defaultTransport, isTauri } from "./acp/transport";
@@ -9,13 +9,20 @@ import { installFocusModality } from "./lib/focusModality";
 import { captureInstallPrompt } from "./lib/installApp";
 import { applyMaterial } from "./lib/material";
 import { applyPlatform } from "./lib/platform";
-import { currentWebSurface, registerPwaServiceWorker, subscribeWebSurface } from "./lib/pwa";
+import {
+  currentWebSurface,
+  MOBILE_MAX_WIDTH,
+  registerPwaServiceWorker,
+  subscribeWebSurface,
+  writeWebSurfacePreference,
+} from "./lib/pwa";
 import { quietNativeChrome } from "./lib/quietNative";
 import { shellCall } from "./lib/shell";
 import { installReduceTransparency, setSystemReduceTransparency } from "./lib/transparency";
 import { startFleetSync } from "./state/fleet";
 import { startMachines } from "./state/machines";
 import * as store from "./state/store";
+import { toggleSidebar } from "./state/viewActions";
 import { startWindowSync } from "./state/windowSync";
 import { Recoverable } from "./ui/Recover";
 
@@ -61,6 +68,14 @@ const MobileApp = lazy(() => import("./mobile/MobileApp").then((m) => ({ default
 
 function RootShell() {
   const surface = useSyncExternalStore(subscribeWebSurface, currentWebSurface, () => "desktop");
+  const narrowDesktop = useSyncExternalStore(
+    subscribeWebSurface,
+    () => currentWebSurface() === "desktop" && window.innerWidth <= MOBILE_MAX_WIDTH,
+    () => false,
+  );
+  useLayoutEffect(() => {
+    if (!isTauri() && narrowDesktop && !store.useApp.getState().sidebarHidden) toggleSidebar();
+  }, [narrowDesktop]);
   if (surface === "mobile") {
     return (
       <Suspense fallback={<div className="h-full w-full bg-bg" />}>
@@ -68,7 +83,26 @@ function RootShell() {
       </Suspense>
     );
   }
-  return <App />;
+  if (isTauri()) return <App />;
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 justify-end bg-bg px-3">
+        <button
+          type="button"
+          className="min-h-9 rounded-full px-2 text-callout text-accent hover:bg-fill"
+          onClick={() => {
+            store.useApp.setState({ settings: null });
+            writeWebSurfacePreference("mobile");
+          }}
+        >
+          Return to mobile
+        </button>
+      </div>
+      <div className="relative min-h-0 flex-1">
+        <App />
+      </div>
+    </div>
+  );
 }
 
 if (catalog) {
@@ -103,8 +137,37 @@ if (catalog) {
 if (import.meta.env.DEV || new URLSearchParams(window.location.search).get("transport") === "perf")
   Object.assign(window, { __rustcode: store });
 
+function restoreWebThread() {
+  const key = "rustcode.webThread";
+  try {
+    let restore = sessionStorage.getItem(key);
+    store.useApp.subscribe((state, previous) => {
+      if (state.selectedId !== previous.selectedId) {
+        restore = null;
+        try {
+          if (state.selectedId) sessionStorage.setItem(key, state.selectedId);
+          else sessionStorage.removeItem(key);
+        } catch {
+          return;
+        }
+      } else if (
+        restore &&
+        state.sessions !== previous.sessions &&
+        state.sessions.some((s) => s.id === restore)
+      ) {
+        const id = restore;
+        restore = null;
+        store.selectThread(id);
+      }
+    });
+  } catch {
+    return;
+  }
+}
+
 if (!catalog) {
   startWindowSync();
+  if (!isTauri()) restoreWebThread();
   void defaultTransport().then(async (transport) => {
     await store.connect(transport);
     // The other computers this app is paired with (Settings › Machines): their own supervisors.

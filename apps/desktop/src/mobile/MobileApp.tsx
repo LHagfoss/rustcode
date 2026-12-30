@@ -1,5 +1,5 @@
 import { Tooltip } from "radix-ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import type { SessionSummary } from "../acp/types";
 import { paintAppearance } from "../lib/appearance";
@@ -7,6 +7,7 @@ import { useOnline } from "../lib/connectivity";
 import { observeSize } from "../lib/resize";
 import { useInboxItems } from "../state/inboxRead";
 import { closeConfirm, selectThread, useApp } from "../state/store";
+import { setView } from "../state/viewActions";
 import { ChevronRight, Hand, WifiOff, X } from "../ui/icons";
 import { Lightbox } from "../ui/Lightbox";
 import { MotionRoot } from "../ui/motion";
@@ -26,6 +27,8 @@ import {
 import { MobileThreadList } from "./MobileThreadList";
 import { MobileThreadView } from "./MobileThreadView";
 import { ALL_MACHINES, buildMobileMachineOptions, crossThreadAttention } from "./mobileState";
+
+const Review = lazy(() => import("../ui/Review").then((m) => ({ default: m.Review })));
 
 type ActiveSheet =
   | { kind: "none" }
@@ -150,7 +153,10 @@ export function MobileApp() {
     s.selectedId ? s.sessions.find((item) => item.id === s.selectedId) : undefined,
   );
 
-  const [screen, setScreen] = useState<"list" | "thread">("list");
+  const view = useApp((s) => s.view);
+  const reviewing = view.kind === "review" && view.threadId === selectedId;
+  const [screenChoice, setScreen] = useState<"auto" | "list" | "thread">("auto");
+  const screen = screenChoice === "auto" ? (selectedId ? "thread" : "list") : screenChoice;
   const [sheet, setSheet] = useState<ActiveSheet>({ kind: "none" });
   const [machineFilter, setMachineFilter] = useState<string>(ALL_MACHINES);
   const [dismissedAttentionKey, setDismissedAttentionKey] = useState<string | null>(null);
@@ -165,7 +171,7 @@ export function MobileApp() {
     return observeSize(node, measure);
   }, []);
 
-  const inboxItems = useInboxItems();
+  const inboxItems = useInboxItems(screen === "list");
 
   const machines = useMemo(
     () =>
@@ -185,11 +191,23 @@ export function MobileApp() {
   }, [machines, machineFilter]);
 
   const otherAttention = useMemo(
-    () => (screen === "thread" ? crossThreadAttention(inboxItems, selectedId) : null),
-    [screen, inboxItems, selectedId],
+    () => (screen === "thread" && !reviewing ? crossThreadAttention(inboxItems, selectedId) : null),
+    [screen, inboxItems, reviewing, selectedId],
   );
   const shownAttention =
     otherAttention && otherAttention.key !== dismissedAttentionKey ? otherAttention : null;
+
+  const coveredToastIds = useMemo(
+    () =>
+      new Set(
+        screen === "list" || sheet.kind === "inbox"
+          ? inboxItems.map((item) => item.key)
+          : otherAttention
+            ? [otherAttention.key]
+            : [],
+      ),
+    [screen, sheet.kind, inboxItems, otherAttention],
+  );
 
   const openThread = (id: string) => {
     selectThread(id);
@@ -230,10 +248,30 @@ export function MobileApp() {
             )}
           </div>
 
-          {screen === "list" ? (
+          {reviewing ? (
+            <Suspense
+              fallback={
+                <div role="status" className="p-4">
+                  Loading review…
+                </div>
+              }
+            >
+              <Review
+                key={view.threadId}
+                threadId={view.threadId}
+                mobile
+                fromChanges={view.fromChanges}
+                onBackToChanges={() => {
+                  setView({ kind: "chat" });
+                  setSheet({ kind: "changes" });
+                }}
+              />
+            </Suspense>
+          ) : screen === "list" ? (
             <MobileThreadList
               machineFilter={machineFilter}
               machines={machines}
+              inboxItems={inboxItems}
               onOpenMachineSheet={() => setSheet({ kind: "machines" })}
               onOpenSettings={() => setSheet({ kind: "settings" })}
               onOpenInbox={() => setSheet({ kind: "inbox" })}
@@ -266,7 +304,14 @@ export function MobileApp() {
             thread={activeThread}
             onClose={() => setSheet({ kind: "none" })}
           />
-          <MobileChangesSheet open={sheet.kind === "changes"} onClose={() => setSheet({ kind: "none" })} />
+          <MobileChangesSheet
+            open={sheet.kind === "changes"}
+            onClose={() => setSheet({ kind: "none" })}
+            onReview={(threadId) => {
+              setSheet({ kind: "none" });
+              setView({ kind: "review", threadId, fromChanges: true });
+            }}
+          />
           <MobilePlanSheet
             open={sheet.kind === "plan"}
             thread={activeThread}
@@ -296,7 +341,7 @@ export function MobileApp() {
           />
           <MobileSettingsSheet open={sheet.kind === "settings"} onClose={() => setSheet({ kind: "none" })} />
           <MobileConfirmDialog />
-          <Toaster mobile topOffset={topBannerHeight} />
+          <Toaster mobile topOffset={topBannerHeight} coveredToastIds={coveredToastIds} />
           <Lightbox />
         </div>
       </Tooltip.Provider>

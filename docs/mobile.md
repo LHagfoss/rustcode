@@ -20,8 +20,15 @@ client: sign in once, pick a machine, and its threads open like local ones.
   directory at its public address (`docs/architecture/hub-plan.md`, phase 6).
 - The touch-first surface is `apps/desktop/src/mobile/` (`MobileApp`, the thread
   list, the thread view, the composer and its sheets). A narrow viewport, `/m`
-  or `?view=mobile` selects it; Settings › Appearance switches and the choice is
-  kept per browser (`apps/desktop/src/lib/pwa.ts`).
+  or `?view=mobile` selects it. Explicit URLs take precedence when opened.
+  **Switch to Desktop view** in the phone's Settings and **Return to mobile**
+  above the desktop workspace update the address and the browser preference
+  together. The selected thread stays open when you switch or refresh the tab.
+  Desktop Settings › Appearance can restore automatic layout.
+- Open **Changes** in a thread and tap **Review** for a full-screen unified
+  diff. Choose a file, use **Add note** to draft feedback, or tap **Back to
+  Changes** to return to the file list. The thread list names approval, input
+  and retry states. Its request count opens the inbox.
 - Permissions, plans, secret requests and questions stay above the composer
   as you scroll. Review a command or diff by tapping it. Answer the first
   request to advance the queue, or send a different instruction to deny

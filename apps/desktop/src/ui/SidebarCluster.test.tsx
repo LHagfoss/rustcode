@@ -37,10 +37,17 @@ describe("sidebar navigation", () => {
     for (const toolbar of [true, false]) {
       const html = renderToStaticMarkup(
         <Tooltip.Provider>
-          <SidebarTitlebar mac hidden={false} toolbar={toolbar} />
+          <SidebarTitlebar hidden={false} toolbar={toolbar} />
         </Tooltip.Provider>,
       );
-      expect(html).toContain('aria-label="Hide sidebar"');
+      expect(html).toContain('aria-label="Settings"');
+      expect(html.indexOf('aria-label="Hide sidebar"')).toBeGreaterThan(
+        html.indexOf('aria-label="Settings"'),
+      );
+      if (toolbar)
+        expect(html.indexOf('aria-label="Search threads"')).toBeLessThan(
+          html.indexOf('aria-label="Settings"'),
+        );
       expect(html.includes('aria-label="Search threads"')).toBe(toolbar);
       expect(html).not.toContain("RustCode");
     }

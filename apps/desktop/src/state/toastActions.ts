@@ -52,7 +52,9 @@ export function toast(
     const detail = options.detail;
     const existing =
       live.find((t) => t.id === id) ??
-      live.find((t) => t.text === text && t.detail === detail && t.tone === tone);
+      (!options.attention
+        ? live.find((t) => !t.attention && t.text === text && t.detail === detail && t.tone === tone)
+        : undefined);
     if (existing) id = existing.id;
     const toasts = enqueue(
       s.toasts,

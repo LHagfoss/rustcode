@@ -7,7 +7,9 @@ import { ApprovalRow, AttentionCard, ChildRequestCard } from "./AttentionCards";
 
 export default function RequestDock({
   thread,
+  dockRef,
 }: {
+  dockRef?: React.Ref<HTMLElement>;
   thread: Pick<ThreadState, "id" | "cwd" | "permissions" | "followUpQuestion">;
 }) {
   const own = requestsOf(thread);
@@ -42,6 +44,7 @@ export default function RequestDock({
 
   return (
     <section
+      ref={dockRef}
       aria-label="Pending requests"
       style={
         own.length + children.length > 1 ? { scrollbarColor: "var(--rc-scrollbar) transparent" } : undefined

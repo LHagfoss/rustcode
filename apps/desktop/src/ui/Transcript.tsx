@@ -3,6 +3,7 @@ import { ActivityList, LiveThoughtRow } from "./LiveStep";
 import { compactTurn, listActivityRuns, liveToolCount, startsTurn } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
 import { StatusGroupRow } from "./StatusGroupRow";
+import { RowMark } from "./TranscriptParts";
 // The virtualized transcript. Rows are measured as they render; the view
 // stays pinned to the bottom while the reply streams unless the reader has
 // scrolled up, and a "Latest" button brings them back.
@@ -734,6 +735,7 @@ function TranscriptInner({
     if (active) virtualizer.measureElement(null);
   });
 
+  const [underHeader, setUnderHeader] = useState(false);
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => setReady(true), []);
 
@@ -923,6 +925,7 @@ function TranscriptInner({
     const el = scrollRef.current;
     if (!el) return;
     // Reading an earlier attempt is below the thread's end: the pill shows there too.
+    if (fades) setUnderHeader(el.scrollTop > FIRST_ROW_PAD);
     const place = { top: el.scrollTop, end: threadEnd(el) };
     pinned.current = followsEnd(pinned.current, lastPlace.current, place);
     lastPlace.current = place;
@@ -1336,7 +1339,9 @@ function TranscriptInner({
                         />
                       ) : item?.kind === "user" && item.text === RESUME_TEXT ? (
                         <NoticeShell>
-                          <RotateCw size={12} className="shrink-0" />
+                          <RowMark>
+                            <RotateCw size={16} />
+                          </RowMark>
                           <span className="truncate">Continued after a restart</span>
                           {(row.repeats ?? 1) > 1 && <span className="shrink-0 tabular">×{row.repeats}</span>}
                         </NoticeShell>
@@ -1437,7 +1442,9 @@ function TranscriptInner({
       </div>
       {fades && (
         <>
-          <div aria-hidden className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0 z-10" />
+          {underHeader && (
+            <div aria-hidden className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0 z-10" />
+          )}
           <div
             aria-hidden
             className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0 z-10"

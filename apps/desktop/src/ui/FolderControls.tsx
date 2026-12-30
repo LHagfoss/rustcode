@@ -2,8 +2,8 @@ import { lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
 import type { ProjectGroup } from "../state/sidebarGroups";
-import { AlarmClock, CircleCheck, CornerUpLeft, Eye, EyeOff, FolderPlus, Pin, PinOff } from "./icons";
-import { cx, Tooltip } from "./primitives";
+import { Eye, EyeOff, FolderPlus } from "./icons";
+import { Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 
@@ -110,69 +110,23 @@ export function LooseDropSpace({ home }: { home?: string }) {
   );
 }
 
-export function ThreadDropActions({
-  mac,
-  home,
+export function ThreadDragPreview({
   title,
   preview,
 }: {
-  mac: boolean;
-  home?: string;
   title?: string | null;
   preview: React.RefObject<HTMLDivElement | null>;
 }) {
-  const active = home?.startsWith("threads");
-  const pinned = home?.startsWith("pinned");
-
-  const pinLabel = active ? "Pin" : pinned ? "Unpin" : "Return to active";
-  const target =
-    "flex min-h-9 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm font-medium text-caption text-fg-muted data-[drop-into]:bg-knob data-[drop-into]:text-knob-fg data-[drop-into]:shadow-knob";
-  return (
-    <>
-      <div
-        className={cx(
-          "elevated absolute inset-x-3 bottom-full z-30 flex gap-1 rounded-md p-1",
-          mac && "translate-y-8",
-        )}
-      >
-        <div
-          data-project-id={active ? "drop-pin" : "drop-active"}
-          data-drop-label={pinLabel}
-          className={target}
-        >
-          {active ? <Pin size={14} /> : pinned ? <PinOff size={14} /> : <CornerUpLeft size={14} />}
-          {active || pinned ? pinLabel : "Activate"}
-        </div>
-        <div data-project-id="drop-new-folder" data-drop-label="New folder" className={target}>
-          <FolderPlus size={14} />
-          <span className="hidden @min-[280px]:inline whitespace-nowrap">New folder</span>
-          <span className="@min-[280px]:hidden">Folder</span>
-        </div>
-        {home !== "settled" && home !== "snoozed" && (
-          <div data-project-id="drop-snooze" className={target}>
-            <AlarmClock size={14} />
-            Snooze
-          </div>
-        )}
-        {home !== "settled" && (
-          <div data-project-id="drop-settled" className={target}>
-            <CircleCheck size={14} />
-            Settle
-          </div>
-        )}
-      </div>
-      {createPortal(
-        <div
-          ref={preview}
-          hidden
-          aria-hidden
-          className="elevated pointer-events-none fixed left-0 top-0 z-50 max-w-52 rounded-md px-3 py-2 text-caption font-medium text-fg"
-        >
-          <div className="truncate">{title || "New thread"}</div>
-        </div>,
-        document.body,
-      )}
-    </>
+  return createPortal(
+    <div
+      ref={preview}
+      hidden
+      aria-hidden
+      className="elevated pointer-events-none fixed left-0 top-0 z-50 max-w-52 rounded-md px-3 py-2 text-caption font-medium text-fg"
+    >
+      <div className="truncate">{title || "New thread"}</div>
+    </div>,
+    document.body,
   );
 }
 
