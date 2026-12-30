@@ -39,6 +39,15 @@ describe("toast queue", () => {
     expect(list[0]!.expiresAt!).toBeGreaterThan(firstExpiry);
   });
 
+  test("attention toasts keep distinct request identities even with identical text", () => {
+    const one = { attention: true, id: "thread:request:1" };
+    const two = { attention: true, id: "thread:request:2" };
+    let list = add([], "Approval needed", 0, one);
+    list = add(list, "Approval needed", 1, two);
+    list = add(list, "Approval needed", 2, one);
+    expect(list.map((toast) => toast.id)).toEqual([two.id, one.id]);
+  });
+
   test("a re-add while the old card still fades keeps one card, not a duplicate key", () => {
     let list = add([], "Starting the server…", 0, { id: "engine", persist: true });
     list = dismiss(list, "engine");

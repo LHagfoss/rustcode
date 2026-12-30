@@ -27,6 +27,7 @@ import {
   dismissToast,
   openSettings,
   setOnboarding,
+  setPanel,
   setSwitcher,
   setView,
   shortcutFor,
@@ -370,7 +371,21 @@ function AppLayout() {
                     {view.kind === "loops" && <Loops />}
                     {view.kind === "machines" && <MachinesView />}
                     {view.kind === "dashboard" && <Dashboard />}
-                    {view.kind === "review" && <Review key={view.threadId} threadId={view.threadId} />}
+                    {view.kind === "review" && (
+                      <Review
+                        key={view.threadId}
+                        threadId={view.threadId}
+                        fromChanges={view.fromChanges}
+                        onBackToChanges={
+                          view.fromChanges
+                            ? () => {
+                                setView({ kind: "chat" });
+                                if (useApp.getState().panel !== "changes") setPanel("changes");
+                              }
+                            : undefined
+                        }
+                      />
+                    )}
                     {view.kind === "compare" && <Compare fanOut={view.fanOut} />}
                   </Suspense>
                 )}

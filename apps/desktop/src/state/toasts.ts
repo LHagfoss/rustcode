@@ -65,7 +65,12 @@ function match(toasts: readonly Toast[], input: ToastInput): Toast | undefined {
   return toasts.find(
     (t) =>
       !t.leaving &&
-      (t.id === input.id || (t.text === input.text && t.detail === input.detail && t.tone === input.tone)),
+      (t.id === input.id ||
+        (!input.attention &&
+          !t.attention &&
+          t.text === input.text &&
+          t.detail === input.detail &&
+          t.tone === input.tone)),
   );
 }
 

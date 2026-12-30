@@ -301,11 +301,13 @@ export function Toaster({
   contained = false,
   mobile = false,
   topOffset = 0,
+  coveredToastIds,
 }: {
   children?: ReactNode;
   contained?: boolean;
   mobile?: boolean;
   topOffset?: number;
+  coveredToastIds?: ReadonlySet<string>;
 }) {
   const [narrow, setNarrow] = useState(
     () => typeof window !== "undefined" && window.innerWidth <= PANEL_SHEET_AT,
@@ -316,7 +318,8 @@ export function Toaster({
     return () => window.removeEventListener("resize", resize);
   }, []);
   const overlay = contained && !mobile && narrow;
-  const toasts = useApp((s) => s.toasts);
+  const queued = useApp((s) => s.toasts);
+  const toasts = coveredToastIds ? queued.filter((toast) => !coveredToastIds.has(toast.id)) : queued;
   const [preference] = useToastPosition();
   const { position, style } = toastPlacement(preference, mobile, topOffset);
   const fromTop = toastFromTop(position);
@@ -376,7 +379,7 @@ export function Toaster({
 
   // One timer for the whole queue, set to the soonest expiry; a pause clears
   // every expiry, so this schedules nothing while the stack is held.
-  const expiry = nextExpiry(toasts);
+  const expiry = nextExpiry(queued);
   useEffect(() => {
     if (expiry === null) return;
     const timer = setTimeout(expireToasts, Math.max(0, expiry - Date.now()));
@@ -388,14 +391,14 @@ export function Toaster({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || aboveToasts() || isImeEvent(e)) return;
-      const front = useApp.getState().toasts.find((t) => !t.leaving);
+      const front = useApp.getState().toasts.find((t) => !t.leaving && !coveredToastIds?.has(t.id));
       if (!front) return;
       e.preventDefault();
       dismissToast(front.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [coveredToastIds]);
 
   const cards = (
     <div

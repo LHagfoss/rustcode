@@ -439,7 +439,7 @@ export interface AppState {
     | { kind: "loops" }
     | { kind: "machines" }
     | { kind: "dashboard" }
-    | { kind: "review"; threadId: string }
+    | { kind: "review"; threadId: string; fromChanges?: boolean }
     | { kind: "compare"; fanOut: string };
   /** Each thread's per-turn checkpoints (`_rustcode/checkpoints/list`). */
   checkpoints: Record<string, Checkpoint[]>;
