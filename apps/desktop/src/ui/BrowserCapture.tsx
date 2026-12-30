@@ -136,7 +136,6 @@ export function BrowserCapture({
               },
             ],
           }));
-          toast("Screenshot added to composer", "success");
         }}
       >
         {active ? <SquareStop size={14} className="text-danger" /> : <Image size={14} />}

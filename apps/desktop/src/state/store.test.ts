@@ -941,6 +941,22 @@ describe("which thread endings are announced", () => {
     expect(useApp.getState().toasts[0]?.action?.openOnClick).toBe(true);
   });
 
+  test("thread status replaces a wait and clears on read without affecting another thread", async () => {
+    const { finishToast, clearFinished } = await import("./store");
+    await stage({ a: live("a"), b: live("b") });
+    finishToast("a", "completed", { offline: true });
+    finishToast("a", "completed");
+    finishToast("b", "completed");
+    expect(said()).toEqual(["A thread · Finished", "A thread · Finished"]);
+    clearFinished("a");
+    expect(
+      useApp
+        .getState()
+        .toasts.filter((t) => !t.leaving)
+        .map((t) => t.id),
+    ).toEqual(["finish:b"]);
+  });
+
   test("a turn that ends while a delegate still works says nothing", async () => {
     const { finishToast } = await import("./store");
     await stage({ a: live("a"), c: live("c", { turn: { kind: "user" as const, startedAt: Date.now() } }) }, [

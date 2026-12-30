@@ -699,7 +699,6 @@ export async function pickBrowserElement(
     }
     attachPickedElementToComposer(threadId, element);
     patchThread(threadId, { picking: false, inspectMode: false });
-    toast(`Attached ${formatPickedElementChipLabel(element)} to composer`, "success");
     return element;
   } catch (error) {
     patchThread(threadId, {
