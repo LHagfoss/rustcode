@@ -4,6 +4,7 @@ import { ContextMenu, DropdownMenu } from "radix-ui";
 import { lazy, Suspense } from "react";
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { type HiddenCounts, hasHiddenStatus } from "../state/sidebarRows";
+import { selectThread } from "../state/store";
 import { GroupIcon } from "./GroupIcon";
 import {
   Check,
@@ -16,7 +17,7 @@ import {
   Plus,
   ShieldQuestion,
 } from "./icons";
-import { ContextMenuSurface, cx, MenuContent } from "./primitives";
+import { ContextMenuSurface, cx, MenuContent, Tooltip } from "./primitives";
 import { RollingNumber } from "./RollingNumber";
 import { RowButton } from "./SidebarRowLayout";
 import { ROW_BUTTON, SIDEBAR_MARK_COLUMN, SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
@@ -112,6 +113,7 @@ export function ProjectHeader({
       )}
     />
   );
+  const urgent = status?.needs ? group?.needsId : undefined;
   const header = (
     <div
       className={cx("group relative flex h-8 items-center", SIDEBAR_ROW_RADIUS)}
@@ -171,18 +173,7 @@ export function ProjectHeader({
                   : "group-hover:min-w-6 group-has-[:focus-visible]:min-w-6"),
             )}
           >
-            {inline ? (
-              status &&
-              (status.needs ? (
-                <ShieldQuestion size={16} className="text-warning" aria-label="Needs you" />
-              ) : status.working ? (
-                <CircleDashed size={16} className="text-accent" aria-label="Working" />
-              ) : (
-                <Check size={16} className="text-success" aria-label="Finished" />
-              ))
-            ) : (
-              <HiddenStatusPills counts={hidden} />
-            )}
+            <HiddenStatusPills counts={inline ? status && { ...status, needs: 0 } : hidden} />
             {remaining > 0 && (
               <RollingNumber value={remaining} className="font-normal text-fg-muted text-sub tabular-nums" />
             )}
@@ -232,7 +223,27 @@ export function ProjectHeader({
   if (!group) return header;
   return (
     <ContextMenu.Root modal={false}>
-      <ContextMenu.Trigger asChild>{header}</ContextMenu.Trigger>
+      <ContextMenu.Trigger asChild>
+        {inline ? (
+          <div className="flex items-center">
+            <div className="min-w-0 flex-1">{header}</div>
+            {urgent && status && (
+              <Tooltip label="Open thread needing you">
+                <button
+                  type="button"
+                  className="shrink-0 px-1"
+                  aria-label={`Open thread needing you in ${label}`}
+                  onClick={() => selectThread(urgent)}
+                >
+                  <HiddenStatusPills counts={{ needs: status.needs, working: 0, finished: 0 }} />
+                </button>
+              </Tooltip>
+            )}
+          </div>
+        ) : (
+          header
+        )}
+      </ContextMenu.Trigger>
       <ContextMenuSurface>
         <Suspense fallback={null}>
           <FolderMenuItems inline={inline} group={group} onPickThreads={onPickThreads} Menu={ContextMenu} />

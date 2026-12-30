@@ -27,7 +27,7 @@ export function sidebarFolders(folders: Folder[], items: SessionSummary[]) {
   return inlineGroups() ? folders : projectFoldersForThreads(folders, items);
 }
 
-function uniqueLabel(folders: Folder[], title: string) {
+export function uniqueLabel(folders: Folder[], title: string) {
   const base = titleFrom(title, 80) || "Thread group";
   const names = new Set(folders.map((f) => f.label.toLowerCase()));
   names.add("unassigned");
@@ -53,7 +53,7 @@ export function groupRelatedThread(
     return;
   }
   const label = uniqueLabel(folders, source.title || "Thread group");
-  const key = "folder-" + crypto.randomUUID();
+  const key = `folder-auto-${crypto.randomUUID()}`;
   saveFolders(fileThreads([{ key, label, ids: [] }, ...folders], key, [source.id, id]));
 }
 
@@ -114,6 +114,11 @@ export function saveFolders(folders: Folder[]) {
 }
 
 export function applyFolders(folders: Folder[]) {
+  const mains = readPref<Record<string, string>>(PREF.groupMains, {});
+  const kept = Object.entries(mains).filter(([key, id]) =>
+    folders.some((f) => f.key === key && f.ids.includes(id)),
+  );
+  if (kept.length !== Object.keys(mains).length) writePref(PREF.groupMains, Object.fromEntries(kept));
   writePref(storage, folders);
 }
 export function moveFolderMember(from: string, to: string) {

@@ -24,7 +24,7 @@ import { branchRows, ownersWithout, settledDelegates } from "../state/branches";
 import { type ChildInfo, childInfo } from "../state/children";
 import { type DelegateOrigin, detachedDelegates, originFrom } from "../state/delegateOrigin";
 import { sessionsListed } from "../state/engine";
-import { arrangeFolders, setFolderShelf } from "../state/folderShelves";
+import { arrangeFolders, folderActivity, setFolderShelf } from "../state/folderShelves";
 import { addDroppedFolders } from "../state/folders";
 import { stateOf } from "../state/host";
 import { isJobRunThread, useLoopThreads } from "../state/loops";
@@ -48,6 +48,7 @@ import {
   SETTLE_AFTER_DEFAULT_DAYS,
   settleAfterDays,
   settleAfterMs,
+  useGroupMains,
   usePref,
   useSidebarDensity,
   useSidebarSort,
@@ -135,7 +136,7 @@ import { moveInList, resizeKeys } from "./sidebarKeys";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET } from "./Titlebar";
 import { useFolderDrag } from "./useFolderDrag";
-import { groupExpanded, useProjectFolds } from "./useProjectFolds";
+import { groupExpanded, groupRows, useProjectFolds } from "./useProjectFolds";
 
 // The title row starts past the traffic lights and ends in the sidebar's toggle, so the sidebar
 // cannot be narrower than that row: the lights' inset, then room for the toggle.
@@ -345,6 +346,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   // The view options are changed from ⌘K (ui/CommandPalette.tsx), so they are shared, not local.
   const snoozeAsk = useApp((s) => s.snoozeAsk);
   const folders = useFolders();
+  const [mains] = useGroupMains();
   const inline = useInlineGroups();
   const grouped = useMemo(
     () => new Set(inline ? folders.flatMap((f) => (f.key === "unassigned" ? [] : f.ids)) : []),
@@ -562,6 +564,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   );
   const chain = useMemo(() => openChain(selectedId, parentOf, topRows), [selectedId, parentOf, topRows]);
   const openRoot = chain.at(-1)?.parent;
+  const keptRow = pageOpen ? null : (openRoot ?? selectedId ?? pending?.id);
   // A nested thread the filter left with no drawn row above it: it keeps a row of its own rather
   // than going missing, saying which thread it belongs under.
   const orphanOpen =
@@ -699,7 +702,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       label: LABELS[id],
       items: arranged(id, placed[id]),
     }));
-    const reopened = custom ? arrangeFolders(folders, all, sort === "manual", now, inline) : [];
+    const reopened = custom ? arrangeFolders(folders, all, sort === "manual", now, inline, mains) : [];
     const toHiddenRow = (x: SessionSummary) => ({
       needs: flagged.has(`${x.id}:n`),
       working: works(x.id),
@@ -709,9 +712,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       // A Snoozed shelf advertises nothing: what its rows did while asleep is not news
       // (state/sidebarRows.ts `hiddenCounts`).
       g.hidden = hiddenCounts(g.id, g.items.map(toHiddenRow));
-      if (g.projects) {
-        for (const p of g.projects) p.hidden = hiddenCounts(g.id, p.items.map(toHiddenRow));
-      }
+      folderActivity(g, toHiddenRow, inline ? keptRow : undefined);
     }
     return {
       reopened,
@@ -737,6 +738,8 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     custom,
     inline,
     grouped,
+    mains,
+    keptRow,
     folders,
     now,
     snoozed,
@@ -810,7 +813,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     () => setSettledTail({ scope: settledScope, count: settledLimit + SHELF_STEP }),
     [settledScope, settledLimit],
   );
-  const keptRow = pageOpen ? null : (openRoot ?? selectedId ?? pending?.id);
   const { working: workingOpen, snoozed: snoozedOpen, settled: settledOpen } = shelfIsOpen;
   const drawnRows = useCallback(
     (section: Section) => {
@@ -823,7 +825,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     },
     [workingOpen, snoozedOpen, settledOpen, settledLimit, keptRow, layoutMode],
   );
-
   // Which list each drawn row arranges, and the rows drawn in it: a drag and ⌥↑/↓ both move a row
   // inside the one list it was drawn in — a section, or one project's run of rows under its heading
   // — and nowhere else (state/sidebarOrder.ts `reorder`).
@@ -951,7 +952,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             groups: [
               ...section.projects.map((p) => ({
                 key: p.key,
-                rows: toOrder(shelfRows(p.items, { open: groupExpanded(p, folded), keep: keptRow })),
+                rows: toOrder(groupExpanded(p, folded) ? p.items : groupRows(p, keptRow)),
               })),
               { key: section.id, rows: isShelf(section.id, layoutMode) ? toOrder(drawnRows(section)) : [] },
             ],
@@ -1126,13 +1127,14 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     window.addEventListener("pointerup", up);
   };
 
-  type RowPlace = { grouped?: boolean; inProject?: boolean; section?: SectionId };
+  type RowPlace = { mainId?: string; grouped?: boolean; inProject?: boolean; section?: SectionId };
   const rowFor = (
     s: SessionSummary,
     place: RowPlace & { nested?: boolean; depth?: number; parent?: boolean },
   ) => (
     <ThreadRow
       session={s}
+      grouped={place.grouped}
       selected={!pageOpen && s.id === selectedId}
       context={!pageOpen && s.id === contextSelected && s.id !== selectedId}
       pinned={pinnedSet.has(s.id)}
@@ -1162,6 +1164,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     return (
       <SidebarVirtualList
         items={items}
+        mainId={place.mainId}
         grouped={place.grouped}
         hub={viewportHub}
         variant={variant}
@@ -1363,9 +1366,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                   );
                                 }
                                 const expanded = groupExpanded(p, folded);
-                                const kept = expanded
-                                  ? []
-                                  : shelfRows(p.items, { open: false, keep: keptRow });
+                                const kept = expanded ? [] : groupRows(p, keptRow);
                                 return (
                                   <SidebarFolder
                                     key={p.key}
@@ -1387,7 +1388,8 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                     }}
                                   >
                                     {rows(kept.length ? kept : p.items, {
-                                      grouped: inline,
+                                      grouped: inline && !p.single,
+                                      mainId: p.mainId,
                                       section: shelf ? section.id : undefined,
                                     })}
                                   </SidebarFolder>

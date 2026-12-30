@@ -4,7 +4,7 @@ import { pickFolder } from "../lib/native";
 import { changeFolder } from "../state/changeFolder";
 import { writePref } from "../state/sidebarPrefs";
 import { useApp } from "../state/store";
-import { readFolders, saveFolders, useInlineGroups } from "../state/threadFolders";
+import { readFolders, saveFolders, uniqueLabel, useInlineGroups } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { startFromLatest } from "../state/threadOpen";
 import type { GroupRequest } from "./FolderControls";
@@ -29,6 +29,11 @@ export default function GroupEditor({ request, onClose }: { request: GroupReques
   const { group, ids, destinations } = request;
   const inline = useInlineGroups();
   const [mark, setMark] = useState(useGroupIcon(group?.key ?? ""));
+  const [suggestion] = useState(() => {
+    if (group || !inline || ids.length < 2) return;
+    const target = useApp.getState().sessions.find((t) => t.id === ids[0]);
+    return uniqueLabel(readFolders(), target?.title || "Thread group");
+  });
   const field = inline ? "Group name" : "Folder name";
   const close = () => {
     setError("");
@@ -113,7 +118,8 @@ export default function GroupEditor({ request, onClose }: { request: GroupReques
                   name="name"
                   aria-label={field}
                   placeholder={field}
-                  defaultValue={group?.label}
+                  defaultValue={group?.label ?? suggestion}
+                  onFocus={(e) => e.currentTarget.select()}
                   maxLength={80}
                   required
                 />

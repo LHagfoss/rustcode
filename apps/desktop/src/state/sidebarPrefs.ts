@@ -11,6 +11,7 @@ export const PREF = {
   workingSection: "rustcode.sidebar.workingSection",
   onlyProject: "rustcode.sidebar.onlyProject",
   folded: "rustcode.sidebar.folded",
+  groupMains: "rustcode.sidebar.groupMains",
   groupFolds: "rustcode.sidebar.groupFolds",
   density: "rustcode.sidebar.rows",
   toolbar: "rustcode.sidebar.toolbar",
@@ -27,6 +28,9 @@ export const PREF = {
 } as const;
 
 export type SidebarSort = "manual" | "activity" | "recent" | "title";
+
+const emptyMains: Record<string, string> = {};
+export const useGroupMains = () => usePref(PREF.groupMains, emptyMains);
 
 export const SIDEBAR_SORTS: readonly { id: SidebarSort; label: string }[] = [
   { id: "manual", label: "Manual" },

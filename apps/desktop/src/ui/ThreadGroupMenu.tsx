@@ -2,12 +2,13 @@ import type { ContextMenu, DropdownMenu } from "radix-ui";
 import type { SessionSummary } from "../acp/types";
 import { changeFolder } from "../state/changeFolder";
 import { byProjectName, projectDrop, sidebarProjects } from "../state/sidebarGroups";
+import { useGroupMains } from "../state/sidebarPrefs";
 import { moveThread, moveThreadToMachine, useApp } from "../state/store";
 import { sidebarFolders, useFolders, useInlineGroups } from "../state/threadFolders";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { openGroupEditor } from "./FolderControls";
 import { GroupIcon } from "./GroupIcon";
-import { ChevronRight, Folder, FolderOpen, FolderPlus } from "./icons";
+import { ChevronRight, Folder, FolderOpen, FolderPlus, Star } from "./icons";
 import { cx, menuItem, menuSurface, surfaceCollisionPadding } from "./primitives";
 import { RowMachine } from "./SidebarRowLayout";
 
@@ -25,6 +26,9 @@ export function ThreadGroupMenu({
     sessions.filter((t) => ids.includes(t.id)),
   );
   const groups = folders.filter((f) => f.key !== "unassigned").sort((a, b) => a.label.localeCompare(b.label));
+  const [mains, setMains] = useGroupMains();
+  const id = ids.length === 1 ? ids[0] : undefined;
+  const key = inline && id && groups.find((f) => f.ids.includes(id))?.key;
   const grouped = groups.some((f) => ids.some((id) => f.ids.includes(id)));
   const move = (label: string) => {
     changeFolder("move", label, ids, inline ? Number.MAX_SAFE_INTEGER : 1);
@@ -70,6 +74,23 @@ export function ThreadGroupMenu({
           </Menu.SubContent>
         </Menu.Portal>
       </Menu.Sub>
+      {key && id && (
+        <Menu.Item
+          className={menuItem}
+          onSelect={() => {
+            setMains((prev) => {
+              const next = { ...prev };
+              if (next[key] === id) delete next[key];
+              else next[key] = id;
+              return next;
+            });
+            onClear?.();
+          }}
+        >
+          <Star size={13} />
+          {mains[key] === id ? "Clear main thread" : "Set as main thread"}
+        </Menu.Item>
+      )}
       {grouped && (
         <Menu.Item className={menuItem} onSelect={() => move("Unassigned")}>
           <FolderOpen size={13} />

@@ -1,6 +1,7 @@
 import type { ProjectGroup } from "../state/sidebarGroups";
 import { Fold } from "./Fold";
 import { newGroupThread } from "./FolderControls";
+import { useGroupIcon } from "./GroupIcon";
 import { ProjectHeader } from "./ProjectHeader";
 import { cx } from "./primitives";
 import { SIDEBAR_ROW_LIFTED } from "./sidebarRowStyle";
@@ -31,8 +32,22 @@ export function SidebarFolder({
   keepOpen: boolean;
   children: React.ReactNode;
 }) {
+  const { color } = useGroupIcon(p.key);
+  const tone =
+    { Blue: "accent", Green: "success", Gold: "warning", Red: "danger", Gray: "text-muted" }[color] ??
+    "accent";
+  if (p.single) return <div data-project-id={p.key}>{children}</div>;
   return (
     <div
+      style={
+        inline
+          ? ({
+              "--group-color": `var(--rc-${tone})`,
+              "--group-rail": "color-mix(in srgb,var(--group-color) 45%,transparent)",
+              backgroundColor: dragging ? undefined : "color-mix(in srgb,var(--group-color) 6%,transparent)",
+            } as React.CSSProperties)
+          : undefined
+      }
       key={p.key}
       data-project-id={p.parked ? undefined : p.key}
       data-thread-folder={section === "threads" ? "" : undefined}

@@ -31,7 +31,11 @@ export function foldKey(group: ProjectGroup) {
 }
 
 export function groupExpanded(group: ProjectGroup, folded: string[]) {
-  return folded.includes(foldKey(group)) === !!group.parked;
+  return !!group.single || folded.includes(foldKey(group)) === !!group.parked;
+}
+
+export function groupRows(group: ProjectGroup, keep?: string | null) {
+  return group.items.filter((t) => t.id === group.mainId || t.id === keep);
 }
 
 export function useProjectFolds(

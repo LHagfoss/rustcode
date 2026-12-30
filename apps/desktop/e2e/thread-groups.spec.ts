@@ -51,3 +51,32 @@ test("inline groups keep their placement, open state and members across view cha
     page.locator('[data-project-id="unassigned"] [data-row-id="mock-thread-claude"]'),
   ).toBeVisible();
 });
+
+test("drop two loose threads together, keep a main thread and open a pending request", async ({ page }) => {
+  await page.goto("/");
+  const first = page.locator('[data-row-id="mock-thread-1"]');
+  const second = page.locator('[data-row-id="mock-thread-claude"]');
+  const loose = page.locator('[data-row-id="mock-thread-attempts"]');
+  await loose.click();
+  await second.dragTo(first);
+  const name = page.getByRole("textbox", { name: "Group name" });
+  await expect(name).toHaveValue(/.+/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-project-id^="folder-"]')).toHaveCount(0);
+  await second.dragTo(first);
+  await name.fill("Launch");
+  await page.getByRole("button", { name: "Create group" }).click();
+  const group = page.locator('[data-project-id^="folder-"]').filter({ hasText: "Launch" });
+  await second.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Set as main thread" }).click();
+  await expect(group.locator("[data-row-id]").first()).toHaveAttribute("data-row-id", "mock-thread-claude");
+  await group.locator("[data-project-handle]").click();
+  await expect(group.locator("[data-row-id]")).toHaveCount(1);
+  await expect(group.getByRole("img", { name: "Main thread" })).toBeVisible();
+  await group.getByRole("button", { name: "Open thread needing you in Launch" }).click();
+  await expect(first).toBeVisible();
+  await expect(group.locator("[data-project-handle]")).toHaveAttribute("aria-expanded", "false");
+  await second.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Clear main thread" }).click();
+  await expect(second).toBeHidden();
+});

@@ -11,6 +11,9 @@ import { LOCAL_HOST } from "./threadKeys";
 export interface ProjectGroup {
   /** The folder name shared across machines. */
   key: string;
+  mainId?: string;
+  single?: boolean;
+  needsId?: string;
   parked?: "settled" | "snoozed";
   label: string;
   items: SessionSummary[];

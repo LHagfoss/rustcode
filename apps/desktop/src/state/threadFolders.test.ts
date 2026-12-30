@@ -279,3 +279,30 @@ test("related threads share a group across hosts and never reclaim a removed thr
     saveFolders(original);
   }
 });
+
+test("only automatic headings disappear for a single active member and the main returns first", () => {
+  const key = "folder-auto-1";
+  const groups = [
+    { key, label: "Fork", ids: ["a", "b"] },
+    { key: "folder-2", label: "Manual", ids: ["c"] },
+  ];
+  const arrange = (ids: string[]) => {
+    const active: FolderSection = { id: "threads", items: ids.map((id) => ({ id, cwd: "/repo" })) };
+    arrangeFolders(
+      groups,
+      [active, { id: "pinned", items: [] }, { id: "snoozed", items: [] }, { id: "settled", items: [] }],
+      true,
+      0,
+      true,
+      { [key]: "b" },
+    );
+    return active.projects!;
+  };
+  const single = arrange(["a", "c"]);
+  expect(single[0]?.single).toBe(true);
+  expect(single[1]?.single).toBeUndefined();
+  const restored = arrange(["a", "b", "c"])[0]!;
+  expect(restored.single).toBeUndefined();
+  expect(restored.items.map((t) => t.id)).toEqual(["b", "a"]);
+  expect(groups[0]?.ids).toEqual(["a", "b"]);
+});
