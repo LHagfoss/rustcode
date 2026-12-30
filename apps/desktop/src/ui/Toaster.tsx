@@ -437,18 +437,22 @@ export function Toaster({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const placement = reserveChat ? { ...style, [fromTop ? "top" : "bottom"]: 0 } : style;
+  const placement = compact
+    ? { ...style, top: 0, bottom: undefined, maxHeight: "max(100%, 5rem)" }
+    : reserveChat
+      ? { ...style, [fromTop ? "top" : "bottom"]: 0 }
+      : style;
   const cards = (
     <div
       id={inboxId}
       inert={compact && !inboxOpen}
       onKeyDown={closeInbox}
       className={cx(
-        "pointer-events-none z-50 flex gap-2",
+        "z-50 flex gap-2",
         reserveChat || (contained && !mobile && !overlay)
           ? "absolute max-w-[calc(100%-32px)]"
           : "fixed max-w-[calc(100vw-32px)]",
-        compact && "pointer-events-auto max-h-full overflow-y-auto overscroll-contain",
+        compact ? "pointer-events-auto overflow-y-auto overscroll-contain" : "pointer-events-none",
         compact && !inboxOpen && "invisible",
         fromTop || compact ? "flex-col" : "flex-col-reverse",
         position === "top-center" ? "items-center" : position.endsWith("left") ? "items-start" : "items-end",
@@ -543,7 +547,8 @@ export function Toaster({
       <div
         ref={setPlane}
         className={cx(
-          "pointer-events-none inset-x-0 top-14 z-50 overflow-clip",
+          "pointer-events-none inset-x-0 top-14 z-50",
+          !(compact && inboxOpen) && "overflow-clip",
           overlay ? "fixed" : "absolute",
         )}
         style={{ bottom: "max(var(--rc-chat-notice-bottom, 16px), var(--rc-chat-drawer-bottom, 0px))" }}
