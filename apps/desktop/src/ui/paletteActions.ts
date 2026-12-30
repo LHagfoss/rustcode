@@ -327,30 +327,34 @@ function nearWord(word: string, q: string) {
   );
 }
 
+const titleParts = new Map<string, { words: string[]; initials: string }>();
+
+function splitTitle(lower: string) {
+  const cached = titleParts.get(lower);
+  if (cached) return cached;
+  const words = lower.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const parts = { words, initials: words.map((w) => w[0]).join("") };
+  if (titleParts.size >= 2048) titleParts.clear();
+  titleParts.set(lower, parts);
+  return parts;
+}
+
 export function fuzzyTitle(title: string, query: string) {
   const lower = title.toLowerCase();
-  const words = lower.split(/[^\p{L}\p{N}]+/u);
-  return queryWords(query).every(
-    (q) =>
-      lower.includes(q) ||
-      (q.length >= 3 &&
-        /^\p{L}+$/u.test(q) &&
-        (words
-          .map((w) => w[0])
-          .join("")
-          .includes(q) ||
-          words.some((w) => nearWord(w, q)))),
-  );
+  for (const q of queryWords(query)) {
+    if (lower.includes(q)) continue;
+    if (q.length < 3 || !/^\p{L}+$/u.test(q)) return false;
+    const { words, initials } = splitTitle(lower);
+    if (!initials.includes(q) && !words.some((w) => nearWord(w, q))) return false;
+  }
+  return true;
 }
 
 /** Every word of the query starts a word of the title: what the action is called, not a hidden word. */
 export function titleMatches(title: string, query: string): boolean {
   const qWords = queryWords(query);
   if (qWords.length === 0) return true;
-  const words = title
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
+  const { words } = splitTitle(title.toLowerCase());
   return qWords.every((q) => words.some((w) => w.startsWith(q)));
 }
 
@@ -560,22 +564,13 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
     {
       id: "settled-open",
       label: "Open settled threads",
-      detail: "Jump to the Settled shelf",
+      detail: "Search settled threads in the sidebar",
       icon: Archive,
       words: "done archive shelf",
       disabled: hasSettled(s, now) ? undefined : "No settled threads",
       run: () => {
         if (useApp.getState().sidebarHidden) toggleSidebar();
         writePref(shelfKey("settled"), true);
-        // The shelf unfolds with the list's motion: scroll to it once it is drawn.
-        setTimeout(
-          () =>
-            // `?.()` too: a test may have swapped in a document without one by the time it fires.
-            globalThis.document
-              ?.querySelector?.('[data-shelf="settled"]')
-              ?.scrollIntoView({ block: "start", behavior: "smooth" }),
-          220,
-        );
       },
     },
     ...(open

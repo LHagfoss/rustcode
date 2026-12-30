@@ -105,6 +105,27 @@ export function isUserBubble(row: Row | undefined): boolean {
   return row?.item?.kind === "user" && !row.item.wake && !row.item.continued;
 }
 
+/** Binary-searches the current reading turn and last on-screen turn against virtualizer offsets. */
+export function visibleTurnRange(
+  turns: readonly { row: number }[],
+  starts: readonly { start: number }[],
+  reading: number,
+  bottom: number,
+): { at: number; onScreen: number } {
+  function lastBefore(limit: number, inclusive: boolean) {
+    let lo = 0;
+    let hi = turns.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      const start = starts[turns[mid]!.row]?.start;
+      if (start !== undefined && (inclusive ? start <= limit : start < limit)) lo = mid + 1;
+      else hi = mid;
+    }
+    return Math.max(0, lo - 1);
+  }
+  return { at: lastBefore(reading - 16, true), onScreen: lastBefore(bottom, false) };
+}
+
 export function rowGap(rows: readonly Row[], index: number): number {
   if (index <= 0 || rows[index]?.linked || rows[index]?.settled) return 0;
   if (isWakeRow(rows[index]) && (isWakeRow(rows[index - 1]) || rows[index - 1]?.item?.kind === "turnEnd"))

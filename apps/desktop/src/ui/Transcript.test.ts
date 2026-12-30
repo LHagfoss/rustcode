@@ -14,7 +14,7 @@ import { ActivityList, LIVE_LIST_CAP, LiveThoughtRow, shouldFollowActivity, Work
 import { compactTurn, listActivityRuns, liveToolCount } from "./liveTurn";
 import { ActivityDetail, TurnEndRow, TurnFoldRow, UserRow } from "./Rows";
 import { estimatedRowHeight, queueRows, type Row, rowGap, shouldRevealFocus } from "./Transcript";
-import { measuredRowHeight } from "./transcriptHeight";
+import { measuredRowHeight, visibleTurnRange } from "./transcriptHeight";
 import { workingTravel } from "./workingPosition";
 
 test("approval resizes respect manual reading until focus or keyboard expansion resumes", () => {
@@ -660,4 +660,21 @@ test("live movement follows the visible position and carries unfinished travel a
   expect(workingTravel(300, 324, -6)).toBe(-30);
   expect(workingTravel(324, 300, -24)).toBe(0);
   expect(workingTravel(300, 700, 0)).toBe(-40);
+});
+
+test("visibleTurnRange binary-searches reading and visible turns", () => {
+  const turns = [{ row: 0 }, { row: 2 }, { row: 4 }, { row: 6 }];
+  const starts = [
+    { start: 0 },
+    { start: 50 },
+    { start: 100 },
+    { start: 150 },
+    { start: 200 },
+    { start: 250 },
+    { start: 300 },
+  ];
+  expect(visibleTurnRange(turns, starts, 0, 120)).toEqual({ at: 0, onScreen: 1 });
+  expect(visibleTurnRange(turns, starts, 150, 280)).toEqual({ at: 1, onScreen: 2 });
+  expect(visibleTurnRange(turns, starts, 116, 200)).toEqual({ at: 1, onScreen: 1 });
+  expect(visibleTurnRange(turns, starts, 350, 500)).toEqual({ at: 3, onScreen: 3 });
 });

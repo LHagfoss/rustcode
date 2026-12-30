@@ -218,7 +218,10 @@ test("groups selected threads, inserts at the drop position and moves the group 
   await third.click();
   const heading = group.locator("[data-project-handle]");
   await heading.click();
-  await expect(rows).toHaveCount(0);
+  await expect(heading).toHaveAttribute("aria-expanded", "false");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveAttribute("data-row-id", "mock-thread-attempts");
+  await expect(rows).toHaveAttribute("aria-current", "page");
   await expect(heading).toHaveAccessibleDescription("Contains the open thread");
   await expect(
     page.getByRole("main").getByRole("heading", { name: "Give the settings panel a search field" }),

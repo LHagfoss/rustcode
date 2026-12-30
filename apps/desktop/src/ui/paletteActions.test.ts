@@ -421,4 +421,6 @@ test("palette tolerates abbreviations and typos without guessing PR numbers", ()
   }
   expect(fuzzyTitle("New project window", "npw")).toBe(true);
   expect(fuzzyTitle("PR #1234", "#1324")).toBe(false);
+  expect(fuzzyTitle("Thread 42: fix", "thread 4")).toBe(true);
+  expect(fuzzyTitle("Thread 99: fix", "thread 4")).toBe(false);
 });

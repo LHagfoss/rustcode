@@ -124,11 +124,18 @@ import {
 import { turnFooterHidden } from "./replyActions";
 import { StartedThreadsRow } from "./StartedThreadsRow";
 import { useStuckFold } from "./StuckFold";
-import { plainPreview, type RailNode, TimelineRail, type Turn, timelineTurns } from "./TimelineRail";
+import { type RailNode, TimelineRail, type Turn, timelineTurns, turnDetails } from "./TimelineRail";
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
 import { paintMatches, searchable, selecting } from "./transcriptFind";
-import { estimatedRowHeight, flowRow, isUserBubble, measuredRowHeight, rowGap } from "./transcriptHeight";
+import {
+  estimatedRowHeight,
+  flowRow,
+  isUserBubble,
+  measuredRowHeight,
+  rowGap,
+  visibleTurnRange,
+} from "./transcriptHeight";
 import { insertThreadStatus, prepareRequestHistory, SettledBar } from "./transcriptRequests";
 import { useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
@@ -699,11 +706,12 @@ function TranscriptInner({
 
   const [size, setSize] = useState(() => lastLaneSize);
   const toolMatch = currentRow !== undefined && rows[currentRow]?.item?.kind === "tool";
+  const getItemKey = useCallback((i: number) => rows[i]?.key ?? i, [rows]);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: estimateRow,
-    getItemKey: (i) => rows[i]?.key ?? i,
+    getItemKey,
     initialOffset: () => scrollRef.current?.scrollTop ?? 0,
     measureElement: (element, entry, instance) => {
       const index = instance.indexFromElement(element);
@@ -896,15 +904,7 @@ function TranscriptInner({
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
-  const replyOf = useCallback((row: number) => {
-    let reply: string | undefined;
-    for (let i = row + 1; i < rowsRef.current.length; i++) {
-      const item = rowsRef.current[i]!.item;
-      if (item?.kind === "user") break;
-      if (item?.kind === "assistant") reply = item.text;
-    }
-    return reply && plainPreview(reply);
-  }, []);
+  const detailsOf = useCallback((row: number) => turnDetails(rowsRef.current, row), []);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -935,15 +935,7 @@ function TranscriptInner({
       const reading = el.scrollTop + topInset + (el.clientHeight - bottomInset - topInset) * 0.3;
       const starts = virtualizer.measurementsCache;
       const bottom = el.scrollTop + el.clientHeight - bottomInset;
-      let at = 0;
-      let onScreen = 0;
-      for (let t = 0; t < turns.length; t++) {
-        const start = starts[turns[t]!.row]?.start;
-        if (start === undefined) continue;
-        if (start + 16 <= reading) at = t;
-        if (start >= bottom) break;
-        onScreen = t;
-      }
+      const { at, onScreen } = visibleTurnRange(turns, starts, reading, bottom);
       setReadTurn(at);
       setLastOnScreen(onScreen);
     }
@@ -1452,7 +1444,7 @@ function TranscriptInner({
         </>
       )}
       {active && stuckHeader}
-      {active && !peek && <QuoteSelection container={scrollRef} />}
+      {active && !peek && <QuoteSelection container={scrollRef} threadId={thread.id} />}
       <TimelineRail
         turns={turns}
         current={railCurrent}
@@ -1461,7 +1453,9 @@ function TranscriptInner({
         visible={size.height - bottomInset + 20 - topInset}
         offset={topInset}
         onJump={jumpToTurn}
-        replyOf={replyOf}
+        detailsOf={detailsOf}
+        scrollRef={scrollRef}
+        cancelJump={cancelJump}
         nodes={checkpointNodes}
         onRewind={rewind ? railRewind : undefined}
         keepsAttempts={keepsAttempts}

@@ -213,7 +213,13 @@ test("settles a thread from the sidebar", async ({ page }) => {
   await shelf.click();
   const settled = aside.getByRole("region", { name: "Settled" }).locator("[data-row-id]");
   await expect(settled).toHaveCount(9);
-  await shelf.click();
+  const search = aside.getByRole("textbox", { name: "Search settled threads" });
+  await expect(search).toBeFocused();
+  await expect(aside.getByRole("region", { name: "Threads" })).toHaveCount(0);
+  await search.fill("dark mode");
+  await expect(settled).toHaveCount(1);
+  await search.press("Escape");
+  await expect(search).toHaveCount(0);
   const row = aside.locator("[data-glide-row]").filter({ hasText: "Bump the bun lockfile" });
   await expect(async () => {
     await row.hover();

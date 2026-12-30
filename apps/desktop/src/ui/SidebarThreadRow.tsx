@@ -318,7 +318,7 @@ export const ThreadRow = memo(function ThreadRow({
   depth?: number;
   /** Rows hang from it. */
   parent?: boolean;
-  /** A row of the Snoozed or Settled shelf: quiet until hovered. */
+  /** The section determines status visibility and whether to dim the project mark. */
   section?: SectionId;
 }) {
   const host = useMachines((s) => s.machines.find((m) => m.id === session.host));
@@ -624,7 +624,7 @@ export const ThreadRow = memo(function ThreadRow({
                   compact={compact}
                   project={project}
                   iconProject={session.workspaceUnknown ? undefined : { path, host: session.host }}
-                  dim={(section === "settled" || section === "snoozed") && !lit}
+                  dim={section === "snoozed" && !lit}
                   model={modelLabel}
                   marks={renaming ? null : marks}
                   title={

@@ -60,6 +60,13 @@ const openMockThread = async (id: string) => {
 const said = (id: string, text: string) =>
   !!useApp.getState().threads[id]?.items.some((row) => row.kind === "user" && row.text.includes(text));
 
+const scheduleAndAdvanceToDue = async (text: string) => {
+  const due = Date.now() + 3_600_000;
+  const item = scheduleMessage("mock-thread-1", text, emptyExtras, due);
+  expect(item).toMatchObject({ text, due });
+  await continueDueScheduled(due);
+};
+
 describe("send later", () => {
   beforeEach(() => {
     data.clear();
@@ -103,10 +110,7 @@ describe("send later", () => {
   test("when its time comes it is sent on the thread, and leaves the book", async () => {
     await withStorage(null, async () => {
       await openMockThread("mock-thread-1");
-      const item = scheduleMessage("mock-thread-1", "the window has reset", emptyExtras, Date.now() + 5);
-      expect("refused" in item).toBe(false);
-      await sleep(10);
-      await continueDueScheduled();
+      await scheduleAndAdvanceToDue("the window has reset");
       await until(() => said("mock-thread-1", "the window has reset"));
       expect(useApp.getState().scheduled["mock-thread-1"]).toBeUndefined();
       // And it is not kept for a later window to send again.
@@ -132,9 +136,7 @@ describe("send later", () => {
         ...t,
         turn: { kind: "user" as const, startedAt: Date.now() },
       }));
-      scheduleMessage("mock-thread-1", "after this turn", emptyExtras, Date.now() + 5);
-      await sleep(10);
-      await continueDueScheduled();
+      await scheduleAndAdvanceToDue("after this turn");
       await until(() =>
         useApp.getState().threads["mock-thread-1"]!.queue.some((row) => row.text === "after this turn"),
       );
@@ -148,9 +150,7 @@ describe("send later", () => {
       await openMockThread("mock-thread-1");
       // The user stopped a turn: its queue waits for Resume, and a due message joins it, not starts it.
       updateThread("mock-thread-1", (t) => ({ ...t, turn: undefined, queueHeld: true }));
-      scheduleMessage("mock-thread-1", "wait for resume", emptyExtras, Date.now() + 5);
-      await sleep(10);
-      await continueDueScheduled();
+      await scheduleAndAdvanceToDue("wait for resume");
       await until(() =>
         useApp.getState().threads["mock-thread-1"]!.queue.some((row) => row.text === "wait for resume"),
       );

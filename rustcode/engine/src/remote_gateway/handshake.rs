@@ -35,6 +35,9 @@ pub const MAX_HANDSHAKE_FRAME_BYTES: usize = 8 * 1024;
 /// the static token and its 30-day expiry, exactly as before.
 pub const CAPABILITY_TOKEN_ROTATION: &str = "token_rotation";
 
+/// Post-auth raw-deflate compression inside Noise-sealed frames.
+pub const CAPABILITY_SEALED_DEFLATE: &str = "sealed_deflate";
+
 /// What a gateway lists in a `described` frame's `capabilities` when it takes
 /// `describe` itself: a device that saw it once never sends a credential to
 /// that machine again without asking who answers first.
@@ -363,6 +366,12 @@ impl HandshakeRequest {
     /// one; see [`CAPABILITY_TOKEN_ROTATION`].
     pub fn wants_token_rotation(&self) -> bool {
         self.offers(CAPABILITY_TOKEN_ROTATION)
+    }
+
+    /// Whether the device asked for post-auth raw-deflate compression inside
+    /// Noise-sealed frames; see [`CAPABILITY_SEALED_DEFLATE`].
+    pub fn wants_sealed_deflate(&self) -> bool {
+        self.offers(CAPABILITY_SEALED_DEFLATE)
     }
 
     /// The credential an `authenticate` presents, if it presents one.
