@@ -1292,9 +1292,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   (`state/fold.ts` `collapseNotices` and `groupStatuses`).
   Nothing else in a turn draws actions: an intermediate reply, a thought and a
   tool row only narrate what the turn does, and none of them holds room for a
-  hover it would answer. A finished turn's footer is its one action row, always
-  in view and never waiting for a hover: 20px high (`h-5`), copy and fork at
-  12px beside the time, then the Changes chip.
+  hover it would answer. A finished turn's footer is its one action row.
+  The time follows any changes chip and precedes the actions, so hidden
+  buttons leave no gap before the timestamp.
   A turn's changes are one line, never two: the completion card
   (`N files changed +A −R ›`, with the checks and the files it opens)
   where the harness reported one, else the checkpoint's `Changes +A −R`
