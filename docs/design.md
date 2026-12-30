@@ -320,8 +320,8 @@ turn ends.
 The composer takes the shared glass in the sidebar's own hue: `--rc-glass-alpha` of
 `--rc-sidebar` behind the shared filter, a step denser over a
 new thread's picture, so what it floats over shows through instead of stopping
-at a slab. It has no edge of its own: the lift under it
-(`0 3px 12px -4px` of `--rc-shadow-soft`) says it floats. The strip under
+at a slab. The composer and compact Thread info share the same
+border and shadow, including any theme override for `composer_border`. The strip under
 a new thread's card has no fill and no ring. The new thread's picture cards
 stay the see-through step (`.rc-glass-faint`) and everything becomes solid under
 Reduce transparency.
