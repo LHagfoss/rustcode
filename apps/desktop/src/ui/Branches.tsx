@@ -1,4 +1,5 @@
 import { NoticeShell } from "./NoticeShell";
+import { RowMark } from "./TranscriptParts";
 // Where a fork or a side chat came from, and what came of a thread: the header's "Forked from
 // ‹title›" link on the child, and the lifecycle row ("Forked to ‹title›", "Side chat ‹title›") in
 // the parent's transcript. Both are read from the sessions' recorded parents (state/branches.ts),
@@ -82,7 +83,9 @@ export function BranchRow({ branch }: { branch: Branch }) {
   const line = branchLine(branch);
   return (
     <NoticeShell>
-      <Glyph kind={branch.kind} size={12} />
+      <RowMark>
+        <Glyph kind={branch.kind} size={16} />
+      </RowMark>
       <span>{line.label}</span>
       <Tooltip label={branch.kind === "fork" ? "Open the fork" : "Open the side chat beside this thread"}>
         <button

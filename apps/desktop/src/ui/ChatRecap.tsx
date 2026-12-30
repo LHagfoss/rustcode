@@ -17,7 +17,9 @@ import {
 } from "../state/store";
 import { isLoaded, relativeAge } from "../state/thread";
 import { isRunning } from "../state/turn";
+import { FileText } from "./icons";
 import { cx, Pill } from "./primitives";
+import { TranscriptPair } from "./TranscriptParts";
 
 /** A chat's message count once its history is in, for {@link settleRecaps}. */
 function loadedMessages(threadId: string): number | undefined {
@@ -127,25 +129,29 @@ export function ChatRecapCard({ threadId, className }: { threadId: string; class
   const summary = recap.reply ?? recap.asked;
   const attention = recap.state === "failed" || recap.state === "needs";
   return (
-    <section aria-label="Recap" className={cx("flex items-center gap-1.5 text-caption rc-in", className)}>
-      <span className="shrink-0 rounded-full bg-fill px-2 leading-5 text-fg-muted">Summary</span>
-      <span
-        className={cx(
-          "shrink-0 rounded-full bg-fill px-2 leading-5",
-          recap.state === "failed"
-            ? "text-danger"
-            : recap.state === "needs"
-              ? "text-warning"
-              : "text-fg-muted",
-        )}
+    <section aria-label="Recap" className={cx("flex max-w-xl items-start gap-2 py-1 rc-in", className)}>
+      <TranscriptPair
+        icon={<FileText size={16} />}
+        title={
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            Summary
+            <span
+              className={cx(
+                "text-sub font-normal",
+                recap.state === "failed"
+                  ? "text-danger"
+                  : recap.state === "needs"
+                    ? "text-warning"
+                    : "text-fg-muted",
+              )}
+            >
+              {attention || recap.state === "running" ? STATE_LABEL[recap.state] : relativeAge(open.since)}
+            </span>
+          </span>
+        }
       >
-        {attention || recap.state === "running" ? STATE_LABEL[recap.state] : relativeAge(open.since)}
-      </span>
-      {summary && (
-        <p title={summary} className="m-0 ml-0.5 min-w-0 flex-1 truncate leading-5 text-fg-faint">
-          {summary}
-        </p>
-      )}
+        {summary && <span className="[overflow-wrap:anywhere]">{summary}</span>}
+      </TranscriptPair>
       {recap.state === "failed" && (
         <Pill size="sm" quiet onClick={() => void retryThread(threadId)}>
           Retry
