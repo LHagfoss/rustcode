@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { markdownBlocks } from "./markdownBlocks";
+import { createBlockSplitter, markdownBlocks } from "./markdownBlocks";
 
 describe("markdown blocks", () => {
   test("splits paragraphs and headings at blank lines", () => {
@@ -28,5 +28,19 @@ describe("markdown blocks", () => {
   test("blocks rejoined are the text without the blank lines between them", () => {
     const text = "A\n\n\n\nB\n\n```\nc\n```";
     expect(markdownBlocks(text).join("\n\n")).toBe("A\n\nB\n\n```\nc\n```");
+  });
+
+  test("incremental streaming appends match full splits including continuations and ref definitions", () => {
+    const split = createBlockSplitter();
+    for (const text of [
+      "# Title\n\nFirst paragraph.\n\nSecond line\ncontinued.\n\n- item one\n\n[ref]: https://example.com",
+      "Earlier\n\n1. numbered\n\n```ts\n\nlet a = 1;\n```\n\nAfter",
+      "New\n\nText\n\n[^note]: footnote",
+    ]) {
+      for (let i = 0; i <= text.length; i++) {
+        const chunk = text.slice(0, i);
+        expect(split(chunk)).toEqual(markdownBlocks(chunk));
+      }
+    }
   });
 });

@@ -20,11 +20,11 @@ import { copiesOnClick } from "../lib/copyOnClick";
 import { type FileRef, parseInlineRef, parseLinkRef, resolveRef } from "../lib/fileRefs";
 import { highlight, peekHighlight } from "../lib/highlight";
 import { githubRefOf } from "../lib/links";
-import { markdownBlocks } from "../lib/markdownBlocks";
+import { createBlockSplitter } from "../lib/markdownBlocks";
 import { remarkMathAsCode, remarkMoneySafeMath } from "../lib/markdownMath";
 import { numericColumns, readTable, toCsv, toMarkdown } from "../lib/markdownTable";
 import { openExternal, openInEditor } from "../lib/native";
-import { advance, newRevealState, type RevealState, rehypeReveal } from "../lib/reveal";
+import { advance, newRevealState, type RevealState, rehypeReveal, revealText } from "../lib/reveal";
 import { hasShell } from "../lib/shell";
 import { toast, useApp } from "../state/store";
 import { CopyButton } from "./CopyButton";
@@ -408,6 +408,18 @@ const plainComponents: Components = { ...components, a: linkAsText };
 
 const plugins = [remarkGfm, remarkMoneySafeMath, remarkMathAsCode, remarkThreadMentions];
 
+function paragraph(children: ReactNode) {
+  return (
+    <>
+      <p key="p-0">{children}</p>
+    </>
+  );
+}
+
+function plainParagraph(text: string) {
+  return /^[\p{L}][\p{L}\p{M}\p{N} ,.!?'’():;-]*$/u.test(text) && !/www\./i.test(text);
+}
+
 /** react-markdown's safe URLs, plus `file://` and `data:image/` for pictures (MarkdownMedia.tsx checks them). */
 export function urlTransform(url: string, key: string): string {
   if (key === "src" && /^(file:\/\/|data:image\/|[a-z]:[\\/])/i.test(url)) return url;
@@ -431,12 +443,14 @@ export function renderBlock(text: string, links: Links = "chip"): ReactElement {
     rendered.set(key, hit);
     return hit;
   }
-  const element = ReactMarkdown({
-    children: text,
-    remarkPlugins: plugins,
-    components: links === "plain" ? plainComponents : components,
-    urlTransform,
-  });
+  const element = plainParagraph(text)
+    ? paragraph(text.trimEnd())
+    : ReactMarkdown({
+        children: text,
+        remarkPlugins: plugins,
+        components: links === "plain" ? plainComponents : components,
+        urlTransform,
+      });
   rendered.set(key, element);
   if (rendered.size > RENDERED_MAX) rendered.delete(rendered.keys().next().value as string);
   return element;
@@ -469,6 +483,21 @@ export function renderLive(text: string, stateKey: string): ReactElement {
   revealStates.set(stateKey, state);
   if (revealStates.size > REVEAL_STATES_MAX) {
     revealStates.delete(revealStates.keys().next().value as string);
+  }
+  if (plainParagraph(text)) {
+    let index = 0;
+    const words = revealText<ReactNode>(
+      text.trimEnd(),
+      state,
+      performance.now(),
+      (value) => value,
+      (value, birth) => (
+        <span key={`span-${index++}`} className="rc-reveal" data-birth={birth}>
+          {value}
+        </span>
+      ),
+    );
+    return paragraph(words);
   }
   return ReactMarkdown({
     children: text,
@@ -538,7 +567,8 @@ export const Markdown = memo(function Markdown({
 }) {
   // A finished text is one block (one parse, cached by its text); a streaming one is split so the
   // blocks above the one being written keep their elements. Splitting costs a parser per block.
-  const blocks = useMemo(() => (streaming ? markdownBlocks(text) : [text]), [text, streaming]);
+  const split = useMemo(() => (streaming ? createBlockSplitter() : null), [streaming]);
+  const blocks = useMemo(() => split?.(text) ?? [text], [text, split]);
   const tail = blocks.length - 1;
   const root = useRef<HTMLDivElement>(null);
   const ownKey = useRef<string>(`reveal-${Math.random().toString(36).slice(2)}`);

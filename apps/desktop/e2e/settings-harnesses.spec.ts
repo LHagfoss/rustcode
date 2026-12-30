@@ -5,6 +5,7 @@ test.beforeEach(async ({ page }) => openHarnesses(page));
 
 async function openHarnesses(page: Page) {
   await page.goto("/");
+  await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
   await page.keyboard.press("Meta+,");
   await page.getByRole("textbox", { name: "Search settings" }).fill("harness");
   await page.getByRole("option", { name: "Harnesses Settings page", exact: true }).click();

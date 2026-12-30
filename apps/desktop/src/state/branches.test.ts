@@ -49,6 +49,9 @@ describe("forks and side chats", () => {
       { id: "fork", title: "fork", kind: "fork" },
       { id: "side", title: "side", kind: "side_chat" },
     ]);
+    const cached = branchesOf(threads, "root");
+    expect(branchesOf(threads, "root")).toBe(cached);
+    expect(branchesOf(threads, "none")).toBe(branchesOf(threads, "other"));
     expect(branchesOf([...threads].reverse(), "root").map((b) => b.id)).toEqual(["fork", "side"]);
     expect(branchesOf(threads, "fork")).toEqual([]);
   });

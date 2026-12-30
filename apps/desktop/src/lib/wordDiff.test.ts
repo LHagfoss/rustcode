@@ -20,6 +20,16 @@ describe("wordDiff", () => {
     expect(shown("const total = count + 2;", marks!.new)).toBe("const total = count + [2];");
   });
 
+  test("keeps a long shared prefix and suffix around two separate edits", () => {
+    const prefix = "argument, ".repeat(80);
+    const suffix = ", tail".repeat(60);
+    const before = `${prefix}left + middle + right${suffix}`;
+    const after = `${prefix}start + middle + end${suffix}`;
+    const marks = wordDiff(before, after)!;
+    expect(shown(before, marks.old)).toBe(`${prefix}[left] + middle + [right]${suffix}`);
+    expect(shown(after, marks.new)).toBe(`${prefix}[start] + middle + [end]${suffix}`);
+  });
+
   test("marks nothing on the side an edit only added to", () => {
     const marks = wordDiff("let x", "let x = 1");
     expect(marks).not.toBeNull();

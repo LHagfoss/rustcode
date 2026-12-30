@@ -157,7 +157,7 @@ export function writingRow(
 ): number {
   if (!running) return -1;
   const id = items.at(-1)?.id;
-  return id === undefined ? -1 : rows.findIndex((row) => row.item?.id === id);
+  return id === undefined ? -1 : rows.findLastIndex((row) => row.item?.id === id);
 }
 
 const CARD_CALLS = new Set(["start_session", "fan_out", "message_session", "run_workflow"]);
@@ -829,14 +829,23 @@ export function sameShallow(a: unknown, b: unknown, depth: number): boolean {
  */
 export function keepUnchangedRows<T extends { key: string }>(previous: readonly T[], next: T[]): T[] {
   if (!previous.length) return next;
-  const before = new Map<string, T>();
-  for (const row of previous) before.set(row.key, row);
+  let before: Map<string, T> | undefined;
   let reused = 0;
   const out = next.map((row, i) => {
-    const old = before.get(row.key);
+    const atIndex = previous[i];
+    let old: T | undefined;
+    if (atIndex && atIndex.key === row.key) {
+      old = atIndex;
+    } else {
+      if (!before) {
+        before = new Map<string, T>();
+        for (const item of previous) before.set(item.key, item);
+      }
+      old = before.get(row.key);
+    }
     // A row, its parts (a fold, a group, a queued message) and their fields: three levels.
     if (!old || !sameShallow(old, row, 3)) return row;
-    if (previous[i] === old) reused++;
+    if (atIndex === old) reused++;
     return old;
   });
   return reused === previous.length && out.length === previous.length ? (previous as T[]) : out;

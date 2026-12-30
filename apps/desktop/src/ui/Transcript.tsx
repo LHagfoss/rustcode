@@ -128,7 +128,14 @@ import { type RailNode, TimelineRail, type Turn, timelineTurns, turnDetails } fr
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
 import { paintMatches, searchable, selecting } from "./transcriptFind";
-import { estimatedRowHeight, flowRow, isUserBubble, measuredRowHeight, rowGap } from "./transcriptHeight";
+import {
+  estimatedRowHeight,
+  flowRow,
+  isUserBubble,
+  measuredRowHeight,
+  rowGap,
+  visibleTurnRange,
+} from "./transcriptHeight";
 import { insertThreadStatus, prepareRequestHistory, SettledBar } from "./transcriptRequests";
 import { useTurnSettle } from "./transcriptTiming";
 import { UpdatesRow } from "./UpdatesRow";
@@ -699,11 +706,12 @@ function TranscriptInner({
 
   const [size, setSize] = useState(() => lastLaneSize);
   const toolMatch = currentRow !== undefined && rows[currentRow]?.item?.kind === "tool";
+  const getItemKey = useCallback((i: number) => rows[i]?.key ?? i, [rows]);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: estimateRow,
-    getItemKey: (i) => rows[i]?.key ?? i,
+    getItemKey,
     initialOffset: () => scrollRef.current?.scrollTop ?? 0,
     measureElement: (element, entry, instance) => {
       const index = instance.indexFromElement(element);
@@ -927,15 +935,7 @@ function TranscriptInner({
       const reading = el.scrollTop + topInset + (el.clientHeight - bottomInset - topInset) * 0.3;
       const starts = virtualizer.measurementsCache;
       const bottom = el.scrollTop + el.clientHeight - bottomInset;
-      let at = 0;
-      let onScreen = 0;
-      for (let t = 0; t < turns.length; t++) {
-        const start = starts[turns[t]!.row]?.start;
-        if (start === undefined) continue;
-        if (start + 16 <= reading) at = t;
-        if (start >= bottom) break;
-        onScreen = t;
-      }
+      const { at, onScreen } = visibleTurnRange(turns, starts, reading, bottom);
       setReadTurn(at);
       setLastOnScreen(onScreen);
     }

@@ -3,12 +3,15 @@ import { draftOf, expect, test } from "./fixtures";
 const title = "Give the settings panel a search field";
 
 test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1512, height: 700 });
   await page.goto("/");
   await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   const log = page.getByRole("log", { name: title });
   await expect(log.getByText(/Each setting carries/)).toBeVisible();
-  await page.setViewportSize({ width: 1512, height: 700 });
-  await expect.poll(() => log.evaluate((el) => el.clientHeight)).toBeLessThan(700);
+  await expect.poll(() => log.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(60);
+  await log.hover();
+  await page.mouse.wheel(0, -700);
+  await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBe(0);
 });
 
 test("opens only the selected reply text in a side chat draft", async ({ page }) => {

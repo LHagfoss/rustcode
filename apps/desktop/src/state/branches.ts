@@ -40,16 +40,33 @@ const branchKind = (session: SessionSummary): BranchKind | undefined =>
 /** Whether `session` is a fork or a side chat (and so not a delegate). */
 export const isBranch = (session: SessionSummary): boolean => branchKind(session) !== undefined;
 
+const NO_BRANCHES: Branch[] = [];
+const branchesIndex = new WeakMap<readonly SessionSummary[], Map<string, Branch[]>>();
+
+function branchesMap(sessions: readonly SessionSummary[]): Map<string, Branch[]> {
+  let index = branchesIndex.get(sessions);
+  if (!index) {
+    index = new Map();
+    for (const session of sessions) {
+      const kind = branchKind(session);
+      const parentId = session.parent?.id;
+      if (!kind || !parentId || session.id === parentId) continue;
+      let list = index.get(parentId);
+      if (!list) {
+        list = [];
+        index.set(parentId, list);
+      }
+      list.push({ id: session.id, title: session.title?.trim() || "New thread", kind });
+    }
+    for (const list of index.values()) list.sort((a, b) => a.id.localeCompare(b.id));
+    branchesIndex.set(sessions, index);
+  }
+  return index;
+}
+
 /** The forks and side chats opened from `parentId`, in a stable order (by id, as the sidebar's stacks). */
 export function branchesOf(sessions: readonly SessionSummary[], parentId: string): Branch[] {
-  const out: Branch[] = [];
-  for (const session of sessions) {
-    const kind = branchKind(session);
-    if (kind && session.parent?.id === parentId && session.id !== parentId) {
-      out.push({ id: session.id, title: session.title?.trim() || "New thread", kind });
-    }
-  }
-  return out.sort((a, b) => a.id.localeCompare(b.id));
+  return branchesMap(sessions).get(parentId) ?? NO_BRANCHES;
 }
 
 /** Where a fork or side chat came from, else nothing. */
