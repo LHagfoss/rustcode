@@ -23,6 +23,7 @@ export class MockTransport implements Transport {
   private onEvent: ((event: TransportEvent) => void) | null = null;
   /** The machines this app is paired with, as `machines_list` reports them. */
   private machineList: JsonObject[];
+  private downloads: Record<string, string> = {};
   private clipboardImage: string | null = null;
   private sshRunning = false;
   private sshSteps: JsonObject[] = [];
@@ -86,6 +87,9 @@ export class MockTransport implements Transport {
     Object.assign(globalThis, {
       __mockEngine: {
         crash: () => this.crash(),
+        setDownloads: (images: Record<string, string>) => {
+          this.downloads = images;
+        },
         setClipboardImage: (data: string | null) => {
           this.clipboardImage = data;
         },
@@ -430,6 +434,13 @@ export class MockTransport implements Transport {
       });
     }
     if (command === "skill_create") return `~/.config/rustcode/skills/${String(args.name)}/SKILL.md`;
+    if (command === "recent_downloads") return Object.keys(this.downloads);
+    if (command === "download_image") {
+      const name = String(args.name);
+      const data = this.downloads[name];
+      if (!data) throw new Error("Missing image");
+      return { name, mimeType: "image/png", data };
+    }
     if (command === "clipboard_image") {
       return this.clipboardImage
         ? { name: "Clipboard.png", mimeType: "image/png", data: this.clipboardImage }

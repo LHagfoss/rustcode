@@ -15,7 +15,7 @@ import { formatBinding } from "../lib/keys";
 // closes suggestions, then leaves a queued edit, then clears the draft, then
 // stops the turn.
 
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { projectName } from "../acp/types";
 import { suggestBranch, validBranch, worktreeWorkflow } from "../acp/v2";
 import { pickFolder } from "../lib/native";
@@ -355,9 +355,13 @@ export function PlusMenu({
   sendLaterTip: string;
   cwd: string;
 }) {
+  const [gallery, setGallery] = useState(false);
   return (
     <CardPopover
       role="menu"
+      onOpenChange={(open) => {
+        if (!open) setGallery(false);
+      }}
       anchorToTrigger
       side="top"
       avoidCollisions
@@ -378,49 +382,53 @@ export function PlusMenu({
         </button>
       }
     >
-      <div role="group" aria-label="Message">
-        {onPasteImage && (
-          <Suspense fallback={null}>
-            <ClipboardPreview onPaste={onPasteImage} />
-          </Suspense>
-        )}
-        <CardMenuItem onSelect={onAttach}>
-          <Paperclip className="text-fg-muted" />
-          <span className="truncate">{attachLabel}</span>
-        </CardMenuItem>
-        <Tooltip label={sendLaterDisabled ? sendLaterTip : undefined} side="right">
-          <span className="block">
-            <CardMenuItem
-              onSelect={onSendLater}
-              disabled={sendLaterDisabled}
-              aria-label={sendLaterDisabled ? `Send Later: ${sendLaterTip}` : "Send Later…"}
-            >
-              <Clock className="text-fg-muted" />
-              <span className="truncate">Send Later…</span>
+      {onPasteImage && (
+        <Suspense fallback={null}>
+          <ClipboardPreview onPaste={onPasteImage} gallery={gallery} setGallery={setGallery} />
+        </Suspense>
+      )}
+      {(!gallery || !onPasteImage) && (
+        <>
+          <div role="group" aria-label="Message">
+            <CardMenuItem onSelect={onAttach}>
+              <Paperclip className="text-fg-muted" />
+              <span className="truncate">{attachLabel}</span>
             </CardMenuItem>
-          </span>
-        </Tooltip>
-      </div>
-      <div role="separator" className={menuSeparator} />
-      <div role="group" aria-label="New thread">
-        <CardMenuItem onSelect={() => startNewThread()}>
-          <SquarePen className="text-fg-muted" />
-          <span className="truncate">New Thread</span>
-          <MenuShortcut>{formatBinding("mod+n")}</MenuShortcut>
-        </CardMenuItem>
-        <CardMenuItem
-          onSelect={() =>
-            void pickFolder(cwd).then((p) => {
-              if (!p) return;
-              setProjectCwd(p);
-              startNewThread(p);
-            })
-          }
-        >
-          <Folder className="text-fg-muted" />
-          <span className="truncate">New Thread in Folder…</span>
-        </CardMenuItem>
-      </div>
+            <Tooltip label={sendLaterDisabled ? sendLaterTip : undefined} side="right">
+              <span className="block">
+                <CardMenuItem
+                  onSelect={onSendLater}
+                  disabled={sendLaterDisabled}
+                  aria-label={sendLaterDisabled ? `Send Later: ${sendLaterTip}` : "Send Later…"}
+                >
+                  <Clock className="text-fg-muted" />
+                  <span className="truncate">Send Later…</span>
+                </CardMenuItem>
+              </span>
+            </Tooltip>
+          </div>
+          <div role="separator" className={menuSeparator} />
+          <div role="group" aria-label="New thread">
+            <CardMenuItem onSelect={() => startNewThread()}>
+              <SquarePen className="text-fg-muted" />
+              <span className="truncate">New Thread</span>
+              <MenuShortcut>{formatBinding("mod+n")}</MenuShortcut>
+            </CardMenuItem>
+            <CardMenuItem
+              onSelect={() =>
+                void pickFolder(cwd).then((p) => {
+                  if (!p) return;
+                  setProjectCwd(p);
+                  startNewThread(p);
+                })
+              }
+            >
+              <Folder className="text-fg-muted" />
+              <span className="truncate">New Thread in Folder…</span>
+            </CardMenuItem>
+          </div>
+        </>
+      )}
     </CardPopover>
   );
 }
