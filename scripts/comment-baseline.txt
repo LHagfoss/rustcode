@@ -526,7 +526,7 @@
 3 apps/desktop/src/ui/ProjectMark.tsx
 20 apps/desktop/src/ui/ProjectPicker.tsx
 13 apps/desktop/src/ui/PullDiff.tsx
-20 apps/desktop/src/ui/PullRequests.tsx
+19 apps/desktop/src/ui/PullRequests.tsx
 18 apps/desktop/src/ui/QueuedMessages.tsx
 4 apps/desktop/src/ui/Recover.tsx
 16 apps/desktop/src/ui/RemoteAccessPage.tsx
