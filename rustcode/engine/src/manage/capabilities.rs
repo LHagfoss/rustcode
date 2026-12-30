@@ -29,18 +29,18 @@ pub fn schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "kind": {"type": "string", "enum": KINDS, "description": "plugin (3d-design), skill, mcp (an MCP server), harness, or theme"},
+            "kind": {"type": "string", "enum": KINDS},
             "action": {
                 "type": "string",
                 "enum": ["list", "enable", "disable", "restart", "default", "set", "create", "repair", "remove", "tools", "call"],
-                "description": "list (any kind); enable or disable a skill or MCP server; restart an MCP server; default: the harness new threads start on; set: the theme; create: a new user skill from content. Plugin enable asks to install if needed. Once enabled use tools for schemas, call with tool and arguments. Only repair or remove on explicit request"
+                "description": "List any kind. Enable/disable plugin, skill or MCP. Restart MCP, set theme, default harness or create skill. Plugin enable asks to install. Use call with tool and arguments. Repair/remove only on request."
             },
-            "tool":{"type":"string","description":"Plugin tool from action tools"},
-            "arguments": {"type":"object","description":"Arguments for that plugin tool"},
-            "name": {"type": "string", "description": "Plugin id 3d-design or the skill, MCP server, harness id or theme, as list names it. create: the new skill's name (lowercase letters, digits, dashes)"},
-            "content": {"type": "string", "description": "create: the whole SKILL.md, starting with front matter (name, description saying what it does and when to use it, optional triggers and keywords), then the instructions"},
-            "model": {"type": "string", "description": "default: the model new threads on that harness start with"},
-            "effort": {"type": "string", "description": "default: the reasoning effort they start with"}
+            "tool": {"type": "string"},
+            "arguments": {"type": "object"},
+            "name": {"type": "string", "description": "From list, or new skill name (lowercase letters, digits, dashes)"},
+            "content": {"type": "string", "description": "Complete SKILL.md including name and description in front matter"},
+            "model": {"type": "string", "description": "Default model for new threads"},
+            "effort": {"type": "string", "description": "Default reasoning effort"}
         },
         "required": ["kind", "action"],
         "additionalProperties": false

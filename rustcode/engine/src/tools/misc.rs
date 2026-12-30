@@ -1958,7 +1958,7 @@ pub const MANAGE_SETTINGS: Tool = Tool {
 
 pub const MANAGE_CAPABILITIES: Tool = Tool {
     name: crate::manage::MANAGE_CAPABILITIES,
-    description: "For 3D objects, CAD or STL use kind plugin, name 3d-design. List first, request enable if off, then tools and call. Use how_to_draw, draw, look and check, then show the returned rustcode-3d block. List and change what RustCode threads can use: turn a skill or MCP server on or off, restart an MCP server, pick the default harness (and model) for new threads, or switch the theme. Settings changes ask the user first. Only change one when the user asks; never hand-edit config files.",
+    description: "Manage plugins, skills, MCP servers, default harness and theme. Change settings only on request, never edit config. For 3D objects, CAD or STL use kind plugin, name 3d-design. List first, request enable if off, then tools for instructions.",
     arguments: r#"{"kind":"plugin|skill|mcp|harness|theme","action":"list|enable|disable|restart|default|set|repair|remove|tools|call","name":"optional","model":"optional","effort":"optional"}"#,
     handler: ask_user_question_unavailable,
     requires_confirmation: false,
