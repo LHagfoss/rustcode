@@ -78,6 +78,17 @@ pub enum Commands {
         command: Option<SessionCommands>,
     },
 
+    /// List or manage optional plugins on this machine
+    Plugins {
+        #[arg(value_parser=["list","install","enable","disable","repair","remove","doctor","tools","call"])]
+        action: String,
+        #[arg(default_value = "3d-design")]
+        name: String,
+        #[arg(required_if_eq("action", "call"))]
+        tool: Option<String>,
+        #[arg(default_value = "{}")]
+        arguments: serde_json::Value,
+    },
     /// List skills and turn one on or off for every project; the same as
     /// `config skill`
     #[command(alias = "skills", hide = true)]

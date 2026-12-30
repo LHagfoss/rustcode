@@ -197,6 +197,7 @@ pub fn run() {
             diagnostics::resolve_binaries,
             diagnostics::logs_folder_open,
             diagnostics::diagnostics_save,
+            diagnostics::model_save,
             smartui::smartui_page,
             updater::update_check,
             updater::update_channels,

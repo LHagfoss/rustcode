@@ -12,10 +12,11 @@ use serde_json::{Value, json};
 pub const MANAGE_CAPABILITIES: &str = "manage_capabilities";
 
 /// What a call manages, and what it may do to it.
-pub const KINDS: [&str; 4] = ["skill", "mcp", "harness", "theme"];
+pub const KINDS: [&str; 5] = ["plugin", "skill", "mcp", "harness", "theme"];
 
 fn actions(kind: &str) -> &'static [&'static str] {
     match kind {
+        "plugin" => crate::plugins::ACTIONS,
         "skill" => &["list", "enable", "disable", "create"],
         "mcp" => &["list", "enable", "disable", "restart"],
         "harness" => &["list", "default"],
@@ -28,13 +29,15 @@ pub fn schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "kind": {"type": "string", "enum": KINDS, "description": "skill, mcp (an MCP server), harness, or theme"},
+            "kind": {"type": "string", "enum": KINDS, "description": "plugin (3d-design), skill, mcp (an MCP server), harness, or theme"},
             "action": {
                 "type": "string",
-                "enum": ["list", "enable", "disable", "restart", "default", "set", "create"],
-                "description": "list (any kind); enable or disable a skill or MCP server; restart an MCP server; default: the harness new threads start on; set: the theme; create: a new user skill from content. Everything but list asks the user first"
+                "enum": ["list", "enable", "disable", "restart", "default", "set", "create", "repair", "remove", "tools", "call"],
+                "description": "list (any kind); enable or disable a skill or MCP server; restart an MCP server; default: the harness new threads start on; set: the theme; create: a new user skill from content. Plugin enable asks to install if needed. Once enabled use tools for schemas, call with tool and arguments. Only repair or remove on explicit request"
             },
-            "name": {"type": "string", "description": "The skill, MCP server, harness id or theme, as list names it. create: the new skill's name (lowercase letters, digits, dashes)"},
+            "tool":{"type":"string","description":"Plugin tool from action tools"},
+            "arguments": {"type":"object","description":"Arguments for that plugin tool"},
+            "name": {"type": "string", "description": "Plugin id 3d-design or the skill, MCP server, harness id or theme, as list names it. create: the new skill's name (lowercase letters, digits, dashes)"},
             "content": {"type": "string", "description": "create: the whole SKILL.md, starting with front matter (name, description saying what it does and when to use it, optional triggers and keywords), then the instructions"},
             "model": {"type": "string", "description": "default: the model new threads on that harness start with"},
             "effort": {"type": "string", "description": "default: the reasoning effort they start with"}
@@ -54,6 +57,7 @@ fn text<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
 /// One change, or a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Op {
+    Plugin(Value),
     List(String),
     Toggle {
         kind: String,
@@ -86,6 +90,14 @@ impl Op {
                 "a {kind} takes action {}",
                 actions(kind).join(", ")
             ));
+        }
+        if kind == "plugin" {
+            if action != "list" && args["name"] != crate::plugins::ID {
+                return Err("Expected plugin 3d-design".into());
+            }
+            let mut params = args.clone();
+            params["action"] = json!(action);
+            return Ok(Self::Plugin(params));
         }
         if action == "list" {
             return Ok(Self::List(kind.to_owned()));
@@ -124,11 +136,18 @@ impl Op {
 
     pub fn is_write(&self) -> bool {
         !matches!(self, Self::List(_))
+            && !matches!(self, Self::Plugin(p) if p["action"] == "list" || p["action"] == "tools")
     }
 
     /// The approval card's title.
     fn title(&self, before: &Value) -> String {
         match self {
+            Self::Plugin(p) => match p["action"].as_str() {
+                Some("enable") => "Enable 3D Design on this machine? Install Open Maker 0.2.0 from GitHub if needed (Python and CAD libraries, 2 GB)".into(),
+                Some("repair") => "Reinstall Open Maker 0.2.0 from GitHub and enable 3D Design (2 GB)".into(),
+                Some("remove") => "Uninstall 3D Design and keep saved designs".into(),
+                _ => "Disable 3D Design".into(),
+            },
             Self::List(kind) => format!("List {kind}"),
             Self::Toggle {
                 kind,
@@ -166,6 +185,10 @@ impl Op {
     /// The command a person runs for the same change.
     fn hint(&self) -> String {
         match self {
+            Self::Plugin(p) => format!(
+                "rc plugins {} 3d-design",
+                p["action"].as_str().unwrap_or_default()
+            ),
             Self::List(kind) => format!("rc {kind} list"),
             Self::Toggle {
                 kind,
@@ -187,6 +210,7 @@ impl Op {
     /// The engine request that makes the change or the list.
     fn request(&self) -> (&'static str, Value) {
         match self {
+            Self::Plugin(p) => ("_rustcode/capabilities/plugin", p.clone()),
             Self::List(kind) => match kind.as_str() {
                 "harness" => ("_rustcode/harnesses", json!({})),
                 "theme" => ("_rustcode/themes", json!({})),
@@ -232,6 +256,7 @@ enum Place {
 
 async fn run_here(op: &Op, place: Place) -> Result<Value, String> {
     match op {
+        Op::Plugin(p) => crate::plugins::request(p).await,
         Op::List(kind) => match kind.as_str() {
             "harness" => crate::harness::snapshot().await,
             "theme" => serde_json::to_value(crate::themes::snapshot(None))
@@ -286,6 +311,7 @@ async fn run_here(op: &Op, place: Place) -> Result<Value, String> {
 /// header or environment values (the snapshot never has those).
 fn shaped(op: &Op, raw: &Value) -> Value {
     let kind = match op {
+        Op::Plugin(_) => return raw.clone(),
         Op::List(kind) => kind.as_str(),
         Op::Toggle { kind, .. } => kind.as_str(),
         Op::Restart(_) => "mcp",
@@ -374,7 +400,10 @@ pub async fn answer(
             ));
         }
     };
-    if op.is_write() {
+    if matches!(op, Op::Plugin(_)) && matches!(approval, Approval::Granted) {
+        return Answer::refused("Plugins require a RustCode thread.");
+    }
+    if op.is_write() && !matches!(&op, Op::Plugin(p) if p["action"] == "call") {
         let title = op.title(&before(&op).await);
         if let Err(refusal) = gate(
             approval,
@@ -391,6 +420,7 @@ pub async fn answer(
     }
     match run_here(&op, Place::Engine).await {
         Ok(raw) => Answer::ok(shaped(&op, &raw)),
+        Err(error) if matches!(op, Op::Plugin(_)) => Answer::refused(error),
         Err(error) => Answer::refused(format!("{error}. Nothing was changed.")),
     }
 }
@@ -463,6 +493,14 @@ mod tests {
         assert!(Op::parse(&json!({"kind": "account", "action": "list"})).is_err());
         assert!(!Op::List("mcp".into()).is_write());
         assert!(Op::Restart("files".into()).is_write());
+        assert!(Op::parse(&json!({"kind":"plugin","action":"enable","name":"unknown"})).is_err());
+        assert!(
+            Op::parse(&json!({"kind":"plugin","action":"preview","name":"3d-design"})).is_err()
+        );
+        let enable =
+            Op::parse(&json!({"kind":"plugin","action":"enable","name":"3d-design"})).unwrap();
+        assert!(enable.is_write());
+        assert!(enable.title(&Value::Null).contains("2 GB"));
     }
 
     #[test]

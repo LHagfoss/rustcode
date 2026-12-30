@@ -4,6 +4,7 @@ import { useApp } from "../state/store";
 import { ChevronRight } from "./icons";
 import { Markdown } from "./Markdown";
 
+const ModelView = lazy(() => import("./ModelView"));
 const SmartUIView = lazy(() => import("./SmartUIView").then((m) => ({ default: m.SmartUIView })));
 const VizView = lazy(() => import("./Viz").then((m) => ({ default: m.VizView })));
 
@@ -68,6 +69,12 @@ export function ReplySegments({
               <Markdown text={segment.text} className={className} />
             </div>
           </details>
+        ) : segment.kind === "model" ? (
+          segment.complete && (
+            <Suspense key={segment.source + i} fallback={null}>
+              <ModelView source={segment.source} threadId={id} />
+            </Suspense>
+          )
         ) : segment.kind === "ui" ? (
           <Suspense key={`ui${segment.index}`} fallback={null}>
             <SmartUIView

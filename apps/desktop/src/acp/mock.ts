@@ -586,6 +586,7 @@ export class MockEngine {
     return this.harnesses as unknown as Json;
   }
 
+  private plugin = { installed: false, enabled: false, supported: true, version: "0.2.0" };
   private async handle(method: string, params: JsonObject): Promise<Json> {
     if (isLoopMethod(method)) return this.loops.answer(method, obj(params) ?? {});
     if (method.startsWith("_rustcode/browser/")) return mockBrowserCall(method, obj(params) ?? {});
@@ -1344,6 +1345,13 @@ export class MockEngine {
       case "_rustcode/config/files/put":
       case "_rustcode/config/files/prune":
         return this.configFiles.answer(method, params);
+      case "_rustcode/capabilities/plugin": {
+        if (params.action === "enable" || params.action === "repair")
+          this.plugin.installed = this.plugin.enabled = true;
+        if (params.action === "disable") this.plugin.enabled = false;
+        if (params.action === "remove") this.plugin.installed = this.plugin.enabled = false;
+        return { plugins: [{ ...this.plugin }] };
+      }
       case "_rustcode/capabilities":
         return {
           configPath: "~/.config/rustcode/config.toml",

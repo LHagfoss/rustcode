@@ -187,3 +187,12 @@ Every process the harness starts inherits the credential, a subagent or build
 script included; it allows what the thread's own tools allow, writes still
 behind the user's approval. A harness sandbox (Codex without Full access) can
 block the socket and the run folder; the error then says so.
+
+### Optional plugins
+
+`rc plugins list` shows this machine's catalog. Use `rc plugins install 3d-design`
+or `rc plugins enable 3d-design` to set up Open Maker. Use `doctor` to test a
+drawing, `repair` to reinstall, `disable` to stop it or `remove` to uninstall.
+See [3D Design](configuration.md#plugins-and-3d-design) for requirements.
+`rc plugins tools 3d-design` lists the enabled plugin's tools.
+`rc plugins call 3d-design list_designs '{}'` lists its designs.

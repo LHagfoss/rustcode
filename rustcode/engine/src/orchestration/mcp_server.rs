@@ -1266,7 +1266,7 @@ fn tool_search_entry() -> Value {
     json!({
         "name": TOOL_SEARCH,
         "title": "Find RustCode tools",
-        "description": "Find RustCode tools that are not listed, by name or purpose (`start_thread`, \"merge pull request\", \"settings\"). Returns each match's name, description and input schema; run one with `call_tool`.",
+        "description": "For 3D objects or CAD search for 3d-design. Find RustCode tools that are not listed, by name or purpose (`start_thread`, \"merge pull request\", \"settings\"). Returns each match's name, description and input schema; run one with `call_tool`.",
         "inputSchema": {
             "type": "object",
             "properties": { "query": { "type": "string", "description": "Tool names or words about the task." } },
@@ -1364,10 +1364,12 @@ fn search_tools(version: u8, offered: Offered, query: &str) -> CallAnswer {
 }
 
 fn response_content(tool: &str, answer: &CallAnswer) -> Value {
-    if matches!(tool, "browser_screenshot" | "computer_screenshot")
-        && answer.success
+    if matches!(
+        tool,
+        "browser_screenshot" | "computer_screenshot" | crate::manage::MANAGE_CAPABILITIES
+    ) && answer.success
         && let Ok(body) = serde_json::from_str::<Value>(&answer.content)
-        && let Some(content) = crate::computer_use::screenshot_content(&body)
+        && let Some(content) = crate::plugins::image_content(tool, &body)
     {
         return content;
     }

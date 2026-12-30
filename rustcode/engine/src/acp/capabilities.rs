@@ -9,6 +9,13 @@ use serde::{Deserialize, Serialize};
 #[request(method = "_rustcode/capabilities", response = serde_json::Value)]
 pub(crate) struct CapabilitiesRequest {}
 
+#[derive(Debug, Clone, Serialize, Deserialize, agent_client_protocol::JsonRpcRequest)]
+#[request(method = "_rustcode/capabilities/plugin", response = serde_json::Value)]
+pub(crate) struct PluginRequest {
+    #[serde(flatten)]
+    pub params: serde_json::Value,
+}
+
 /// What a toggle applies to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -229,6 +236,18 @@ pub(super) fn dispatch(
     responder: agent_client_protocol::Responder,
 ) -> Result<(), agent_client_protocol::Error> {
     match method {
+        "_rustcode/capabilities/plugin" => {
+            let request: PluginRequest = super::parse_params(params)?;
+            connection.spawn(async move {
+                match crate::plugins::request(&request.params).await {
+                    Ok(value) => responder.respond(value)?,
+                    Err(message) => responder.respond_with_error(
+                        agent_client_protocol::Error::invalid_params().data(message),
+                    )?,
+                }
+                Ok(())
+            })
+        }
         "_rustcode/capabilities" => {
             let _request: CapabilitiesRequest = super::parse_params(params)?;
 

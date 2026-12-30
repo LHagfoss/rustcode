@@ -1180,6 +1180,12 @@ fn mcp_add_rejects_options_that_do_not_fit_the_transport() {
 #[test]
 fn parses_capability_commands() {
     assert!(matches!(
+        Cli::try_parse_from(["rustcode","plugins","call","3d-design","look",r#"{"design":"example"}"#]).unwrap().command,
+        Some(Commands::Plugins{tool:Some(tool),arguments,..}) if tool=="look" && arguments["design"]=="example"
+    ));
+    assert!(Cli::try_parse_from(["rustcode", "plugins", "list"]).is_ok());
+    assert!(Cli::try_parse_from(["rustcode", "plugins", "call", "3d-design"]).is_err());
+    assert!(matches!(
         Cli::try_parse_from(["rustcode", "skill", "disable", "review"]).unwrap().command,
         Some(Commands::Skill { command: ToggleCommands::Disable { name } }) if name == "review"
     ));

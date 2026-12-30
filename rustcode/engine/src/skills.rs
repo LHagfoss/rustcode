@@ -84,6 +84,7 @@ const BUILTIN_SKILLS: &[&str] = &[
     include_str!("skills_builtin/rustcode-themes.md"),
     include_str!("skills_builtin/create-skill.md"),
     include_str!("skills_builtin/rc-cli.md"),
+    include_str!("skills_builtin/3d-design.md"),
     include_str!("skills_builtin/ardia-browser.md"),
 ];
 

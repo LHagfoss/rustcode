@@ -587,3 +587,15 @@ An external harness usage update can carry `promptTotalTokens` and
 `sessionReasoningTokens` for a cumulative session, in `_meta.rustcode`.
 Missing and null values mean unknown. These fields do not change the
 context gauge or add to the existing input and output counters.
+
+### Optional plugins
+
+`_rustcode/capabilities/plugin` operates on the addressed machine. `action: list`
+returns `plugins` with name, title, provider, version, supported, installed and
+enabled flags. For `name: 3d-design`, enable, disable, repair and remove return
+the same snapshot. Doctor tries a drawing. Tools returns the available MCP
+definitions. Call takes a tool and its arguments. Preview takes a design ID and
+positive version, returning title, versions, version metadata and base64 STL
+data. Resize takes those identifiers and sizes and returns a new version.
+Export takes the identifiers and a format (stl, step or 3mf) and returns base64
+data. The desktop uses the thread's host for model requests.

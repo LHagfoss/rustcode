@@ -60,6 +60,7 @@ export type SettingsSection =
   | "orchestration"
   | "voice"
   | "connections"
+  | "plugins"
   | "mcp"
   | "skills"
   | "remote"
@@ -81,6 +82,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   "keyboard",
   "agents",
   "orchestration",
+  "plugins",
   "mcp",
   "skills",
   "connections",

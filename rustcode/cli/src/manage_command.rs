@@ -132,6 +132,18 @@ fn shown(value: &Value) -> String {
 /// The capability change or list a command asks for, and whether it wants JSON.
 pub fn capability_op(command: &Commands) -> Option<(Op, bool)> {
     match command {
+        Commands::Plugins {
+            action,
+            name,
+            tool,
+            arguments,
+        } => Some((
+            Op::Plugin(serde_json::json!({
+                "action":if action=="install"{"enable"}else{action.as_str()},
+                "name":name,"tool":tool,"arguments":arguments
+            })),
+            true,
+        )),
         Commands::Skill { command } => Some(match command {
             ToggleCommands::List { json } => (Op::List("skill".into()), *json),
             ToggleCommands::Enable { name } => (toggle("skill", name, true), false),
@@ -181,6 +193,7 @@ pub async fn capability(op: Op, json: bool) -> Result<(), String> {
         return print_json(&answer);
     }
     match &op {
+        Op::Plugin(_) => return print_json(&answer),
         Op::List(kind) => print_list(kind, &answer),
         Op::Toggle {
             kind,
