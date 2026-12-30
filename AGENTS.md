@@ -197,6 +197,24 @@ staging state, testing an engine change in the app, installing a local
 build and sharing a public mock link are in the `desktop-check` skill
 (`.rustcode/skills/desktop-check/SKILL.md`).
 
+## GitHub labels
+
+- Give new issues a Conventional Commit title using the same type and scope
+  as the intended PR. Use comma-separated scopes for multiple areas.
+  The workflow adds area labels for desktop, engine, ios, mobile, tui, cli,
+  mcp, workspace and sandbox. The ci type already supplies the ci label.
+- On issues, fix maps to bug and feat to enhancement. On PRs they map to
+  fix and feature for release notes. Other types share the PR mapping.
+  For an unclassified issue, replace needs-triage by adding the correct
+  type label. Check for obsolete type or area labels after retitling.
+- Apply needs-human when a person must act (such as testing on a physical
+  device), and blocked for an unmet dependency. Describe what is needed
+  and remove the label when resolved. Skip these issues in unattended
+  batches until unblocked. Leave critical to maintainers.
+- Same-repository PRs get one size label from additions plus deletions.
+  XS is under 10 lines, S under 50, M under 200, L under 500, XL under
+  1,000 and XXL covers the rest. The workflow refreshes it on pushes.
+
 ## Pull requests
 
 - Default to one branch and one PR per issue. Include the implementation,
