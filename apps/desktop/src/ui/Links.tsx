@@ -5,10 +5,11 @@ import { isImeEvent } from "../lib/ime";
 import { useNow } from "../lib/useNow";
 import { runningAgents, runningSubagents, typicalRun } from "../state/delegates";
 import { linksOf, resolveGrant, stateOf, stopLink, verb } from "../state/host";
-import { type GrantAsk, type Link, type LinkState, linkStatusText } from "../state/orchestration";
+import { type GrantAsk, isActive, type Link, type LinkState, linkStatusText } from "../state/orchestration";
 import { modeLabel } from "../state/permissions";
 import { selectThread, useApp } from "../state/store";
 import { formatDuration } from "../state/thread";
+import { TranscriptPair } from "./TranscriptParts";
 
 const AgentRow = lazy(() => import("./AgentViews").then((m) => ({ default: m.AgentRow })));
 
@@ -22,6 +23,7 @@ import {
   Laptop,
   LoaderCircle,
   PauseCircle,
+  X,
 } from "./icons";
 import { cx, Pill, Tooltip } from "./primitives";
 
@@ -72,7 +74,7 @@ export function LinkedThreads({ threadId }: { threadId: string }) {
   }, [agents, natives]);
   if (!drivenBy && !builtins.length) return null;
   return (
-    <div className="flex w-full max-w-md flex-col gap-0.5">
+    <div className="flex w-full max-w-xl flex-col gap-0.5">
       {drivenBy && <WorkingFor link={drivenBy} />}
       {builtins.length > 0 && (
         // Capped and scrolled on its own: a long run of agents stops growing over the chat.
@@ -108,21 +110,27 @@ function BuiltinAgentRow({ agent, threadId }: { agent: SubagentInfo; threadId: s
 function WorkingFor({ link }: { link: Link }) {
   const state = useApp((s) => stateOf(s, link));
   return (
-    // A chip on the strip's surface, not a second glass on top of it.
-    <div className="flex h-7 items-center gap-1.5 rounded-full bg-fill-subtle pr-1 pl-3 text-caption rc-in">
-      <CornerDownRight size={12} className="shrink-0 text-accent" />
-      <Tooltip label={`Working for “${link.orchestratorTitle}”`}>
-        <span className="min-w-0 truncate font-medium text-fg">For {link.orchestratorTitle}</span>
-      </Tooltip>
-      <span className="shrink-0 text-fg-muted">· {linkStatusText(link, state)}</span>
-      <span className="flex-1" />
-      <Pill size="sm" quiet onClick={() => selectThread(link.orchestrator)}>
-        Open
-      </Pill>
+    <div className="flex min-w-0 items-start gap-2 py-1 rc-in">
+      <button
+        type="button"
+        className="min-w-0 hover:underline"
+        onClick={() => selectThread(link.orchestrator)}
+        aria-label={`Open parent thread ${link.orchestratorTitle}`}
+      >
+        <TranscriptPair icon={<CornerDownRight size={16} />} title={link.orchestratorTitle}>
+          Parent thread · <LinkStateIcon state={state} /> {linkStatusText(link, state)}{" "}
+          <LinkDuration link={link} state={state} />
+        </TranscriptPair>
+      </button>
       <Tooltip label="Stop the work that thread gave this one; your own messages are not affected">
-        <Pill size="sm" quiet onClick={() => void stopLink(link.id, link.target)}>
-          Stop
-        </Pill>
+        <button
+          type="button"
+          aria-label="Stop delegated work"
+          className="rc-icon-button flex size-6 shrink-0 items-center justify-center"
+          onClick={() => void stopLink(link.id, link.target)}
+        >
+          <X size={14} />
+        </button>
       </Tooltip>
     </div>
   );
@@ -253,4 +261,13 @@ export function GrantDialog() {
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+export function LinkDuration({ link, state }: { link: Link; state: LinkState }) {
+  const active = isActive(state);
+  const now = useNow(active);
+  const end = active ? now : link.settledAt;
+  return end && end > link.createdAt ? (
+    <span className="whitespace-nowrap">· {formatDuration(end - link.createdAt)}</span>
+  ) : null;
 }

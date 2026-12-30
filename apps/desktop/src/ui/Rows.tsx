@@ -1024,8 +1024,14 @@ export function SwitchRow({ item, compact }: { item: Item<"switch">; compact?: b
   const models = modelFrom !== modelTo && modelTo;
   const efforts = effortFrom !== effortTo && effortTo;
   const body = (
-    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-      <SlidersHorizontal size={12} className="shrink-0 text-fg-faint" aria-hidden />
+    <span className={cx("flex min-w-0 items-center whitespace-nowrap", compact ? "gap-1.5" : "gap-2")}>
+      {compact ? (
+        <SlidersHorizontal size={12} aria-hidden />
+      ) : (
+        <RowMark>
+          <SlidersHorizontal size={16} aria-hidden />
+        </RowMark>
+      )}
       {models && (
         <>
           {modelFrom && (
@@ -1431,7 +1437,7 @@ export function WaitingRow({ wait }: { wait: Waiting }) {
         role="status"
         aria-live="polite"
       >
-        <span className="relative flex size-2 items-center justify-center">
+        <span className="relative flex size-6 shrink-0 items-center justify-center">
           <span className="absolute size-2 rounded-full bg-accent/40 rc-breathe" />
           <span className="size-1.5 rounded-full bg-accent" />
         </span>
