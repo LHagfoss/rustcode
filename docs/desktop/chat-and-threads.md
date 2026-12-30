@@ -237,7 +237,9 @@ Part of [docs/desktop.md](../desktop.md).
   Send a different instruction to deny the current approval and redirect
   the agent. If an approval arrives while you are writing, the first Enter
   keeps your draft and the request intact. Press Enter again to redirect.
-  After a decision, chat briefly shows the result.
+  Composer suggestions open above pending requests. Enter selects from the
+  open list and Escape closes it with the draft intact. After a decision,
+  chat briefly shows the result.
   *Plan ready* shows the proposed Markdown and a Copy button. Choose
   *Show the whole plan* to expand a long proposal. *Keep planning* (Esc)
   and *Build* (Enter, ask for each edit) stay together below the plan.
@@ -258,8 +260,9 @@ Part of [docs/desktop.md](../desktop.md).
   running-state hint shows: a message with links, a command token or a file
   queues whole for the next turn, as does a picture on the built-in harness
   (its steer is text) and anything sent while an approval or question waits
-  there. The row shows a paperclip count, its text stays editable (the images
-  stay), and its send-now arrow is greyed with the reason on hover. The queue
+  there. Each waiting message shows its status and position in the queue.
+  Open that control with Enter to send, edit, reorder, or remove the message.
+  The menu explains when a message must wait. The queue
   outlives the window. The desktop app and web client keep queued messages and
   their attachments on this device, including screenshots and long pastes.
   At start-up the app opens threads with saved queues and starts the next
@@ -271,7 +274,7 @@ Part of [docs/desktop.md](../desktop.md).
   outcome when the thread reconnects. A message with **Delivery unconfirmed**
   stays in the queue. Press **Resume** to check its receipt again. This sends
   the message only if the engine still has it marked ready to submit.
-  The pencil opens a queued message in the composer. That edit is saved on
+  **Edit in the composer** opens a queued message in the composer. That edit is saved on
   this device separately from the normal draft. If the original leaves the
   queue while you edit, press **Enter** to add your changes as a new message or
   choose **Discard edit** to return to your original draft. A new copy in an
@@ -479,7 +482,11 @@ Part of [docs/desktop.md](../desktop.md).
   one place (`src/state/waiting.ts`). A child waiting on an approval or a
   question appears above the composer, oldest request first, with the thread
   it came from in the header. A grandchild's request reaches the top-level
-  thread once (`src/state/pending.ts`).
+  thread once (`src/state/pending.ts`). Open a waiting delegate or choose a
+  request in the Dashboard’s **Needs you** card to go straight to its request.
+  The review bar names the thread and machine and counts waiting threads across
+  projects. After a decision, **Next** opens the next pending request.
+  **Return to thread** brings you back to your original conversation or draft.
 - **Worktree threads.** The new-thread composer's *Worktree* toggle starts
   the thread in its own worktree, with a branch name suggested from the
   message (`<type>/<slug>`) that can be edited. A worktree thread's menu
@@ -505,8 +512,9 @@ Part of [docs/desktop.md](../desktop.md).
   tokens, and test evidence from loaded history. Hover for the command.
   A dash means unavailable. Test file counts use common path conventions.
   Compare answers and use Review to inspect the branch changes.
-  *Keep this* marks the others done
-  and the kept one for review.
+  **Review request** opens a blocked candidate’s decision. **Keep this** is
+  available for a completed candidate with an answer. It marks the others
+  done and the kept one for review.
 - **Checkpoints and Review.** A finished turn has a *Changes* chip from its
   checkpoint (`_rustcode/checkpoints/list|diff`) with *Rewind to before turn N*.
   Review the affected files, expand a path for its patch and confirm or cancel.

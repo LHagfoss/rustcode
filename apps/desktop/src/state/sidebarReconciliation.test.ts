@@ -2,12 +2,15 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { MockTransport } from "../acp/mock";
 import { Method } from "../acp/types";
 import { V2Method } from "../acp/v2";
+import { sessionsListed } from "./engine";
+import { threadIsGone } from "./sessionSync";
 import {
   connect,
   connection,
   handleInbound,
   openThread,
   refreshSessions,
+  refreshSessionsOnFocus,
   resetForTests,
   selectThread,
   setThreadStatus,
@@ -179,6 +182,43 @@ describe("sidebar reconciliation", () => {
     expect(useApp.getState().snoozed[id]).toBeUndefined();
     expect(useApp.getState().woke[id]).toBe(42);
     expect(useApp.getState().selectedId).toBe(id);
+  });
+
+  test("cold start shows the first page without treating older threads as gone", async () => {
+    await connect(new MockTransport({ delayMs: 0 }));
+    await whenStatusReady();
+    const conn = connection!;
+    const original = conn.request;
+    useApp.setState({ sessions: [], engine: { phase: "ready", sessions: "listing", restarted: false } });
+    let partial: ReturnType<typeof useApp.getState> | undefined;
+    let missing: boolean | undefined;
+    let continuation: unknown;
+    conn.request = async <T>(method: string, params = {}, timeout?: number) => {
+      if (method !== Method.sessionList) return original.call(conn, method, params, timeout) as Promise<T>;
+      if (!("cursor" in params))
+        return { sessions: [{ sessionId: "recent", cwd: "/work" }], nextCursor: "next" } as T;
+      continuation = params;
+      partial = useApp.getState();
+      missing = threadIsGone("older");
+      useApp.setState({ sessions: partial.sessions.map((row) => ({ ...row, title: "Renamed" })) });
+      return { sessions: [{ sessionId: "older", cwd: "/work" }] } as T;
+    };
+    try {
+      await refreshSessionsOnFocus();
+      expect(continuation).toBeUndefined();
+      await refreshSessions({ quiet: true });
+      expect(partial?.sessions.map((row) => row.id)).toEqual(["recent"]);
+      expect(sessionsListed(partial!.engine)).toBe(false);
+      expect(missing).toBe(false);
+      expect(continuation).toEqual({ cursor: "next", _meta: { rustcode: { pageSize: 200 } } });
+      const state = useApp.getState();
+      expect(state.sessions.map((row) => row.id).sort()).toEqual(["older", "recent"]);
+      expect(state.sessions.find((row) => row.id === "recent")?.title).toBe("Renamed");
+      expect(sessionsListed(state.engine)).toBe(true);
+      expect(threadIsGone("absent")).toBe(true);
+    } finally {
+      conn.request = original;
+    }
   });
 
   test("the eleventh page survives refresh and a looping cursor never replaces the list", async () => {

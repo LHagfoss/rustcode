@@ -23,14 +23,14 @@ function threadSignature(
 }
 
 /** Every pending request, failed turn and delegate across the app, blockers first. */
-export function useInboxItems(): InboxItem[] {
+export function useInboxItems(includeViewing = false): InboxItem[] {
   const sessions = useApp((s) => s.sessions);
   const failed = useApp((s) => s.failed);
   const links = useApp((s) => s.links.links);
   const archived = useApp((s) => s.archived);
   const dismissed = useApp((s) => s.inboxDismissed);
   const snoozed = useApp((s) => s.snoozed);
-  const viewing = useApp((s) => s.selectedId);
+  const viewing = useApp((s) => (includeViewing ? null : s.selectedId));
   const signature = useApp((s) => threadSignature(s.threads));
   // biome-ignore lint/correctness/useExhaustiveDependencies: the signature stands for the threads it was built from
   return useMemo(

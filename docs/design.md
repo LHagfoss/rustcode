@@ -111,7 +111,7 @@ the accent marks state (on, selected, linked), it does not shout.
 | xl | 20 | `rounded-xl` | Settings group cards, dialogs, the command palette, large panels, hover cards, toasts |
 | menu | 14 (`xs` + 8) | `rounded-menu` | Menus and popovers use the `xs` step for rows |
 | 2xl | 24 | `rounded-2xl` | The settings panel |
-| composer | 24 | `--rc-composer-radius` | The composer's box: the `2xl` step, around its round controls |
+| composer | 16 | `--rc-composer-radius` | The composer's box (`lg` + 2), around its round controls |
 | 3xl | 30 | `rounded-3xl` | The largest floating surface (nothing uses it yet) |
 | full | — | `rounded-full` | Every button: labelled (`Pill`) and icon-only; selects, segmented controls, status chips, toolbar clusters, switches, avatars, dots, trackbars |
 
@@ -330,6 +330,9 @@ Reduce transparency.
 
 The model picker puts its effort and account control above the search and model list,
 inset 12px from the card edges. The card stays fixed while its model list scrolls.
+Search also accepts harness names and account aliases. An account result names
+the model, harness and account together. The composer shows the selected
+account and supported effort before sending.
 
 One scale, on Tailwind's 4px grid: every screen takes its gaps and insets from
 it, and `design.test.ts` fails on a half step that sits between two of them

@@ -854,9 +854,7 @@ impl SessionStore {
         mut require: impl FnMut(&SessionMeta) -> bool,
     ) -> Result<(Vec<SessionMeta>, Option<String>), ()> {
         let mut paths = self.session_history_paths();
-        paths.sort_by(|left, right| {
-            stable_session_sort_key(right).cmp(&stable_session_sort_key(left))
-        });
+        paths.sort_by_cached_key(|path| std::cmp::Reverse(stable_session_sort_key(path)));
         let start = if let Some(after_id) = after_id {
             if !valid_session_id(after_id) {
                 return Err(());

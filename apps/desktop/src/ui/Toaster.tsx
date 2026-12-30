@@ -6,7 +6,7 @@
 // clock. A click opens a linked thread. Escape or an elastic left pull past 48px (or a flick) dismisses; at 160px the
 // pull tears the card off before the release. A drag never selects text anywhere.
 
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isImeEvent } from "../lib/ime";
 import { observeSize } from "../lib/resize";
@@ -24,6 +24,7 @@ import { toastFromTop, toastPlacement, useToastPosition } from "../state/toastPo
 import { nextExpiry, TOAST_EXIT_MS } from "../state/toasts";
 import { PANEL_SHEET_AT } from "../state/viewActions";
 import { Check, CircleAlert, Info } from "./icons";
+import { Bell } from "./iconsExtra";
 import { cx, Pill, Spinner } from "./primitives";
 
 /** How far the cards behind the front one peek past its edge, and how much smaller each is. */
@@ -299,13 +300,17 @@ function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean 
 export function Toaster({
   children,
   contained = false,
+  reserveChat = false,
   mobile = false,
   topOffset = 0,
+  coveredToastIds,
 }: {
   children?: ReactNode;
   contained?: boolean;
+  reserveChat?: boolean;
   mobile?: boolean;
   topOffset?: number;
+  coveredToastIds?: ReadonlySet<string>;
 }) {
   const [narrow, setNarrow] = useState(
     () => typeof window !== "undefined" && window.innerWidth <= PANEL_SHEET_AT,
@@ -316,7 +321,8 @@ export function Toaster({
     return () => window.removeEventListener("resize", resize);
   }, []);
   const overlay = contained && !mobile && narrow;
-  const toasts = useApp((s) => s.toasts);
+  const queued = useApp((s) => s.toasts);
+  const toasts = coveredToastIds ? queued.filter((toast) => !coveredToastIds.has(toast.id)) : queued;
   const [preference] = useToastPosition();
   const { position, style } = toastPlacement(preference, mobile, topOffset);
   const fromTop = toastFromTop(position);
@@ -328,14 +334,35 @@ export function Toaster({
   // A window that has never had focus still gets its toasts: only an observed
   // blur (or a hidden document) stops the clock.
   const [active, setActive] = useState(true);
-  const paused = hovering || focused || dragging || !active;
+  const [plane, setPlane] = useState<HTMLDivElement | null>(null);
+  const connection = useRef<HTMLDivElement>(null);
+  const inboxButton = useRef<HTMLButtonElement>(null);
+  const inboxId = useId();
+  const [room, setRoom] = useState(Infinity);
+  const [connectionHeight, setConnectionHeight] = useState(0);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  useEffect(() => {
+    const request = connection.current;
+    if (!plane || !request) return;
+    const measure = () => {
+      setRoom(plane.clientHeight);
+      setConnectionHeight(request.offsetHeight);
+    };
+    measure();
+    const stopPlane = observeSize(plane, measure);
+    const stopConnection = observeSize(request, measure);
+    return () => {
+      stopPlane();
+      stopConnection();
+    };
+  }, [plane]);
   // The stack holds only the front card in flow; the cards behind it are absolute and need the
   // front card's height, and their own, to fan out below it without overlapping.
   const [heights, setHeights] = useState<Record<string, number>>({});
   const measure = useCallback((id: string, height: number) => {
     setHeights((prev) => (prev[id] === height ? prev : { ...prev, [id]: height }));
   }, []);
-  const expanded = hovering || focused || dragging;
+
   let stack = 0;
   const offsets = toasts.map((toast) => {
     const at = stack;
@@ -343,6 +370,24 @@ export function Toaster({
     return at;
   });
   const stackHeight = toasts.length ? stack - TOAST_GAP : 0;
+
+  const inbox = reserveChat ? document.getElementById("chat-notification-inbox") : null;
+  const noticesHeight = stackHeight + connectionHeight + (toasts.length && connectionHeight ? TOAST_GAP : 0);
+  const compact = !!inbox && noticesHeight > 0 && noticesHeight + TOAST_HOVER_SLOP > room;
+  const expanded = compact || hovering || focused || dragging;
+  const paused = hovering || focused || dragging || (compact && inboxOpen) || !active;
+
+  useEffect(() => {
+    if (!compact) setInboxOpen(false);
+  }, [compact]);
+
+  const closeInbox = (e: React.KeyboardEvent) => {
+    if (!compact || !inboxOpen || e.defaultPrevented || e.key !== "Escape" || isImeEvent(e.nativeEvent))
+      return;
+    e.preventDefault();
+    setInboxOpen(false);
+    inboxButton.current?.focus();
+  };
 
   useEffect(() => {
     const onFocus = () => setActive(true);
@@ -376,7 +421,7 @@ export function Toaster({
 
   // One timer for the whole queue, set to the soonest expiry; a pause clears
   // every expiry, so this schedules nothing while the stack is held.
-  const expiry = nextExpiry(toasts);
+  const expiry = nextExpiry(queued);
   useEffect(() => {
     if (expiry === null) return;
     const timer = setTimeout(expireToasts, Math.max(0, expiry - Date.now()));
@@ -388,34 +433,46 @@ export function Toaster({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || aboveToasts() || isImeEvent(e)) return;
-      const front = useApp.getState().toasts.find((t) => !t.leaving);
+      const front = useApp.getState().toasts.find((t) => !t.leaving && !coveredToastIds?.has(t.id));
       if (!front) return;
       e.preventDefault();
       dismissToast(front.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [coveredToastIds]);
 
+  const placement = compact
+    ? { ...style, top: 0, bottom: undefined, maxHeight: "max(100%, 5rem)" }
+    : reserveChat
+      ? { ...style, [fromTop ? "top" : "bottom"]: 0 }
+      : style;
   const cards = (
     <div
+      id={inboxId}
+      inert={compact && !inboxOpen}
+      onKeyDown={closeInbox}
       className={cx(
-        "pointer-events-none z-50 flex gap-2",
-        contained && !mobile && !overlay
+        "z-50 flex gap-2",
+        reserveChat || (contained && !mobile && !overlay)
           ? "absolute max-w-[calc(100%-32px)]"
           : "fixed max-w-[calc(100vw-32px)]",
-        fromTop ? "flex-col" : "flex-col-reverse",
+        compact ? "pointer-events-auto overflow-y-auto overscroll-contain" : "pointer-events-none",
+        compact && !inboxOpen && "invisible",
+        fromTop || compact ? "flex-col" : "flex-col-reverse",
         position === "top-center" ? "items-center" : position.endsWith("left") ? "items-start" : "items-end",
       )}
-      style={style}
+      style={placement}
     >
-      {children}
+      <div ref={connection} className="shrink-0 empty:hidden">
+        {children}
+      </div>
       {toasts.length > 0 && (
         <section
           ref={section}
           aria-label="Notifications"
           data-position={position}
-          className="relative w-fit min-w-48 max-w-96"
+          className="relative w-fit min-w-48 max-w-96 shrink-0"
           onPointerEnter={() => setHovering(true)}
           onPointerLeave={() => setHovering(false)}
           onFocus={() => setFocused(true)}
@@ -423,10 +480,10 @@ export function Toaster({
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
           }}
         >
-          <div className="relative w-full">
+          <div className={cx("relative w-full", compact && "flex flex-col gap-2")}>
             {/* Covers the fan plus a margin, so the stack does not fold on the way up to a card
             behind it or when the pointer brushes past its edge. */}
-            {expanded && stackHeight > 0 && (
+            {expanded && !compact && stackHeight > 0 && (
               <span
                 className={cx("pointer-events-auto absolute", fromTop ? "top-0" : "bottom-0")}
                 style={{
@@ -444,14 +501,18 @@ export function Toaster({
                 id={toast.id}
                 onHeight={measure}
                 className={cx(
-                  index === 0 ? "relative" : cx("absolute inset-x-0", fromTop ? "top-0" : "bottom-0"),
+                  compact || index === 0
+                    ? "relative"
+                    : cx("absolute inset-x-0", fromTop ? "top-0" : "bottom-0"),
                   fromTop ? "origin-top" : "origin-bottom",
                 )}
                 style={{
                   zIndex: toasts.length - index,
-                  transform: expanded
-                    ? `translateY(${away * (offsets[index] ?? 0)}px) scale(1)`
-                    : `translateY(${away * index * TOAST_PEEK}px) scale(${Math.max(0.9, 1 - index * TOAST_SHRINK)})`,
+                  transform: compact
+                    ? undefined
+                    : expanded
+                      ? `translateY(${away * (offsets[index] ?? 0)}px) scale(1)`
+                      : `translateY(${away * index * TOAST_PEEK}px) scale(${Math.max(0.9, 1 - index * TOAST_SHRINK)})`,
                 }}
               >
                 <ToastCard
@@ -468,7 +529,42 @@ export function Toaster({
       )}
     </div>
   );
-  return overlay ? createPortal(cards, document.body) : cards;
+  const notices = reserveChat ? (
+    <>
+      {compact &&
+        inbox &&
+        createPortal(
+          <button
+            ref={inboxButton}
+            type="button"
+            aria-label="Notification inbox"
+            aria-expanded={inboxOpen}
+            aria-controls={inboxId}
+            onClick={() => setInboxOpen((open) => !open)}
+            onKeyDown={closeInbox}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-fg-muted hover:bg-fill hover:text-fg"
+          >
+            <Bell size={16} />
+            {toasts.length > 0 && <span className="text-caption tabular">{toasts.length}</span>}
+          </button>,
+          inbox,
+        )}
+      <div
+        ref={setPlane}
+        className={cx(
+          "pointer-events-none inset-x-0 top-14 z-50",
+          !(compact && inboxOpen) && "overflow-clip",
+          overlay ? "fixed" : "absolute",
+        )}
+        style={{ bottom: "max(var(--rc-chat-notice-bottom, 16px), var(--rc-chat-drawer-bottom, 0px))" }}
+      >
+        {cards}
+      </div>
+    </>
+  ) : (
+    cards
+  );
+  return overlay ? createPortal(notices, document.body) : notices;
 }
 
 /** One card's place in the stack: measured, and moved by transform only. */

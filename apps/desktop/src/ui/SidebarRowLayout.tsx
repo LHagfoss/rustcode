@@ -188,7 +188,15 @@ export function PullMark({ pull }: { pull: PullRequest }) {
   );
 }
 
-export function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: boolean }) {
+export function RowMachine({
+  hostId,
+  unsynced,
+  iconOnly = !hostId,
+}: {
+  hostId?: string;
+  unsynced?: boolean;
+  iconOnly?: boolean;
+}) {
   const host = useMachines((s) => s.machines.find((m) => m.id === hostId));
   const local = useLocalIdentity();
   const platform = appPlatform();
@@ -196,7 +204,7 @@ export function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: b
     return (
       <span className="flex min-w-0 items-center gap-1">
         <Skeleton className="size-3 shrink-0 rounded-xs" />
-        <Skeleton className="h-2.5 w-16 rounded-xs" />
+        {!iconOnly && <Skeleton className="h-2.5 w-16 rounded-xs" />}
         <span className="sr-only">Loading machine</span>
       </span>
     );
@@ -206,9 +214,9 @@ export function RowMachine({ hostId, unsynced }: { hostId?: string; unsynced?: b
     ? machineGlyph(host)
     : (local.icon ?? platformIcon(platform === "mac" ? "macos" : platform));
   return (
-    <span className="flex min-w-18 items-center gap-1.5">
+    <span className={cx("flex min-w-0 items-center gap-1", iconOnly ? "shrink-0" : "max-w-[35%] shrink-0")}>
       <DeviceGlyphIcon glyph={glyph} tint={host ? machineTint(host) : local.tint} size={14} />
-      <span className="min-w-0 truncate">{name}</span>
+      <span className={iconOnly ? "sr-only" : "min-w-0 truncate"}>{name}</span>
       {unsynced && <CloudUpload size={12} className="shrink-0" aria-label="Waiting to sync" />}
     </span>
   );
@@ -314,9 +322,8 @@ export function RowLayout({
         {detailed && (
           <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-caption text-fg-muted">
             {meta}
-            {meta && branch && <span aria-hidden>·</span>}
             {branch}
-            <span className="ml-auto flex max-w-[50%] shrink-0 items-center gap-1.5">
+            <span className="ml-auto flex min-w-0 max-w-[50%] items-center gap-1.5">
               {end}
               {model}
             </span>

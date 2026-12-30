@@ -3,7 +3,7 @@ import { isTauri } from "../acp/transport";
 export type WebSurface = "mobile" | "desktop";
 
 const SURFACE_STORAGE_KEY = "rustcode.webSurface";
-const MOBILE_MAX_WIDTH = 767;
+export const MOBILE_MAX_WIDTH = 767;
 const surfaceListeners = new Set<() => void>();
 
 function notifySurfaceListeners(): void {
@@ -18,15 +18,29 @@ export interface WebSurfaceInput {
   viewportWidth: number;
 }
 
+function webSurfaceOverride(search: string, pathname: string): WebSurface | null {
+  const query = new URLSearchParams(search).get("view");
+  if (query === "mobile" || query === "desktop") return query;
+  if (pathname === "/desk" || pathname.startsWith("/desk/")) return "desktop";
+  if (pathname === "/m" || pathname.startsWith("/m/")) return "mobile";
+  return null;
+}
+
 /** Decide whether a browser session renders the mobile PWA or the desktop web interface. */
 export function resolveWebSurface(input: WebSurfaceInput): WebSurface {
   if (input.tauri) return "desktop";
-  const query = new URLSearchParams(input.search).get("view");
-  if (query === "mobile" || query === "desktop") return query;
-  if (input.pathname === "/desk" || input.pathname.startsWith("/desk/")) return "desktop";
-  if (input.pathname === "/m" || input.pathname.startsWith("/m/")) return "mobile";
+  const override = webSurfaceOverride(input.search, input.pathname);
+  if (override) return override;
   if (input.stored === "mobile" || input.stored === "desktop") return input.stored;
   return input.viewportWidth > 0 && input.viewportWidth <= MOBILE_MAX_WIDTH ? "mobile" : "desktop";
+}
+
+export function currentWebSurfaceSetting(): WebSurface | "auto" {
+  return (
+    webSurfaceOverride(window.location.search, window.location.pathname) ??
+    readWebSurfacePreference() ??
+    "auto"
+  );
 }
 
 /** Read the stored mobile/desktop web preference, or null when automatic. */
@@ -39,15 +53,31 @@ export function readWebSurfacePreference(): WebSurface | null {
   }
 }
 
-/** Persist a mobile/desktop web preference, or clear it to return to automatic viewport selection. */
+export function webSurfaceUrl(url: URL, surface: WebSurface | null): URL {
+  const next = new URL(url);
+  const prefix = next.pathname.match(/^\/(m|desk)(?=\/|$)/)?.[0];
+  if (prefix) {
+    const replacement = surface === "desktop" ? "/desk" : surface === "mobile" ? "/m" : "";
+    next.pathname = replacement + next.pathname.slice(prefix.length) || "/";
+  }
+  if (surface) next.searchParams.set("view", surface);
+  else next.searchParams.delete("view");
+  return next;
+}
+
 export function writeWebSurfacePreference(surface: WebSurface | null): void {
+  if (typeof window !== "undefined" && !isTauri()) {
+    const url = webSurfaceUrl(new URL(window.location.href), surface);
+    window.history.replaceState(window.history.state, "", url);
+  }
   try {
     if (surface === null) globalThis.localStorage?.removeItem(SURFACE_STORAGE_KEY);
     else globalThis.localStorage?.setItem(SURFACE_STORAGE_KEY, surface);
   } catch {
     return;
+  } finally {
+    notifySurfaceListeners();
   }
-  notifySurfaceListeners();
 }
 
 /** Subscribe to surface preference or viewport breakpoint changes in browser builds. */

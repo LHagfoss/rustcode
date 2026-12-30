@@ -3,7 +3,7 @@ import type { SessionSummary } from "../acp/types";
 import type { ThreadStatus } from "../acp/v2";
 import { useClock } from "../lib/useNow";
 import { sessionsListed } from "../state/engine";
-import { useInboxItems } from "../state/inboxRead";
+import type { InboxItem, InboxKind } from "../state/inbox";
 import { hostOf } from "../state/sidebarGroups";
 import { useShownThreads } from "../state/sidebarHidden";
 import { refreshSessions, statusOf, useApp } from "../state/store";
@@ -33,6 +33,13 @@ import {
   partitionMobileSessions,
 } from "./mobileState";
 
+const attentionLabels: Record<InboxKind, string> = {
+  approval: "Approval",
+  question: "Input",
+  failed: "Retry",
+  delegate: "Input",
+};
+
 function StatusDot({ status, failed }: { status: ThreadStatus; failed: boolean }) {
   if (status === "running") {
     return <Spinner size={12} className="text-accent" />;
@@ -56,6 +63,7 @@ function ThreadRow({
   session,
   status,
   failed,
+  attention,
   pinned,
   showMachine,
   machineLabel,
@@ -66,6 +74,7 @@ function ThreadRow({
   session: SessionSummary;
   status: ThreadStatus;
   failed: boolean;
+  attention?: ReadonlySet<string>;
   pinned: boolean;
   showMachine: boolean;
   machineLabel?: string;
@@ -100,6 +109,7 @@ function ThreadRow({
             {pinned && <Pin size={10} className="shrink-0 text-fg-faint" />}
           </span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-fg-faint">
+            {attention && <span className="font-medium text-fg">{[...attention].join(" · ")}</span>}
             {age && <span className="tabular">{age}</span>}
             {showMachine && machineLabel && <span className="truncate">{machineLabel}</span>}
             {branch && (
@@ -127,6 +137,7 @@ function ThreadRow({
 export function MobileThreadList({
   machineFilter,
   machines,
+  inboxItems,
   onOpenMachineSheet,
   onOpenSettings,
   onOpenInbox,
@@ -136,6 +147,7 @@ export function MobileThreadList({
 }: {
   machineFilter: string;
   machines: MobileMachineOption[];
+  inboxItems: readonly InboxItem[];
   onOpenMachineSheet: () => void;
   onOpenSettings: () => void;
   onOpenInbox: () => void;
@@ -156,8 +168,16 @@ export function MobileThreadList({
   const engineRunning = useApp((s) => s.engineRunning);
   const statusMarks = useApp((s) => s.statusMarks);
 
-  const inboxItems = useInboxItems();
   const waitingThreads = inboxThreadCount(inboxItems);
+  const attentionByThread = useMemo(() => {
+    const labels = new Map<string, Set<string>>();
+    for (const item of inboxItems) {
+      const row = labels.get(item.threadId) ?? new Set<string>();
+      row.add(attentionLabels[item.kind]);
+      labels.set(item.threadId, row);
+    }
+    return labels;
+  }, [inboxItems]);
   const now = useClock(30_000);
   const [showArchive, setShowArchive] = useState(false);
   const hasArchive = sessions.some((s) => archived[s.id]);
@@ -222,7 +242,7 @@ export function MobileThreadList({
           quiet
           size="lg"
           onClick={onOpenMachineSheet}
-          className="-ml-2 max-w-[58%] justify-start px-3 font-semibold text-body text-fg"
+          className="-ml-2 min-w-0 flex-1 justify-start px-3 font-semibold text-body text-fg"
         >
           <span
             aria-hidden
@@ -301,10 +321,7 @@ export function MobileThreadList({
         {waitingThreads > 0 && (
           <button
             type="button"
-            onClick={() => {
-              if (waitingThreads === 1 && inboxItems[0]) onOpenThread(inboxItems[0].threadId);
-              else onOpenInbox();
-            }}
+            onClick={onOpenInbox}
             className="rc-m-tap mb-4 flex w-full items-center gap-3 rounded-xl bg-warning/12 px-4 py-3 text-left active:bg-warning/20"
           >
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning/20 text-warning">
@@ -312,7 +329,8 @@ export function MobileThreadList({
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-medium text-callout text-fg">
-                {waitingThreads === 1 ? "1 thread needs you" : `${waitingThreads} threads need you`}
+                {inboxItems.length} {inboxItems.length === 1 ? "request" : "requests"} in {waitingThreads}{" "}
+                {waitingThreads === 1 ? "thread" : "threads"}
               </span>
               <span className="truncate text-caption text-fg-muted">{inboxItems[0]?.detail}</span>
             </span>
@@ -370,6 +388,7 @@ export function MobileThreadList({
                       session={session}
                       status={statusMap.get(session.id) ?? "idle"}
                       failed={Boolean(failedMap[session.id])}
+                      attention={attentionByThread.get(session.id)}
                       pinned
                       showMachine={showMachineBadge}
                       machineLabel={machineLabelFor(session)}
@@ -423,6 +442,7 @@ export function MobileThreadList({
                           session={session}
                           status={statusMap.get(session.id) ?? "idle"}
                           failed={Boolean(failedMap[session.id])}
+                          attention={attentionByThread.get(session.id)}
                           pinned={pinnedSet.has(session.id)}
                           showMachine={showMachineBadge}
                           machineLabel={machineLabelFor(session)}
@@ -463,6 +483,7 @@ export function MobileThreadList({
                         session={session}
                         status={statusMap.get(session.id) ?? "done"}
                         failed={Boolean(failedMap[session.id])}
+                        attention={attentionByThread.get(session.id)}
                         pinned={pinnedSet.has(session.id)}
                         showMachine={showMachineBadge}
                         machineLabel={machineLabelFor(session)}

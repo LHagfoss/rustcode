@@ -116,19 +116,19 @@ test("the command palette keeps Tab inside and closes on a click outside", async
   await expect(page.locator("body")).not.toHaveCSS("pointer-events", "none");
 });
 
-test("the palette opens with common actions before recent threads", async ({ page }) => {
+test("the palette opens with common actions and no recent threads", async ({ page }) => {
   await page.keyboard.press("Meta+k");
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette.getByRole("option").first()).toContainText("New thread");
   await expect(palette.getByRole("combobox")).toHaveAttribute("aria-activedescendant", /.+/);
-  await expect(palette.getByText("Recent threads", { exact: true })).toBeVisible();
+  await expect(palette.getByText("Recent threads", { exact: true })).toHaveCount(0);
   const input = palette.getByRole("combobox");
   const actions = palette.getByRole("group", { name: "Actions", exact: true }).getByRole("option");
-  await expect(actions.nth(1)).toHaveAccessibleName("New thread in a worktree");
+  await expect(actions.nth(1)).toContainText("Add project folder");
   await expect(actions.first()).toHaveAttribute("aria-selected", "true");
-  await input.press("ArrowRight");
+  await input.press("ArrowDown");
   await expect(actions.nth(1)).toHaveAttribute("aria-selected", "true");
-  await input.press("ArrowLeft");
+  await input.press("ArrowUp");
   await expect(actions.first()).toHaveAttribute("aria-selected", "true");
   await palette.getByText("Switch theme", { exact: true }).click();
   const themes = palette.getByLabel("Filter themes");
@@ -136,6 +136,11 @@ test("the palette opens with common actions before recent threads", async ({ pag
   await themes.press("Backspace");
   const search = palette.getByLabel("Search threads and actions");
   await expect(search).toBeVisible();
+  await search.fill("rustcode");
+  const folders = palette.getByRole("group", { name: "Start a new thread" });
+  await expect(palette.getByRole("option").first()).toHaveAccessibleName(/New thread in rustcode.*Model/i);
+  await expect(folders.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+  await expect(palette.getByRole("group", { name: "Existing threads" })).toBeVisible();
   await search.fill("login");
   await expect(palette.getByRole("option").filter({ hasText: "Add the login form" }).first()).toBeVisible();
   await expect(palette.getByRole("option").filter({ hasText: "Settings ›" })).toHaveCount(2);

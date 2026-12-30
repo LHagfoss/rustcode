@@ -16,6 +16,7 @@ import { primaryModifier } from "../lib/platform";
 // a running turn on the second press.
 
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import type { SlashCommand } from "../acp/types";
 import { fieldBeat } from "../lib/backdrop/events";
@@ -158,7 +159,8 @@ function overlayOpen(): boolean {
 
 /** Re-render for what the composer shows, not for every streamed chunk (`items` is read live). */
 function sameComposer(a: ComposerProps, b: ComposerProps): boolean {
-  if (a.compact !== b.compact || a.className !== b.className) return false;
+  if (a.compact !== b.compact || a.className !== b.className || a.drawerAnchor !== b.drawerAnchor)
+    return false;
   if (a.thread === b.thread) return true;
   if (!a.thread || !b.thread) return false;
   for (const key of Object.keys(b.thread) as (keyof ThreadState)[]) {
@@ -171,11 +173,12 @@ function sameComposer(a: ComposerProps, b: ComposerProps): boolean {
 interface ComposerProps {
   thread?: ThreadState;
   compact?: boolean;
+  drawerAnchor?: HTMLElement;
   /** A modifier for the box itself: `rc-composer-over` on a new thread's picture (ui/ChatView.tsx). */
   className?: string;
 }
 
-export const Composer = memo(function Composer({ thread, compact, className }: ComposerProps) {
+export const Composer = memo(function Composer({ thread, compact, className, drawerAnchor }: ComposerProps) {
   const key = useApp((s) => composerKey(thread?.id, s.pendingSetup));
   const queuedEdit = useApp((s) => s.queuedEdits[key]?.queuedId);
   const editing = useApp((s) => s.editing[key]);
@@ -845,15 +848,15 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
       dismissSuggestion();
       return;
     }
-    if (picks.length) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (drawer) {
+      if (picks.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
         e.preventDefault();
         setSelected((i) => (i + (e.key === "ArrowDown" ? 1 : picks.length - 1)) % picks.length);
         return;
       }
-      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !primaryModifier(e))) {
+      if ((e.key === "Tab" && picks.length) || (e.key === "Enter" && !e.shiftKey)) {
         e.preventDefault();
-        if (!drawerRef.current || (e.key === "Enter" && e.repeat)) return;
+        if (!drawerRef.current || (e.key === "Enter" && (e.repeat || primaryModifier(e) || e.altKey))) return;
         const pick = picks[selected] ?? picks[0];
         if (!pick) return;
         if (pick.kind === "more") expand(pick.section);
@@ -1029,6 +1032,27 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
     (extras.links.length > 0 || draft.includes("\n") || draft.length > 48) &&
     (!!extras.command || extras.links.length > 0);
 
+  const suggestions = drawer && (
+    <Suspense fallback={null}>
+      <ComposerDrawer
+        drawerRef={drawerRef}
+        aboveRequests={!!drawerAnchor}
+        drawerLabel={drawerLabel}
+        anyRows={anyRows}
+        emptyText={emptyText}
+        drawerRows={drawerRows}
+        drawerQuery={drawerQuery}
+        selected={selected}
+        setSelected={setSelected}
+        expand={expand}
+        collapse={collapse}
+        complete={complete}
+        reference={reference}
+        accept={accept}
+      />
+    </Suspense>
+  );
+
   return (
     <div
       role="region"
@@ -1043,25 +1067,7 @@ export const Composer = memo(function Composer({ thread, compact, className }: C
       {/* The box: the field and how it is sent. The drawer tucks under its top, the tray under its
           foot, so the three read as one floating surface over the transcript. */}
       <div className="relative">
-        {drawer && (
-          <Suspense fallback={null}>
-            <ComposerDrawer
-              drawerRef={drawerRef}
-              drawerLabel={drawerLabel}
-              anyRows={anyRows}
-              emptyText={emptyText}
-              drawerRows={drawerRows}
-              drawerQuery={drawerQuery}
-              selected={selected}
-              setSelected={setSelected}
-              expand={expand}
-              collapse={collapse}
-              complete={complete}
-              reference={reference}
-              accept={accept}
-            />
-          </Suspense>
-        )}
+        {drawerAnchor ? createPortal(suggestions, drawerAnchor) : suggestions}
         <div
           className={cx(
             // The field's own card: solid, one step off the pane, with a hairline. Focus steps the

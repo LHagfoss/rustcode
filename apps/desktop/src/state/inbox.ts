@@ -14,6 +14,10 @@ import { approvalSubject, assessApproval, commandOf } from "../lib/approval";
 import { type InboxDismissals, isDismissed } from "./inboxDismissed";
 import { ancestorsOf, type Link } from "./orchestration";
 
+export function inboxRequestKey(threadId: string, rpcId: PermissionRequest["rpcId"]): string {
+  return `${threadId}:request:${rpcId}`;
+}
+
 /** What a row is. `delegate` is a link that asks for the user without a request in the app yet. */
 export type InboxKind = "approval" | "question" | "failed" | "delegate";
 
@@ -111,7 +115,7 @@ function requestItem(
   fallback: number,
 ): InboxItem {
   return {
-    key: `${threadId}:request:${request.rpcId}`,
+    key: inboxRequestKey(threadId, request.rpcId),
     kind: request.question ? "question" : "approval",
     threadId,
     title: titleOf(read, threadId),

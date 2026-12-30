@@ -309,6 +309,17 @@ fn session_list_filters_and_paginates_with_standard_titles() {
         first_session.meta.as_ref().unwrap().get("messageCount"),
         Some(&serde_json::json!(2))
     );
+    let larger = acp_list_sessions(
+        ListSessionsRequest::new()
+            .cwd(cwd.path().to_path_buf())
+            .meta(serde_json::Map::from_iter([(
+                "rustcode".into(),
+                serde_json::json!({ "pageSize": 200 }),
+            )])),
+    )
+    .unwrap();
+    assert_eq!(larger.sessions.len(), 51);
+    assert!(larger.next_cursor.is_none());
     let cursor = first.next_cursor.expect("second page cursor");
     let second = acp_list_sessions(
         ListSessionsRequest::new()

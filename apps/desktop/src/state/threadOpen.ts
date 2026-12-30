@@ -1,4 +1,5 @@
 import { isLoaded, isLoading, shownWhileLoading } from "./thread";
+
 // Selecting, opening and creating threads: the thread on screen, a new thread's folder, machine and
 // harness, opening a thread's history and repairing one that will not open, creating its session,
 // and the setup a new worktree runs. Split out of state/store.ts; the state these write still lives
@@ -26,6 +27,8 @@ import { setPermissionMode } from "./approvals";
 import { scheduleAutoCompact } from "./autoCompactRun";
 import { refreshCheckpoints } from "./checkpointActions";
 import { type ComposeExtras, carriesExtras, emptyExtras, hasExtras } from "./compose";
+import type { DecisionNavigation } from "./decisionNavigation";
+import { sessionsListed } from "./engine";
 import {
   concreteModels,
   listedModel,
@@ -147,7 +150,7 @@ export function resetFocusList(): void {
  * `now` is a parameter so it can be felt with a clock in tests.
  */
 export async function refreshSessionsOnFocus(now = Date.now()): Promise<void> {
-  if (!connection || get().engine.phase !== "ready") return;
+  if (!connection || !sessionsListed(get().engine)) return;
   if (now - lastFocusListAt < FOCUS_LIST_GAP_MS) return;
   lastFocusListAt = now;
   await refreshSessions();
@@ -160,7 +163,7 @@ if (typeof window !== "undefined") {
   });
 }
 
-export function selectThread(id: string | null) {
+export function selectThread(id: string | null, decision?: DecisionNavigation) {
   noteAction("navigate");
   // The pending row is not a session: opening it shows the new thread it will become, and sends
   // nothing to the engine with its client id.
@@ -180,7 +183,7 @@ export function selectThread(id: string | null) {
       threads: releaseIdleThreads(s.threads, shown),
       switcherOpen: false,
       settings: null,
-      view: { kind: "chat" },
+      view: decision && id ? { kind: "chat", decision } : { kind: "chat" },
     };
   });
   if (id && harnessOf(get(), id) === CLAUDE_CODE) markClaudePlansStarted();
@@ -236,16 +239,20 @@ function started(thread: SessionSummary) {
   return match ? Number.parseInt(match[1]!, 16) : (thread.updatedAt ?? 0);
 }
 
-export function startFromLatest(items: SessionSummary[], cwd?: string, folderKey?: string) {
+export function latestForNewThread(items: SessionSummary[], cwd?: string) {
   const candidates = cwd
     ? items.filter(
         (t) => !t.workspaceUnknown && !splitThreadKey(t.id).host && (t.worktree?.repo || t.cwd) === cwd,
       )
     : items;
-  const latest = candidates.reduce<SessionSummary | undefined>(
+  return candidates.reduce<SessionSummary | undefined>(
     (best, item) => (!best || started(item) > started(best) ? item : best),
     undefined,
   );
+}
+
+export function startFromLatest(items: SessionSummary[], cwd?: string, folderKey?: string) {
+  const latest = latestForNewThread(items, cwd);
   const host = latest ? splitThreadKey(latest.id).host : LOCAL_HOST;
   startNewThread(cwd || latest?.worktree?.repo || latest?.cwd, host, folderKey);
   if (!latest?.harness) return;

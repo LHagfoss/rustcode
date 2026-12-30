@@ -30,6 +30,8 @@ import {
   reviewMessage,
   splitRows,
 } from "../state/diff";
+import { changesOn } from "../state/machineChanges";
+import { usePanelMemory } from "../state/panelMemory";
 import { loadPullDiff, prefetchPullDiff, usePullList } from "../state/pullQueries";
 import { pullDiffFiles } from "../state/pullReview";
 import {
@@ -67,7 +69,7 @@ import {
   worktreeOf,
 } from "../state/store";
 import { splitThreadKey } from "../state/threadKeys";
-import { StatusMark, splitUnifiedDiff } from "./ChangesPanel";
+import { changesReviewFile, StatusMark, splitUnifiedDiff } from "./ChangesPanel";
 import { Fragments, useMarkedFragments } from "./DiffView";
 import {
   Check,
@@ -463,7 +465,18 @@ const FileDiffView = memo(function FileDiffView({
   );
 });
 
-export function Review({ threadId }: { threadId: string }) {
+export function Review({
+  threadId,
+  fromChanges = false,
+  mobile = false,
+  onBackToChanges,
+}: {
+  threadId: string;
+  fromChanges?: boolean;
+  mobile?: boolean;
+  onBackToChanges?: () => void;
+}) {
+  const host = splitThreadKey(threadId).host;
   const thread = useApp((s) => s.threads[threadId]);
   const summary = useApp((s) => s.sessions.find((x) => x.id === threadId));
   const wt = useApp((s) => worktreeOf(s, threadId));
@@ -472,17 +485,29 @@ export function Review({ threadId }: { threadId: string }) {
   const pullsOn = useApp((s) => !!s.agent?.pullRequests);
   const cwd = thread?.cwd ?? summary?.cwd ?? "";
   const title = thread?.title ?? summary?.title ?? "Thread";
-  const [source, setSource] = useState<Source>(wt ? { kind: "branch" } : { kind: "uncommitted" });
+  const [source, setSource] = useState<Source>(
+    wt && !fromChanges && !mobile ? { kind: "branch" } : { kind: "uncommitted" },
+  );
   // The diff column's own width decides: the file tree takes its share of the window.
   const [diffRef, diffWidth] = useDiffWidth<HTMLElement>();
-  const { mode, wide } = useDiffLayout(diffWidth);
+  const layout = useDiffLayout(diffWidth);
+  const { wide } = layout;
+  const mode = mobile ? "unified" : layout.mode;
   const [collapsed, setCollapsed] = useState<boolean | null>(null);
   // A diff for a source already left is dropped, not drawn over the one chosen after it.
   const [diff, runLoad] = useOp<ReviewFile[]>();
   const files = diff.data ?? null;
   const error = opError(diff);
   const loading = opRunning(diff);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [localFile, setLocalFile] = useState<string | null>(null);
+  const [changesFile, setChangesFile] = usePanelMemory(changesReviewFile, threadId, null);
+  const selected = fromChanges ? changesFile : localFile;
+  const setSelected = fromChanges ? setChangesFile : setLocalFile;
+  const [editingNote, setEditingNote] = useState(false);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (editingNote) noteRef.current?.focus();
+  }, [editingNote]);
   const [commits, setCommits] = useState<GitCommit[] | null>(null);
   useEffect(() => {
     setCommits(null);
@@ -594,7 +619,9 @@ export function Review({ threadId }: { threadId: string }) {
             const changes =
               source.kind === "commit"
                 ? await gitCommitChanges(folder, source.sha)
-                : await gitChanges(folder, source.kind === "branch" ? wt?.base : undefined);
+                : source.kind === "uncommitted"
+                  ? await changesOn(host, folder)
+                  : await gitChanges(folder, wt?.base);
             if (!changes)
               throw new Error("Reading changes needs the desktop app: git runs in its native shell.");
             const chunks = splitUnifiedDiff(changes.diff);
@@ -617,7 +644,7 @@ export function Review({ threadId }: { threadId: string }) {
       const out = loaded.value;
       setSelected((cur) => (cur && out.some((f) => f.path === cur) ? cur : (out[0]?.path ?? null)));
     },
-    [source, threadId, cwd, wt, runLoad],
+    [source, threadId, cwd, wt, host, runLoad, setSelected],
   );
 
   useEffect(() => {
@@ -743,21 +770,45 @@ export function Review({ threadId }: { threadId: string }) {
   };
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col" aria-label="Review" data-focus-area="main">
-      <ViewHeader title={`Review · ${title}`}>
-        <Tooltip label="Reload">
-          <button
-            type="button"
-            aria-label="Reload"
-            onClick={() => void load(true)}
-            className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill"
-          >
-            {loading ? <Spinner size={12} /> : <RefreshCw size={13} />}
-          </button>
-        </Tooltip>
-        <Pill onClick={() => selectThread(threadId)}>Open thread</Pill>
-      </ViewHeader>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-border border-b px-4 pb-2">
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Review" data-focus-area="main">
+      {mobile ? (
+        <header className="rc-m-safe-top rule-b flex shrink-0 flex-wrap items-center justify-between gap-x-2 px-3 pb-2">
+          <Pill onClick={onBackToChanges} className="min-h-10">
+            Back to Changes
+          </Pill>
+          <Pill onClick={() => setEditingNote(!editingNote)} className="min-h-10">
+            {editingNote ? "Close note" : note || comments.length ? "Edit note" : "Add note"}
+          </Pill>
+          <h1 className="w-full truncate px-1 pt-1 font-semibold text-body">Review · {title}</h1>
+        </header>
+      ) : (
+        <ViewHeader title={`Review · ${title}`}>
+          <Tooltip label="Reload">
+            <button
+              type="button"
+              aria-label="Reload"
+              onClick={() => void load(true)}
+              className="flex size-7 items-center justify-center rounded-full text-fg-muted hover:bg-fill"
+            >
+              {loading ? <Spinner size={12} /> : <RefreshCw size={13} />}
+            </button>
+          </Tooltip>
+          {onBackToChanges ? (
+            <Pill onClick={onBackToChanges}>Back to Changes</Pill>
+          ) : (
+            <Pill onClick={() => selectThread(threadId)}>Open thread</Pill>
+          )}
+          {fromChanges && (
+            <Pill onClick={() => setEditingNote(!editingNote)}>{note ? "Edit note" : "Add note"}</Pill>
+          )}
+        </ViewHeader>
+      )}
+      <div
+        className={cx(
+          "shrink-0 flex-wrap items-center gap-2 border-border border-b px-4 pb-2",
+          mobile || fromChanges ? "hidden" : "flex",
+        )}
+      >
         <Segments
           label="Changes"
           value={source.kind === "turn" ? "turn" : source.kind === "commit" ? "commit" : sourceKey(source)}
@@ -867,7 +918,10 @@ export function Review({ threadId }: { threadId: string }) {
       <div className="flex min-h-0 flex-1">
         <nav
           aria-label="Files"
-          className="w-[260px] shrink-0 overflow-y-auto border-border border-r px-2 pb-4 max-[1099px]:hidden"
+          className={cx(
+            "w-[260px] shrink-0 overflow-y-auto border-border border-r px-2 pb-4 max-[1099px]:hidden",
+            mobile && "hidden",
+          )}
         >
           <div className="flex h-9 items-center gap-2 px-2">
             <span className="shrink-0 font-semibold text-body">Files</span>
@@ -944,7 +998,7 @@ export function Review({ threadId }: { threadId: string }) {
         </nav>
         <section ref={diffRef} className="flex min-w-0 flex-1 flex-col">
           {files && files.length > 0 && (
-            <div className="shrink-0 px-4 pt-3 min-[1100px]:hidden">
+            <div className={cx("shrink-0 px-4 pt-3", !mobile && "min-[1100px]:hidden")}>
               <Select
                 label="File"
                 size="sm"
@@ -959,6 +1013,16 @@ export function Review({ threadId }: { threadId: string }) {
             </div>
           )}
           <div className="min-h-0 flex-1 overflow-y-auto">
+            {error && (
+              <p role="alert" className={cx("p-4 text-callout", !mobile && "min-[1100px]:hidden")}>
+                {error}
+              </p>
+            )}
+            {files?.length === 0 && (
+              <p className={cx("p-4 text-callout", !mobile && "min-[1100px]:hidden")}>
+                No changes in {label}.
+              </p>
+            )}
             {file ? (
               <>
                 {/* The file's own header holds its place while the diff scrolls under it. */}
@@ -1006,7 +1070,10 @@ export function Review({ threadId }: { threadId: string }) {
                       comments={comments.filter((c) => c.path === file.path)}
                       commentIds={commentIds}
                       activeCommentId={activeCommentId}
-                      onAdd={(c) => setComments((all) => [...all, c])}
+                      onAdd={(c) => {
+                        setComments((all) => [...all, c]);
+                        if (mobile) setEditingNote(true);
+                      }}
                       onRemove={(c) => setComments((all) => all.filter((x) => x !== c))}
                       onOpenLine={
                         canOpenLine ? (line) => openLineInEditor(file.path, file.status, line) : undefined
@@ -1023,7 +1090,7 @@ export function Review({ threadId }: { threadId: string }) {
               !error && loading && <ReviewDiffSkeleton />
             )}
           </div>
-          {(comments.length > 0 || note) && (
+          {(editingNote || (!mobile && (comments.length > 0 || note))) && (
             <div className="elevated mx-4 mb-4 flex flex-col gap-2 p-2 rc-in">
               <div className="flex items-center gap-2 px-1 text-callout">
                 <ChevronRight size={12} className="text-fg-muted" />
@@ -1033,6 +1100,7 @@ export function Review({ threadId }: { threadId: string }) {
                 <span className="text-fg-muted">on {label}</span>
               </div>
               <textarea
+                ref={noteRef}
                 rows={2}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
@@ -1042,7 +1110,14 @@ export function Review({ threadId }: { threadId: string }) {
                 className="resize-y rounded-lg bg-fill-subtle px-2 py-1.5 text-callout hover:bg-fill focus:bg-fill"
               />
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <Pill onClick={discard}>Discard</Pill>
+                <Pill
+                  onClick={() => {
+                    discard();
+                    setEditingNote(false);
+                  }}
+                >
+                  Discard
+                </Pill>
                 {source.kind === "pull" && (
                   <>
                     <Segments
@@ -1060,7 +1135,7 @@ export function Review({ threadId }: { threadId: string }) {
                     </Pill>
                   </>
                 )}
-                <Pill prominent onClick={sendToAgent}>
+                <Pill prominent onClick={sendToAgent} disabled={!comments.length && !note.trim()}>
                   <Send size={12} /> Send to agent
                 </Pill>
               </div>
