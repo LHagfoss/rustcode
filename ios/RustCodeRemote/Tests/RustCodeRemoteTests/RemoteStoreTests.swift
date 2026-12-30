@@ -169,7 +169,9 @@ private actor StubClient: RemoteClient {
         await withCheckedContinuation { settleReply = $0 }
     }
 
+    private(set) var projectsCalls = 0
     func projects() async throws -> WireProjects {
+        projectsCalls += 1
         let raw = #"""
         {"projects":[],"model_labels":{"claude-code":{"opus":"Opus 5.6"}},
          "model_efforts":{"claude-code":{"opus":["max","default","high","ultra","persistent"]}},
@@ -352,6 +354,31 @@ private final class DelayLog: Sendable {
             sleep: { [delays] delay in delays.append(delay) },
             randomUnit: { 0.5 }
         )
+    }
+
+    @Test @MainActor func projectsAreCachedPerListingEpochUntilForced() async throws {
+        let client = StubClient()
+        await client.set(capabilities: ["projects"])
+        let store = makeStore(client)
+        store.bootstrap()
+        try #require(await waitUntil { store.connection == .connected })
+        #expect(store.needsProjectsRefresh)
+
+        _ = try await store.projects()
+        #expect(await client.projectsCalls == 1)
+        #expect(!store.needsProjectsRefresh)
+
+        _ = try await store.projects()
+        #expect(await client.projectsCalls == 1)
+
+        _ = try await store.projects(forceRefresh: true)
+        #expect(await client.projectsCalls == 2)
+
+        store.applySavedChange(WireSavedSessionsChanged(protocolVersion: 1, removedProjects: ["/repo"]))
+        #expect(store.needsProjectsRefresh)
+        _ = try await store.projects()
+        #expect(await client.projectsCalls == 3)
+        await store.suspend()
     }
 
     @Test func historyFailureDoesNotReplaceChatNoticeOrLoseOlderActiveRows() async throws {

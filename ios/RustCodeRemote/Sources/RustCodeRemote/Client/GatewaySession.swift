@@ -13,6 +13,7 @@ struct GatewaySession: Sendable {
     let gatewayID: String
     let pin: String
     var supportsFleet = false
+    var supportsDeflate = false
     var watchingFleet = false
     var challenge = ""
     var instanceID = ""
@@ -39,6 +40,7 @@ struct GatewaySession: Sendable {
                 throw RemoteError.hostIdentityChanged
             }
             session.supportsFleet = host.capabilities?.contains("mobile_fleet") == true
+            session.supportsDeflate = host.capabilities?.contains("sealed_deflate") == true
             session.challenge = challenge
             session.instanceID = host.instanceID
             return session
@@ -111,12 +113,18 @@ struct GatewaySession: Sendable {
         let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: key)
         let message = Data("rustcode-remote-auth-v1\0\(gatewayID)\0\(challenge)\0\(deviceID)\0".utf8)
         let signature = try privateKey.signature(for: message)
+        let capabilities = supportsDeflate ? ["sealed_deflate"] : nil
         let frame = try await exchange(.authenticate(.init(
-            protocolVersion: remoteProtocolVersion, deviceID: deviceID, token: nil, signature: signature.gatewayText
+            protocolVersion: remoteProtocolVersion, deviceID: deviceID, token: nil, wireNames: nil,
+            signature: signature.gatewayText, capabilities: capabilities
         )))
         guard case .authenticated(let reply) = frame, reply.deviceID == deviceID, reply.gatewayID == gatewayID,
               reply.instanceID == instanceID, reply.protocolVersion == remoteProtocolVersion else {
             throw RemoteError.hostIdentityChanged
+        }
+        if supportsDeflate {
+            outbound.compress = true
+            inbound.compress = true
         }
         return reply
     }

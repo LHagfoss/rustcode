@@ -219,6 +219,7 @@ pub struct Sealed<S> {
     inner: S,
     transport: Option<Transport>,
     deflate: bool,
+    sealed_deflate: bool,
 }
 
 impl<S> Sealed<S> {
@@ -231,12 +232,20 @@ impl<S> Sealed<S> {
             inner,
             transport: None,
             deflate,
+            sealed_deflate: false,
         }
     }
 
     /// Seal every text frame from here on.
     pub fn seal(&mut self, transport: Transport) {
         self.transport = Some(transport);
+    }
+
+    /// Compress post-auth sealed frames when raw deflate shrinks them.
+    pub fn enable_sealed_deflate(&mut self) {
+        if self.transport.is_some() {
+            self.sealed_deflate = true;
+        }
     }
 
     pub fn is_sealed(&self) -> bool {
@@ -248,7 +257,7 @@ fn broken(why: &'static str) -> WsError {
     WsError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, why))
 }
 
-fn open(transport: &mut Transport, text: &str) -> Result<Message, WsError> {
+fn open(transport: &mut Transport, text: &str, sealed_deflate: bool) -> Result<Message, WsError> {
     let sealed = URL_SAFE_NO_PAD
         .decode(text.trim())
         .map_err(|_| broken("a sealed frame is not base64url"))?;
@@ -256,7 +265,11 @@ fn open(transport: &mut Transport, text: &str) -> Result<Message, WsError> {
         .receive
         .decrypt(&sealed)
         .map_err(|_| broken("a sealed frame did not authenticate"))?;
-    let text = String::from_utf8(plain).map_err(|_| broken("a sealed frame is not UTF-8"))?;
+    let text = if sealed_deflate && plain.first() == Some(&FRAME_TAG_DEFLATE) {
+        decompress_text(&plain, MAX_FRAME_BYTES).map_err(broken)?
+    } else {
+        String::from_utf8(plain).map_err(|_| broken("a sealed frame is not UTF-8"))?
+    };
     Ok(Message::text(text))
 }
 
@@ -271,7 +284,7 @@ where
         let next = ready!(Pin::new(&mut this.inner).poll_next(cx));
         Poll::Ready(match (this.transport.as_mut(), next) {
             (Some(transport), Some(Ok(Message::Text(text)))) => {
-                Some(open(transport, text.as_str()))
+                Some(open(transport, text.as_str(), this.sealed_deflate))
             }
             (Some(_), Some(Ok(Message::Binary(_)))) => {
                 Some(Err(broken("a sealed connection carries no binary frames")))
@@ -300,9 +313,14 @@ where
         let this = self.get_mut();
         let item = match (this.transport.as_mut(), item) {
             (Some(transport), Message::Text(text)) => {
+                let compressed = this
+                    .sealed_deflate
+                    .then(|| compress_text(text.as_str()))
+                    .flatten();
+                let plain = compressed.as_deref().unwrap_or(text.as_str().as_bytes());
                 let sealed = transport
                     .send
-                    .encrypt(text.as_str().as_bytes())
+                    .encrypt(plain)
                     .map_err(|_| broken("could not seal a frame"))?;
                 Message::text(URL_SAFE_NO_PAD.encode(sealed))
             }
@@ -489,5 +507,56 @@ mod tests {
         let wire = compress_text(&big).unwrap();
         assert!(decompress_text(&wire, 1024).is_err());
         assert_eq!(decompress_text(&wire, 2048).unwrap(), big);
+    }
+
+    #[tokio::test]
+    async fn sealed_deflate_compresses_large_post_auth_frames_and_round_trips() {
+        let identity = SealedIdentity::ephemeral();
+        let public = URL_SAFE_NO_PAD.decode(identity.public_key()).unwrap();
+        let (initiator, first) = noise::Initiator::start(&public, PROLOGUE, &[]).unwrap();
+        let (answer, host_transport) = identity.accept(&SealHello::new(&first)).unwrap();
+        let answer: SealAnswer = serde_json::from_str(&answer).unwrap();
+        let (_, device_transport) = initiator
+            .finish(&URL_SAFE_NO_PAD.decode(&answer.message).unwrap())
+            .unwrap();
+
+        let big = serde_json::json!({
+            "kind": "event",
+            "event": { "type": "snapshot", "text": "repeated content for deflate test ".repeat(80) }
+        })
+        .to_string();
+        let small = r#"{"ok":true}"#.to_owned();
+
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = futures_util::sink::unfold(
+            std::sync::Arc::clone(&captured),
+            |captured, message: Message| async move {
+                captured.lock().unwrap().push(message);
+                Ok::<_, WsError>(captured)
+            },
+        );
+        let mut sender = Sealed::plain(Box::pin(sink));
+        sender.seal(device_transport);
+        sender.enable_sealed_deflate();
+        sender.send(Message::text(big.clone())).await.unwrap();
+        sender.send(Message::text(small.clone())).await.unwrap();
+
+        let frames = std::mem::take(&mut *captured.lock().unwrap());
+        assert_eq!(frames.len(), 2);
+        let Message::Text(ref wire_big) = frames[0] else {
+            panic!("sealed frames stay text");
+        };
+        assert!(wire_big.len() * 4 < big.len());
+
+        let mut receiver = Sealed::plain(futures_util::stream::iter(
+            frames.into_iter().map(Ok::<_, WsError>),
+        ));
+        receiver.seal(host_transport);
+        receiver.enable_sealed_deflate();
+        assert_eq!(receiver.next().await.unwrap().unwrap(), Message::text(big));
+        assert_eq!(
+            receiver.next().await.unwrap().unwrap(),
+            Message::text(small)
+        );
     }
 }

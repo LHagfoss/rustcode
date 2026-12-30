@@ -20,8 +20,7 @@ struct ThreadInfo: View {
                 }
         }
         .task(id: store.listingEpoch) {
-            guard store.connection == .connected else { return }
-            await store.refreshSessions()
+            guard store.connection == .connected, store.needsProjectsRefresh else { return }
             _ = try? await store.projects()
         }
         .task(id: store.attached?.session) {
