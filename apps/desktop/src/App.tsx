@@ -48,7 +48,6 @@ import { useLoopBadges } from "./ui/LoopBadge";
 import { PANEL_SLOT_ID } from "./ui/panelSlot";
 import { cx, Pill } from "./ui/primitives";
 import { Sidebar, useSidebarWidth } from "./ui/Sidebar";
-import { Toaster } from "./ui/Toaster";
 import { WindowControls } from "./ui/WindowControls";
 
 function preload(module: Promise<unknown>) {
@@ -68,6 +67,7 @@ export const loadCommandPalette = async () => {
   return { default: CommandPalette };
 };
 
+const Toaster = lazy(() => import("./ui/Toaster").then((m) => ({ default: m.Toaster })));
 const LazySettingsPage = lazy(loadSettings);
 const LazyCommandPalette = lazy(loadCommandPalette);
 const Onboarding = lazy(() => import("./ui/Onboarding").then((m) => ({ default: m.Onboarding })));
@@ -333,9 +333,11 @@ function AppLayout() {
   const view = useApp((s) => s.view);
   const granting = useApp((s) => !!s.grant);
   const notices = (
-    <Toaster contained={!settings} reserveChat={!settings && view.kind === "chat"}>
-      <ConnectionQueueSlot />
-    </Toaster>
+    <Suspense fallback={null}>
+      <Toaster contained={!settings} reserveChat={!settings && view.kind === "chat"}>
+        <ConnectionQueueSlot />
+      </Toaster>
+    </Suspense>
   );
   return (
     // Every tip times itself and shares one open/close behaviour (lib/hover.ts); the provider is
