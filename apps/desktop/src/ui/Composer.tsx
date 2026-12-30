@@ -58,7 +58,7 @@ import {
 import { composerText, setComposerText } from "../state/composerInsert";
 import { atToken, insertKeyword, insertRef, type MentionScope, rankFiles } from "../state/fileRefs";
 import { controlDisabledReason } from "../state/harness";
-import { useMachineReconnecting } from "../state/machines";
+
 import { type MentionNode, type MentionSection, mentionNodes, rankMachines } from "../state/mentionDrawer";
 import { noteRecentFile, recentFiles, recentFirst } from "../state/recentFiles";
 import { scheduledSummary, scheduleRefusalText } from "../state/schedule";
@@ -87,7 +87,6 @@ import {
   threadHarness,
   toast,
   useApp,
-  useMachineOfThread,
   useThreadOffline,
 } from "../state/store";
 import { isLoaded, isRunning, localId, type ThreadState } from "../state/thread";
@@ -96,7 +95,7 @@ import { doublesTokenSpace } from "../state/tokenSpace";
 import { triageIssueWithAgent } from "../state/triage";
 import { AttachmentStrip, attachmentsFromFiles, attachmentsFromPaths } from "./Attachments";
 import { ComposerField } from "./ComposerField";
-import { LimitWaitRow, PlusMenu, ThreadPermissionChip } from "./ComposerFooter";
+import { PlusMenu, ThreadPermissionChip } from "./ComposerFooter";
 import { NoticeStrip } from "./ComposerNotice";
 import { ComposerPrimaryActions, primaryAction } from "./ComposerPrimaryActions";
 import { ComposerStrip } from "./ComposerStrip";
@@ -118,7 +117,6 @@ import { ModelPicker } from "./ModelPicker";
 import { useMachineMentions } from "./machineMentions";
 import { cx, Pill, Tooltip } from "./primitives";
 import { QueuedAnnouncer } from "./QueuedAnnouncer";
-import { SettledBar } from "./transcriptRequests";
 
 const LinkChip = lazy(() => import("./LinkChip").then((m) => ({ default: m.LinkChip })));
 const ComposerDrawer = lazy(() => import("./ComposerDrawer"));
@@ -135,7 +133,7 @@ const IssueReportDialog = lazy(() =>
 
 const ScheduledCards = lazy(() => import("./ScheduledMessages").then((m) => ({ default: m.ScheduledCards })));
 
-function ScheduledMessages({ threadId }: { threadId: string }) {
+export function ScheduledMessages({ threadId }: { threadId: string }) {
   const rows = useApp((s) => s.scheduled[threadId]);
   if (!rows?.length) return null;
   return (
@@ -160,7 +158,12 @@ function overlayOpen(): boolean {
 
 /** Re-render for what the composer shows, not for every streamed chunk (`items` is read live). */
 function sameComposer(a: ComposerProps, b: ComposerProps): boolean {
-  if (a.compact !== b.compact || a.className !== b.className || a.drawerAnchor !== b.drawerAnchor)
+  if (
+    a.blocked !== b.blocked ||
+    a.compact !== b.compact ||
+    a.className !== b.className ||
+    a.drawerAnchor !== b.drawerAnchor
+  )
     return false;
   if (a.thread === b.thread) return true;
   if (!a.thread || !b.thread) return false;
@@ -174,12 +177,19 @@ function sameComposer(a: ComposerProps, b: ComposerProps): boolean {
 interface ComposerProps {
   thread?: ThreadState;
   compact?: boolean;
+  blocked?: boolean;
   drawerAnchor?: HTMLElement;
   /** A modifier for the box itself: `rc-composer-over` on a new thread's picture (ui/ChatView.tsx). */
   className?: string;
 }
 
-export const Composer = memo(function Composer({ thread, compact, className, drawerAnchor }: ComposerProps) {
+export const Composer = memo(function Composer({
+  thread,
+  compact,
+  className,
+  drawerAnchor,
+  blocked,
+}: ComposerProps) {
   const key = useApp((s) => composerKey(thread?.id, s.pendingSetup));
   const queuedEdit = useApp((s) => s.queuedEdits[key]?.queuedId);
   const editing = useApp((s) => s.editing[key]);
@@ -231,9 +241,6 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
   // A thread on a paired computer that is not connected now is read-only: its turns run there,
   // and the header and a note over the field say which computer it is (state/store.ts `threadOffline`).
   const offline = useThreadOffline(thread?.id);
-  const offMachine = useMachineOfThread(thread?.id);
-  // Away, but on the shell's own retry clock: the field says it is coming back, not that it is gone.
-  const offReconnecting = useMachineReconnecting(thread ? splitThreadKey(thread.id).host : undefined);
   // What ⌘⏎ would do with what is in the field now, by the same rule the queued row uses: the
   // placeholder says it, so a message that will wait does not read as one that steers.
   const decision = thread ? sendDecisionFor(thread, extras) : undefined;
@@ -589,6 +596,7 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
     if ((await submitEdit(key)) && report) setDismissed(text);
   };
   const send = (steer: boolean) => {
+    if (blocked) return;
     if (!queuedEdit && !extras.command && draft.trim().toLowerCase() === "/report") {
       openIssueReport();
       return;
@@ -992,12 +1000,10 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
     });
   };
 
-  const declines = !queuedEdit && canSend && redirect;
+  const declines = !blocked && !queuedEdit && canSend && redirect;
   const queueEditAction = queueEditMissing ? "Add as a new queued message" : "Save the queued message";
   const placeholder = offline
-    ? offReconnecting
-      ? `Reconnecting${offMachine ? ` to ${offMachine}` : ""}…`
-      : `Not connected${offMachine ? ` to ${offMachine}` : ""}`
+    ? "Messaging paused"
     : queuedEdit
       ? queueEditAction
       : extras.command
@@ -1033,7 +1039,7 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
     (extras.links.length > 0 || draft.includes("\n") || draft.length > 48) &&
     (!!extras.command || extras.links.length > 0);
 
-  const suggestions = drawer && (
+  const suggestions = !blocked && drawer && (
     <Suspense fallback={null}>
       <ComposerDrawer
         drawerRef={drawerRef}
@@ -1062,9 +1068,6 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
       className={cx("rc-composer-shell relative @container/composer", className)}
     >
       {thread && <QueuedAnnouncer threadId={thread.id} />}
-      {/* What waits for a time the user picked, over the box: it leaves the transcript's own lane
-          alone, and the stack's bottom edge carries the box down as the cards come and go. */}
-
       {/* The box: the field and how it is sent. The drawer tucks under its top, the tray under its
           foot, so the three read as one floating surface over the transcript. */}
       <div className="relative">
@@ -1114,9 +1117,6 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
               </span>
             </div>
           )}
-          {thread && <SettledBar threadId={thread.id} />}
-          {thread && <ScheduledMessages threadId={thread.id} />}
-          {thread && <LimitWaitRow threadId={thread.id} />}
           {queuedEdit && (
             // A queued message is edited here, not in an input of its own: its text, command, links
             // and attachments are the composer's while it is open, and ⏎ saves them where it waits.
@@ -1221,9 +1221,15 @@ export const Composer = memo(function Composer({ thread, compact, className, dra
                 draftKey={`${key}\n${queuedEdit ?? editing?.itemId ?? ""}`}
                 value={draft}
                 mentions={extras.mentions}
-                readOnly={offline || standaloneCommand}
+                readOnly={blocked || offline || standaloneCommand}
                 placeholder={
-                  standaloneCommand ? undefined : suggestion ? `${suggestion.text}  ⇥` : placeholder
+                  blocked
+                    ? "Waiting for your response…"
+                    : standaloneCommand
+                      ? undefined
+                      : suggestion
+                        ? `${suggestion.text}  ⇥`
+                        : placeholder
                 }
                 describedBy={suggestion ? suggestionHint : undefined}
                 onChange={(value, start, end) => {

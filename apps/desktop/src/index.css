@@ -1546,7 +1546,6 @@
  * pane (`.rc-composer-footer`).
  */
 /* Compact thread info shares the composer surface but keeps its own corners and scrolling. */
-.rc-notices:has(.rc-notice),
 .rc-floating-info,
 .rc-composer-card,
 .rc-composer {
@@ -1574,16 +1573,6 @@
   border-radius: var(--rc-composer-radius);
   overflow: hidden;
   transition: background-color 140ms ease-out;
-}
-.rc-notices:has(.rc-notice) {
-  z-index: 30;
-  gap: 0;
-  border-radius: var(--rc-composer-radius);
-}
-.rc-notices:has(.rc-notice) .rc-composer {
-  background: transparent;
-  backdrop-filter: none;
-  box-shadow: none;
 }
 .rc-toast {
   background: var(--rc-surface-2);

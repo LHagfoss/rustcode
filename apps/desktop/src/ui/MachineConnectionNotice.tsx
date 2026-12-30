@@ -11,7 +11,7 @@ import { openMachineSettings, openSettings } from "../state/store";
 import { NoticeRow, noticeCard } from "./ComposerNotice";
 import { Ellipsis, Settings } from "./icons";
 import { machineRecovery, recoveryLabel } from "./machineLabels";
-import { ChromeButton, cx, Pill, Spinner } from "./primitives";
+import { ChromeButton, Pill } from "./primitives";
 
 /**
  * Actionable connection bar for an open thread whose machine is offline, reconnecting, or needs
@@ -42,11 +42,10 @@ export function MachineConnectionNotice({
   const name = machine ? machineName(machine) : machineLabel;
   const recovery = machine ? machineRecovery(machine) : null;
   const dialing = reconnecting || machine?.state === "connecting";
-  const needsPair = machine?.state === "needsPairing";
-  const recoverFirst = !onContinue || needsPair || machine?.state === "stopped";
+  const recoverFirst = !!recovery;
   const notice = offlineParts({
     machine: name,
-    since,
+    since: expanded ? since : undefined,
     reconnecting: dialing,
     hasCopy,
     unsynced,
@@ -93,18 +92,6 @@ export function MachineConnectionNotice({
   return (
     <div role="status" aria-live="polite" className={noticeCard}>
       <NoticeRow
-        icon={
-          dialing ? (
-            <Spinner size={14} className="text-warning" />
-          ) : (
-            <span
-              className={cx(
-                "size-2 rounded-full",
-                needsPair ? "bg-danger" : machine?.state === "stopped" ? "bg-fg-faint" : "bg-warning",
-              )}
-            />
-          )
-        }
         title={<span className={expanded ? "break-words" : "block truncate"}>{notice.lead}</span>}
         actions={
           <>

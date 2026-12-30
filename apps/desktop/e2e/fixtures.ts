@@ -38,6 +38,12 @@ export async function send(page: Page, text: string) {
   }).toPass();
 }
 
+export async function expectBlockedComposer(page: Page) {
+  const box = page.locator("[inert] [data-rc-composer]");
+  await expect(box).toBeVisible();
+  await expect(box.locator("[data-rc-field]")).not.toBeEditable();
+}
+
 export async function openApprovalFeedback(page: Page) {
   const dock = page.getByRole("region", { name: "Pending requests" });
   await dock.getByRole("button", { name: "More options" }).click();

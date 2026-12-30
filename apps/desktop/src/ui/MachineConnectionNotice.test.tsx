@@ -37,7 +37,8 @@ describe("MachineConnectionNotice", () => {
       hasCopy: true,
       unsynced: false,
     });
-    expect(html).toContain("Studio is offline since 10:00");
+    expect(html).toContain("Studio is offline");
+    expect(html).not.toContain("since 10:00");
     expect(html).toContain("Reconnect");
     expect(html).toContain('aria-label="Settings for Studio"');
   });

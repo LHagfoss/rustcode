@@ -5,7 +5,7 @@ import { subagentOf, type ThreadState, type TranscriptItem } from "../state/thre
 import { orchestrationTool, runIdOf } from "../state/toolNames";
 import { recordedWake } from "../state/wakeNotice";
 import { NoticeRow, noticeCard } from "./ComposerNotice";
-import { CircleCheck } from "./icons";
+
 import { useJobRun } from "./JobRunBar";
 import { Pill } from "./primitives";
 import { useThreadStatus } from "./Status";
@@ -130,7 +130,6 @@ export function SettledBar({ threadId }: { threadId: string }) {
   return (
     <div role="status" className={noticeCard}>
       <NoticeRow
-        icon={<CircleCheck size={16} className="text-success" />}
         title="Settled"
         actions={
           <Pill size="sm" quiet onClick={() => void setThreadStatus(threadId, "idle")}>

@@ -1,4 +1,4 @@
-import { expect, send, test } from "./fixtures";
+import { expect, expectBlockedComposer, send, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -34,7 +34,7 @@ test("a secret request stays masked and out of chat", async ({ page }) => {
   const form = dock.getByRole("form", { name: "Secret API_KEY" });
   const input = form.getByLabel("API_KEY", { exact: true });
   await expect(input).toHaveAttribute("type", "password");
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeHidden();
+  await expectBlockedComposer(page);
   const save = form.getByRole("button", { name: "Save" });
   await expect(save).toBeDisabled();
   await input.fill("example-only");

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, openApprovalFeedback, test } from "./fixtures";
+import { expect, expectBlockedComposer, openApprovalFeedback, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -97,7 +97,7 @@ test("reviews the command and queued diff above the composer while reading earli
   await log.evaluate((el) => el.scrollTo(0, 0));
   await expect(bar).toBeInViewport({ ratio: 1 });
   const field = chat(page).getByRole("textbox", { name: "Message" });
-  await expect(field).toBeHidden();
+  await expectBlockedComposer(page);
   await openApprovalFeedback(page);
   await expect(field).toBeInViewport();
   expect(await dock.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(

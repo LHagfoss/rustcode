@@ -187,7 +187,7 @@ for (const path of ["/", "/m", "/?view=mobile", "/desk"]) {
     await page.getByRole("button", { name: "Switch to Desktop view" }).click();
     await expect(returnToMobile).toBeVisible();
     await expect(page).toHaveURL(/[?&]view=desktop/);
-    const request = page.getByText("Permission required", { exact: true }).first();
+    const request = page.getByRole("region", { name: "Approval needed" }).first();
     await expect(request).toBeVisible();
 
     await page.reload();

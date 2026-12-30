@@ -1469,7 +1469,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   the same Undo the sidebar offers; settling from the board, review or compare
   stays on that view, and a status set by an agent or the engine never moves
   the screen. An open settled thread shows a success tick and
-  *Settled* at the top of the composer. *Unsettle* returns it to idle in place.
+  *Settled* above the composer. *Unsettle* returns it to idle in place.
   Below 980px of window there is no room for both columns: the panel opens as a
   **sheet** over the chat instead — `w-[min(88vw,380px)]`, full height at the
   window's right edge, `bg-surface` and `shadow-2` (opaque, because it opens over
@@ -1489,7 +1489,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   history on harness threads, so it survives a reload. A handoff is the same
   quiet divider: harness → harness, then model → model and effort → effort
   when both sides are known and changed (`ui/HandoffRow.tsx`).
-- **Pending requests.** Replace the composer with one scrollable area for a blocking request (`ui/RequestDock.tsx`), at most 45% of the viewport height.
+- **Pending requests.** Float one scrollable area 8px above the composer (`ui/RequestDock.tsx`), at most 45% of the viewport height.
   It holds permissions, plan reviews, secret forms and questions, followed
   by requests from child threads in arrival order. Scrolling the transcript
   leaves the controls in place. Tool calls stay in history. Cached chats,
@@ -1506,10 +1506,11 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   file for its folder, paths or diff. A proposed plan shows its title
   once in its Markdown. Each child thread has one actionable approval.
   Later approvals stay readable and expandable while they wait. Only the
-  visible head of the dock can take shortcuts.
+  visible head of the dock can take shortcuts. Keep the composer visible
+  and inert during blocking requests. Omit visible shortcut badges.
   Destructive actions show the reason even when collapsed and allow only
   a one-time decision. More → Deny with feedback restores the draft.
-  Cancel feedback hides it without answering. Sending from the composer
+  Cancel feedback disables the composer again without answering. Sending from the composer
   declines the current approval. For a proposed plan, sending gives the
   agent feedback and keeps it planning without building.
 - **Answered approval.** After a decision, the transcript briefly
@@ -1522,7 +1523,7 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   4px down, `ease-in` as a closing surface is), so an answer has a visible
   result instead of a card vanishing under the pointer.
 - **Questions.** Pending questions stay above the composer
-  (`ui/AttentionCards.tsx` `QuestionCard`). A blocking question hides the
+  (`ui/AttentionCards.tsx` `QuestionCard`). A blocking question disables the
   composer and preserves its draft. While the turn runs, Stop turn moves
   to the question heading. An asynchronous question leaves the
   composer available for steering while the agent continues.
@@ -1560,9 +1561,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Jump to latest:** `.rc-glass-overlay rounded-full`, centred 8px
   above the composer stack and above its drawer when one is open, over it
   in z.
-- **Composer notices** (`ui/ComposerNotice.tsx`) share the composer surface.
-  Use spacing without a dividing line. Use a plain 16px icon, a short label
-  and a quiet action in a 36px minimum height. Show additional context on
+- **Composer notices** (`ui/ComposerNotice.tsx`) float 8px above the composer.
+  Keep edits and feedback inside it. Use a short label
+  and a quiet action in a 40px minimum height. Show additional context on
   demand. Keep commands, consequences and decisions legible at narrow widths.
   Distinguish deleting scheduled messages from dismissing errors.
 - **Markdown in a reply** (`ui/Markdown.tsx`, `markdown.css`): laid out after

@@ -1,28 +1,25 @@
+import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
-import { cx } from "./primitives";
+import { Ellipsis } from "./icons";
+import { ChromeButton, cx, MenuContent, menuItem, menuItemDanger } from "./primitives";
 
-export const noticeCard = "rc-notice min-w-0 rc-in";
+export const noticeCard = "min-w-0 rounded-block bg-surface shadow-1 rc-in";
 
 export function NoticeRow({
-  icon,
   title,
   detail,
   actions,
 }: {
-  icon: ReactNode;
   title: ReactNode;
   detail?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-9 min-w-0 items-center gap-2 pr-2 pl-4 text-callout">
-      <span aria-hidden className="flex w-4 shrink-0 justify-center text-fg-muted">
-        {icon}
-      </span>
+    <div className="flex min-h-10 min-w-0 items-center gap-2 pr-2 pl-4 text-callout">
       <div className="selectable min-w-0 flex-1 break-words">{title}</div>
       {detail && <span className="shrink-0 text-fg-muted">{detail}</span>}
       {actions && (
-        <div className="-mr-1 flex max-w-1/2 flex-wrap items-center justify-end gap-1">{actions}</div>
+        <div className="-mr-1 flex max-w-[65%] flex-wrap items-center justify-end gap-1">{actions}</div>
       )}
     </div>
   );
@@ -64,5 +61,30 @@ export function NoticeStrip({
       </div>
       {children && <div className="flex shrink-0 items-center gap-0.5">{children}</div>}
     </div>
+  );
+}
+
+export function NoticeMenu({
+  label,
+  action,
+  onSelect,
+}: {
+  label: string;
+  action: string;
+  onSelect: () => void;
+}) {
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <ChromeButton label={label}>
+          <Ellipsis size={16} />
+        </ChromeButton>
+      </DropdownMenu.Trigger>
+      <MenuContent side="top" align="end">
+        <DropdownMenu.Item className={cx(menuItem, menuItemDanger)} onSelect={onSelect}>
+          {action}
+        </DropdownMenu.Item>
+      </MenuContent>
+    </DropdownMenu.Root>
   );
 }

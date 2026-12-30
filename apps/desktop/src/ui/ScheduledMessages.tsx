@@ -7,9 +7,9 @@ import { useState } from "react";
 import { useNow } from "../lib/useNow";
 import { countdown, type ScheduledMessage, scheduledSummary, whenText } from "../state/schedule";
 import { removeScheduled, sendScheduledNow, useApp } from "../state/store";
-import { NoticeRow, noticeCard } from "./ComposerNotice";
-import { Clock, Trash2 } from "./icons";
-import { ChromeButton, cx, Pill, Tooltip } from "./primitives";
+import { NoticeMenu, NoticeRow, noticeCard } from "./ComposerNotice";
+
+import { cx, Pill, Tooltip } from "./primitives";
 import { RowChevron } from "./TranscriptParts";
 
 function ScheduledCard({
@@ -28,13 +28,12 @@ function ScheduledCard({
   return (
     <div role="group" aria-label={`Scheduled message: ${summary}`}>
       <NoticeRow
-        icon={<Clock size={16} />}
         title={
           <Tooltip label={`${summary} · ${whenText(item.due, now)}`}>
             <span className="line-clamp-1">{summary}</span>
           </Tooltip>
         }
-        detail={<span className="block truncate tabular first-letter:uppercase">{due}</span>}
+        detail={<span className="block truncate tabular ">{due}</span>}
         actions={
           <>
             <Tooltip label={ready ? undefined : "Not connected"}>
@@ -44,13 +43,11 @@ function ScheduledCard({
                 </Pill>
               </span>
             </Tooltip>
-            <ChromeButton
-              label="Delete the scheduled message"
-              tooltip="Delete"
-              onClick={() => removeScheduled(threadId, item.id)}
-            >
-              <Trash2 size={14} />
-            </ChromeButton>
+            <NoticeMenu
+              label={`More actions for ${summary}`}
+              action="Delete scheduled message"
+              onSelect={() => removeScheduled(threadId, item.id)}
+            />
           </>
         }
       />
@@ -79,7 +76,6 @@ export function ScheduledCards({ threadId, rows }: { threadId: string; rows: Sch
         onClick={() => setOpen((v) => !v)}
         className="group flex min-h-9 w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left hover:bg-fill-subtle"
       >
-        <Clock size={16} className="text-fg-muted" />
         <span className="min-w-0 flex-1 truncate text-callout">
           {rows.length} scheduled {!open && <span className="text-fg-muted">· next {next}</span>}
         </span>

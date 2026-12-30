@@ -65,12 +65,11 @@ import { INFO_BESIDE_MIN, infoCollapsed, setInfoFits } from "../state/viewAction
 import { OriginChip } from "./Branches";
 import { BrowserGrantChip } from "./BrowserGrantChip";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
-import { Composer } from "./Composer";
+import { Composer, ScheduledMessages } from "./Composer";
+import { LimitWaitRow } from "./ComposerFooter";
 import { NoticeRow, noticeCard } from "./ComposerNotice";
 import { DecisionBar } from "./DecisionNavigation";
-
 import {
-  CircleAlert,
   Ellipsis,
   GitMerge,
   GitPullRequestArrow,
@@ -80,7 +79,6 @@ import {
   type LucideIcon,
   PanelRight,
 } from "./icons";
-
 import { HEADER_HEIGHT, MainHeader } from "./MainHeader";
 import { NewThreadBanner } from "./NewThreadBanner";
 import { NewThreadSuggestions } from "./NewThreadSuggestions";
@@ -95,6 +93,7 @@ import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { ThreadTitle } from "./ThreadTitle";
 import { ThreadInfoNavigation } from "./threadInfo/ThreadInfoNavigation";
+import { SettledBar } from "./transcriptRequests";
 
 const loadTranscript = () => import("./Transcript");
 
@@ -327,17 +326,16 @@ function ErrorBanner({
   /** What the harness or engine sent, when `text` says it in other words: shown under Details. */
   detail?: string;
   onDismiss?: () => void;
-  action?: React.ReactNode;
+  action?: (expanded: boolean) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <div role="alert" className={noticeCard}>
       <NoticeRow
-        icon={<CircleAlert size={16} className="text-danger" />}
         title={<span className={open ? "block max-h-32 overflow-y-auto" : "block truncate"}>{text}</span>}
         actions={
           <>
-            {action}
+            {action?.(open)}
             <ChromeButton label="Details" aria-expanded={open} onClick={() => setOpen(!open)}>
               <Ellipsis size={16} />
             </ChromeButton>
@@ -392,7 +390,7 @@ function signedOutText(thread: ThreadState): string | undefined {
  * Try again sends the failed message again. Only those that can work for this failure, and none
  * while a turn runs.
  */
-function ErrorFixes({ thread }: { thread: ThreadState }) {
+function ErrorFixes({ thread, expanded }: { thread: ThreadState; expanded: boolean }) {
   const compact = useApp((s) => canCompact(s, thread.id));
   if (isRunning(thread) || thread.queue[0]?.dispatchPending) return null;
   const { fixes } = turnErrorAdvice(
@@ -406,7 +404,7 @@ function ErrorFixes({ thread }: { thread: ThreadState }) {
     compact: { label: "Compact", run: () => void runPrompt(thread.id, "/compact", emptyExtras) },
     retry: { label: "Try again", run: () => void retryThread(thread.id) },
   };
-  return [...fixes].reverse().map((fix) => (
+  return (expanded ? [...fixes].reverse() : fixes.slice(0, 1)).map((fix) => (
     <Pill key={fix} quiet onClick={offered[fix].run}>
       {offered[fix].label}
     </Pill>
@@ -421,7 +419,6 @@ function StalledFirstMessage({ thread }: { thread: ThreadState }) {
     <LaneItem over>
       <div role="alert" className={noticeCard}>
         <NoticeRow
-          icon={<CircleAlert size={16} className="text-danger" />}
           title="No response"
           actions={
             first && (
@@ -567,10 +564,10 @@ function PendingSetupView({ pending }: { pending: PendingSetup }) {
  */
 function LaneItem({
   over = false,
-  hidden = false,
+  blocked = false,
   children,
 }: {
-  hidden?: boolean;
+  blocked?: boolean;
   over?: boolean;
   children: ReactNode;
 }) {
@@ -578,7 +575,8 @@ function LaneItem({
     <div
       // `empty:hidden`: a child that renders nothing
       // leaves no flex item behind, so the stack's gap does not turn into a phantom one.
-      className={cx("empty:hidden", hidden && "hidden", over && "relative z-30")}
+      inert={blocked}
+      className={cx("empty:hidden", blocked && "opacity-50", over && "relative z-30")}
     >
       {children}
     </div>
@@ -915,13 +913,23 @@ function ChatContent() {
             )}
           >
             <div
-              className={cx(
-                "relative mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5",
-                !isNew && !deciding && "rc-notices",
-              )}
+              className="relative mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-2"
               style={showsRequests ? { maxHeight: height - HEADER_HEIGHT - 48 } : undefined}
             >
               {isNew && <NewThreadHeading project={projectCwd} banner={showsBanner} />}
+              {thread && !showsPending && (
+                <>
+                  <LaneItem over>
+                    <SettledBar threadId={thread.id} />
+                  </LaneItem>
+                  <LaneItem over>
+                    <ScheduledMessages threadId={thread.id} />
+                  </LaneItem>
+                  <LaneItem over>
+                    <LimitWaitRow threadId={thread.id} />
+                  </LaneItem>
+                </>
+              )}
               {stalled && thread && !offline && <StalledFirstMessage thread={thread} />}
               {thread && offline && (
                 <LaneItem over>
@@ -949,26 +957,22 @@ function ChatContent() {
                     key={occurrence}
                     text={(thread && signedOutText(thread)) ?? error}
                     detail={thread?.errorDetail}
-                    action={
+                    action={(expanded) =>
                       thread && openError(thread) === error ? (
                         <>
-                          <Pill
-                            prominent={!isRepairableOpenError(error)}
-                            quiet={isRepairableOpenError(error)}
-                            onClick={() => void openThread(thread.id)}
-                          >
-                            Try again
-                          </Pill>
-                          <Pill
-                            prominent={isRepairableOpenError(error)}
-                            quiet={!isRepairableOpenError(error)}
-                            onClick={() => void repairThread(thread.id)}
-                          >
-                            Repair Thread
-                          </Pill>
+                          {(expanded || !isRepairableOpenError(error)) && (
+                            <Pill quiet onClick={() => void openThread(thread.id)}>
+                              Try again
+                            </Pill>
+                          )}
+                          {(expanded || isRepairableOpenError(error)) && (
+                            <Pill quiet onClick={() => void repairThread(thread.id)}>
+                              Repair Thread
+                            </Pill>
+                          )}
                         </>
                       ) : thread ? (
-                        <ErrorFixes thread={thread} />
+                        <ErrorFixes thread={thread} expanded={expanded} />
                       ) : undefined
                     }
                     onDismiss={() => {
@@ -993,10 +997,11 @@ function ChatContent() {
                   />
                 </Suspense>
               )}
-              <LaneItem over hidden={deciding}>
+              <LaneItem over blocked={deciding}>
                 {/* Over a new thread's picture the field is a step more opaque than its usual
                     glass, so it reads as a panel rather than as another window on the picture. */}
                 <Composer
+                  blocked={deciding}
                   thread={thread}
                   compact={width < 600}
                   drawerAnchor={

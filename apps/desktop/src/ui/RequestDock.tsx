@@ -85,7 +85,7 @@ export default function RequestDock({
       }
       className={cx(
         "relative z-30 max-h-[45dvh] w-full divide-y divide-border overflow-y-auto overscroll-contain p-0.5",
-        deciding ? "rounded-block bg-surface shadow-1" : "rc-notice",
+        "rounded-block bg-surface shadow-1",
       )}
     >
       {numberedRequests(own).map(({ request, pending, number }, i) => {

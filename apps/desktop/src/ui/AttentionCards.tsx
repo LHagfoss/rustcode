@@ -44,9 +44,7 @@ import { CheckCheck, CircleArrowUp } from "./iconsExtra";
 import { CopyButton, Markdown } from "./Markdown";
 import {
   cx,
-  Kbd,
   MenuContent,
-  MenuShortcut,
   menuItem,
   menuLabel,
   menuSeparator,
@@ -227,14 +225,12 @@ function ApprovalActions({
               <DropdownMenu.Item onSelect={() => pick(options.indexOf(hour))} className={menuItem}>
                 <Clock size={13} className="shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1">1 hour</span>
-                {digitKeys && <MenuShortcut>{digit(hour)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
             {menuAlways && (
               <DropdownMenu.Item onSelect={() => pick(options.indexOf(menuAlways))} className={menuItem}>
                 <CheckCheck size={13} className="shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1">Always allow</span>
-                {digitKeys && <MenuShortcut>{digit(menuAlways)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
             {grants && (other.length > 0 || eligible > 0) && (
@@ -243,7 +239,6 @@ function ApprovalActions({
             {other.map((o) => (
               <DropdownMenu.Item key={o.id} onSelect={() => pick(options.indexOf(o))} className={menuItem}>
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{o.name}</span>
-                {digitKeys && <MenuShortcut>{digit(o)}</MenuShortcut>}
               </DropdownMenu.Item>
             ))}
             {eligible > 0 && (
@@ -263,9 +258,10 @@ function ApprovalActions({
             quiet
             size="lg"
             className="pointer-coarse:min-h-9"
+            aria-keyshortcuts={keys ? "Escape" : undefined}
             onClick={() => pick(options.indexOf(decline))}
           >
-            {plan ? "Keep planning" : "Deny"} {keys && <Kbd>Esc</Kbd>}
+            {plan ? "Keep planning" : "Deny"}
           </Pill>
         </Tooltip>
       )}
@@ -275,10 +271,10 @@ function ApprovalActions({
             size="lg"
             prominent
             className="pointer-coarse:min-h-9"
+            aria-keyshortcuts={digitKeys && !drafting ? "Enter" : undefined}
             onClick={() => pick(options.indexOf(allow))}
           >
-            {plan ? "Build" : allow === always ? "Always allow" : "Allow once"}{" "}
-            {digitKeys && !drafting && <Kbd inverted>⏎</Kbd>}
+            {plan ? "Build" : allow === always ? "Always allow" : "Allow once"}
           </Pill>
         </Tooltip>
       )}
@@ -834,7 +830,6 @@ function QuestionCard({
                   quick ? "rounded-full py-2" : "w-full rounded-lg py-[9px]",
                 )}
               >
-                {keys && i < 9 && <Kbd>{i + 1}</Kbd>}
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-body">{o.name}</span>
                   {q.descriptions[i] && (

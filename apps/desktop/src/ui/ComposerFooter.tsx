@@ -39,7 +39,7 @@ import {
   worktreeOf,
 } from "../state/store";
 import { isRunning, type ThreadState } from "../state/thread";
-import { NoticeStrip } from "./ComposerNotice";
+import { NoticeMenu, NoticeRow, noticeCard } from "./ComposerNotice";
 import { CardMenuItem, CardPopover, menuKeys } from "./cardPopover";
 import {
   Check,
@@ -53,7 +53,6 @@ import {
   ShieldCheck,
   ShieldOff,
   SquarePen,
-  WifiOff,
 } from "./icons";
 import { ProjectMark } from "./ProjectMark";
 import { ProjectPicker, useMoveBlockedReason } from "./ProjectPicker";
@@ -78,14 +77,23 @@ export function LimitWaitRow({ threadId }: { threadId: string }) {
         ? `Rate limit · ${limitTime(wait.until)}`
         : "";
   return (
-    <NoticeStrip icon={offline ? <WifiOff size={14} /> : <Clock size={14} />} title={text}>
-      <Pill quiet size="sm" onClick={() => resumeWaitNow(threadId)}>
-        Send now
-      </Pill>
-      <Pill quiet size="sm" onClick={() => cancelWait(threadId)}>
-        Cancel
-      </Pill>
-    </NoticeStrip>
+    <div className={noticeCard}>
+      <NoticeRow
+        title={text}
+        actions={
+          <>
+            <Pill quiet size="sm" onClick={() => resumeWaitNow(threadId)}>
+              Send now
+            </Pill>
+            <NoticeMenu
+              label="More wait actions"
+              action="Cancel wait"
+              onSelect={() => cancelWait(threadId)}
+            />
+          </>
+        }
+      />
+    </div>
   );
 }
 
