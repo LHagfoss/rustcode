@@ -6,7 +6,7 @@ import { dirname } from "../lib/paths";
 import { appPlatform } from "../lib/platform";
 import {
   currentWebSurface,
-  readWebSurfacePreference,
+  currentWebSurfaceSetting,
   subscribeWebSurface,
   type WebSurface,
   writeWebSurfacePreference,
@@ -454,7 +454,7 @@ export function AppearancePage() {
 function WebLayoutSetting() {
   const pref = useSyncExternalStore<"auto" | WebSurface>(
     subscribeWebSurface,
-    () => readWebSurfacePreference() ?? "auto",
+    currentWebSurfaceSetting,
     () => "auto",
   );
   const pick = (value: "auto" | WebSurface) => {

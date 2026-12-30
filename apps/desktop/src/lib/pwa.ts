@@ -18,15 +18,29 @@ export interface WebSurfaceInput {
   viewportWidth: number;
 }
 
+function webSurfaceOverride(search: string, pathname: string): WebSurface | null {
+  const query = new URLSearchParams(search).get("view");
+  if (query === "mobile" || query === "desktop") return query;
+  if (pathname === "/desk" || pathname.startsWith("/desk/")) return "desktop";
+  if (pathname === "/m" || pathname.startsWith("/m/")) return "mobile";
+  return null;
+}
+
 /** Decide whether a browser session renders the mobile PWA or the desktop web interface. */
 export function resolveWebSurface(input: WebSurfaceInput): WebSurface {
   if (input.tauri) return "desktop";
-  const query = new URLSearchParams(input.search).get("view");
-  if (query === "mobile" || query === "desktop") return query;
-  if (input.pathname === "/desk" || input.pathname.startsWith("/desk/")) return "desktop";
-  if (input.pathname === "/m" || input.pathname.startsWith("/m/")) return "mobile";
+  const override = webSurfaceOverride(input.search, input.pathname);
+  if (override) return override;
   if (input.stored === "mobile" || input.stored === "desktop") return input.stored;
   return input.viewportWidth > 0 && input.viewportWidth <= MOBILE_MAX_WIDTH ? "mobile" : "desktop";
+}
+
+export function currentWebSurfaceSetting(): WebSurface | "auto" {
+  return (
+    webSurfaceOverride(window.location.search, window.location.pathname) ??
+    readWebSurfacePreference() ??
+    "auto"
+  );
 }
 
 /** Read the stored mobile/desktop web preference, or null when automatic. */
