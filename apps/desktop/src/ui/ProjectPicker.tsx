@@ -7,7 +7,7 @@
 // (ui/MachineFolderBrowser.tsx), since its disk has no file dialog here.
 
 import { ContextMenu } from "radix-ui";
-import { lazy, type ReactElement, type ReactNode, Suspense, useMemo, useState } from "react";
+import { lazy, type ReactElement, type ReactNode, Suspense, useMemo, useRef, useState } from "react";
 import { displayPath, projectName, type SessionSummary } from "../acp/types";
 import { folderRows, matchSpans, middleEllipsis } from "../lib/folderList";
 import { canOpenTerminal, openFolderInEditor, openPath, openTerminalAt, pickFolder } from "../lib/native";
@@ -100,6 +100,7 @@ export function ProjectPicker({
   const machineName = useApp((s) => (open ? s.machineNames[host] : undefined));
   const threadMachine = useMachineOfThread(open ? thread?.id : undefined);
   const blocked = useMoveBlockedReason(thread);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState("");
   const [browsing, setBrowsing] = useState(false);
   // A thread on another computer moves among that computer's folders: its threads' projects,
@@ -136,6 +137,11 @@ export function ProjectPicker({
       <CardPopover
         label={label}
         onKeyDown={menuKeys}
+        onOpenAutoFocus={(event) => {
+          if (!searchRef.current) return;
+          event.preventDefault();
+          searchRef.current.focus();
+        }}
         tooltip={tooltip ?? (cwd || "Choose a folder")}
         side={side}
         align={align}
@@ -174,6 +180,7 @@ export function ProjectPicker({
             {searchable && (
               <div data-menu-static className="pb-0.5">
                 <MenuSearchField
+                  inputRef={searchRef}
                   value={filter}
                   onChange={setFilter}
                   placeholder={thread ? "Search projects" : "Search folders"}

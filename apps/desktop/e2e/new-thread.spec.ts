@@ -17,8 +17,16 @@ test("chooses how much a new thread may do without asking", async ({ page }) => 
 });
 
 test("starts a new thread in another project folder", async ({ page }) => {
+  await page.evaluate(() => {
+    const projects = Object.fromEntries(
+      ["alpha", "beta", "gamma"].map((name) => [`/code/${name}`, { registeredAt: 1 }]),
+    );
+    localStorage.setItem("rustcode.projects", JSON.stringify(projects));
+  });
   const main = page.getByRole("main");
   await main.getByRole("button", { name: /^Project folder/ }).click();
+  await page.keyboard.type("web");
+  await expect(page.getByPlaceholder("Search folders")).toHaveValue("web");
   await page.getByRole("menuitem", { name: /^website/ }).click();
 
   await expect(main.getByRole("button", { name: "Project folder: website" })).toBeVisible();
