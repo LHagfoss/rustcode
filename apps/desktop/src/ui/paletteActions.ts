@@ -564,22 +564,13 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
     {
       id: "settled-open",
       label: "Open settled threads",
-      detail: "Jump to the Settled shelf",
+      detail: "Search settled threads in the sidebar",
       icon: Archive,
       words: "done archive shelf",
       disabled: hasSettled(s, now) ? undefined : "No settled threads",
       run: () => {
         if (useApp.getState().sidebarHidden) toggleSidebar();
         writePref(shelfKey("settled"), true);
-        // The shelf unfolds with the list's motion: scroll to it once it is drawn.
-        setTimeout(
-          () =>
-            // `?.()` too: a test may have swapped in a document without one by the time it fires.
-            globalThis.document
-              ?.querySelector?.('[data-shelf="settled"]')
-              ?.scrollIntoView({ block: "start", behavior: "smooth" }),
-          220,
-        );
       },
     },
     ...(open

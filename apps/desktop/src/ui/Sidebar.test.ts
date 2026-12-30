@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
 import { sidebarIdle } from "../state/thread";
+import { settledResults } from "./SettledPanel";
 import { placeSidebarThread, sidebarShelfOpen } from "./Sidebar";
 
 const DAY = 86_400_000;
@@ -73,4 +74,18 @@ test("remote standalone threads follow the working, snoozed and settled shelves"
   expect(place(row, { layout: "shelf", working: true }).section).toBe("working");
   expect(place(row, { layout: "shelf", working: true, snoozed: true }).section).toBe("snoozed");
   expect(place({ ...row, status: "done" }).section).toBe("settled");
+});
+
+test("Settled searches and sorts the full project before pagination without changing the saved order", () => {
+  const rows = Array.from({ length: 13 }, (_, n) => ({
+    id: String(n),
+    title: n >= 10 ? "Release" : "Other",
+    cwd: n === 11 ? "/code/web" : CWD,
+    updatedAt: n,
+  }));
+  const filters = { project: CWD, query: " RELEASE ", sort: "new" };
+  expect(settledResults(rows, filters).map((row) => row.id)).toEqual(["12", "10"]);
+  expect(settledResults(rows, { ...filters, sort: "old" }).map((row) => row.id)).toEqual(["10", "12"]);
+  expect(settledResults(rows, { project: "", query: "web", sort: "" })[0]?.id).toBe("11");
+  expect(rows[0]?.id).toBe("0");
 });
