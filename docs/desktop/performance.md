@@ -215,11 +215,11 @@ pass the frame pays anyway, which is why removing the whole reveal takes
 
 So the reveal is real but small: under 5 % relative, inside the spread of
 back-to-back runs, and under the 15 % a fix would need to be worth its
-risk. It stays as it is, with no setting and no disabled path. The bigger
-share is the reply's own words being written, styled and painted every
-frame, not the pinning of their animation; a later round that wants those
-points has to come at the streamed block's style and paint, not at
-`pinReveal`.
+risk. That run used small chunks. For larger bursts, adjacent words in
+the same text node that share a start time now share one animation. For
+example, 160 words arriving together use 11 spans because the delay stops
+increasing after 180 ms. To compare with the block fade alone, turn off
+**Settings → Appearance → Effects & layout → Animate streaming text**.
 
 ### Native frame rate
 
