@@ -82,6 +82,7 @@ export function SignInCard({
   signIn,
   levels,
   floating = false,
+  deadline,
 }: {
   host: string;
   /** The machine's name, shown when the card is not on that machine's page. */
@@ -90,18 +91,23 @@ export function SignInCard({
   levels: OutsideLevel[];
   /** In the window's corner, over whatever is open. */
   floating?: boolean;
+  deadline?: { expiresAt: number; now: number };
 }) {
   const [scope, setScope] = useState<OutsideScope>(signIn.scope);
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [left, setLeft] = useState(signIn.expiresIn);
+  const [inlineLeft, setLeft] = useState(signIn.expiresIn);
+  const floatingCountdown = deadline !== undefined;
   useEffect(() => {
+    if (floatingCountdown) return;
     setLeft(signIn.expiresIn);
     const timer = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
     return () => clearInterval(timer);
-  }, [signIn.expiresIn]);
+  }, [floatingCountdown, signIn.expiresIn]);
+  const left = deadline ? Math.max(0, Math.ceil((deadline.expiresAt - deadline.now) / 1000)) : inlineLeft;
 
   const answer = async (allow: boolean) => {
+    if (busy || (allow && (deadline ? Date.now() >= deadline.expiresAt : left <= 0))) return;
     setBusy(true);
     await answerOutsideSignIn(host, signIn.id, allow ? { allow: true, scope, ask } : { allow: false });
     setBusy(false);
@@ -130,9 +136,11 @@ export function SignInCard({
           <HarnessIcon id="rustcode" size={24} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold text-body text-fg">{signIn.clientName} wants to connect</div>
-          <div className="truncate text-caption text-fg-muted">
-            {machine ? `To RustCode on ${machine}` : "To RustCode on this machine"}
+          <div className="break-words font-semibold text-body text-fg">
+            {signIn.clientName} wants to connect
+          </div>
+          <div className="break-words text-caption text-fg-muted">
+            To RustCode on {machine ?? "this machine"}
             {signIn.destination ? ` · access goes to ${signIn.destination}` : ""}
           </div>
         </div>

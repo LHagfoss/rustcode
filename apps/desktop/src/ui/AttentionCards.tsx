@@ -8,6 +8,7 @@ import {
   approvalPreview,
   approvalPrompt,
   assessApproval,
+  bulkApprovalOption,
   commandOf,
   grantAllowed,
   optionScope,
@@ -127,7 +128,7 @@ function useApprovalKeys(decline?: () => void, approve?: () => void) {
  * engine offered (always-reject, "Allow all"). The active thread and its children share this order.
  *
  * A destructive call offers no grant at all, whatever the engine listed: the answers are Approve
- * once and Decline, and a digit key cannot pick the hidden ones either.
+ * once and Decline.
  */
 function useApproval(request: PermissionRequest, risk: RiskAssessment) {
   const options = useMemo(() => orderedOptions(request.options), [request.options]);
@@ -151,7 +152,7 @@ function useApproval(request: PermissionRequest, risk: RiskAssessment) {
   const other = options.filter(
     (o) => o !== decline && o !== hour && o !== always && o !== allow && (grants || !isGrant(o)),
   );
-  return { options, pick, decline, hour, always, allow, other, plan };
+  return { options, pick, decline, hour, always, allow, other, plan, grants };
 }
 
 /**
@@ -172,9 +173,16 @@ function ApprovalActions({
   keys?: boolean;
 }) {
   const { options, pick, decline, allow, hour, always, other, plan } = answers;
+  const digitKeys = keys && answers.grants;
+  const eligible = useApp((s) => {
+    const thread = s.threads[request.sessionId];
+    return pending > 1 && thread
+      ? thread.permissions.filter((p) => bulkApprovalOption(p, thread.cwd)).length
+      : 0;
+  });
   const menuAlways = always === allow ? undefined : always;
   const grants = !!hour || !!menuAlways;
-  const menu = grants || other.length > 0 || pending > 1;
+  const menu = grants || other.length > 0 || eligible > 0;
   const digit = (o: PermissionOption) => options.indexOf(o) + 1;
   return (
     <>
@@ -195,45 +203,48 @@ function ApprovalActions({
               <DropdownMenu.Item onSelect={() => pick(options.indexOf(hour))} className={menuItem}>
                 <Clock size={13} className="shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1">1 hour</span>
-                {keys && <MenuShortcut>{digit(hour)}</MenuShortcut>}
+                {digitKeys && <MenuShortcut>{digit(hour)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
             {menuAlways && (
               <DropdownMenu.Item onSelect={() => pick(options.indexOf(menuAlways))} className={menuItem}>
                 <CheckCheck size={13} className="shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1">Always allow</span>
-                {keys && <MenuShortcut>{digit(menuAlways)}</MenuShortcut>}
+                {digitKeys && <MenuShortcut>{digit(menuAlways)}</MenuShortcut>}
               </DropdownMenu.Item>
             )}
-            {grants && (other.length > 0 || pending > 1) && (
+            {grants && (other.length > 0 || eligible > 0) && (
               <DropdownMenu.Separator className={menuSeparator} />
             )}
             {other.map((o) => (
               <DropdownMenu.Item key={o.id} onSelect={() => pick(options.indexOf(o))} className={menuItem}>
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{o.name}</span>
-                {keys && <MenuShortcut>{digit(o)}</MenuShortcut>}
+                {digitKeys && <MenuShortcut>{digit(o)}</MenuShortcut>}
               </DropdownMenu.Item>
             ))}
-            {pending > 1 && (
+            {eligible > 0 && (
               <DropdownMenu.Item onSelect={() => approveAll(request.sessionId)} className={menuItem}>
-                <CheckCheck size={13} /> Allow all {pending} waiting
+                <CheckCheck size={13} />
+                {eligible === pending
+                  ? `Allow all ${eligible} waiting`
+                  : `Allow ${eligible} of ${pending} waiting`}
               </DropdownMenu.Item>
             )}
           </MenuContent>
         </DropdownMenu.Root>
       )}
       {decline && (
-        <Tooltip label={keys ? `${decline.name} (${digit(decline)})` : decline.name}>
+        <Tooltip label={digitKeys ? `${decline.name} (${digit(decline)})` : decline.name}>
           <Pill size="lg" className="min-h-9" onClick={() => pick(options.indexOf(decline))}>
             {plan ? "Keep planning" : "Deny"} {keys && <Kbd>Esc</Kbd>}
           </Pill>
         </Tooltip>
       )}
       {allow && (
-        <Tooltip label={keys ? `${allow.name} (${digit(allow)})` : allow.name}>
+        <Tooltip label={digitKeys ? `${allow.name} (${digit(allow)})` : allow.name}>
           <Pill size="lg" prominent className="min-h-9" onClick={() => pick(options.indexOf(allow))}>
             {plan ? "Build" : allow === always ? "Always allow" : "Allow once"}{" "}
-            {keys && <Kbd inverted>⏎</Kbd>}
+            {digitKeys && <Kbd inverted>⏎</Kbd>}
           </Pill>
         </Tooltip>
       )}
@@ -466,10 +477,11 @@ export function ApprovalNotice({ request, pending = 1, number = 1, keys = true, 
   const position = pending > 1 ? `${number} of ${pending}` : undefined;
   const [expanded, setExpanded] = useState(false);
   const detailId = useId();
-  useDigitKeys(keys ? options.length : 0, pick);
+  const allowShortcut = keys && answers.grants;
+  useDigitKeys(allowShortcut ? options.length : 0, pick);
   useApprovalKeys(
     keys && decline ? () => pick(options.indexOf(decline)) : undefined,
-    keys && allow ? () => pick(options.indexOf(allow)) : undefined,
+    allowShortcut && allow ? () => pick(options.indexOf(allow)) : undefined,
   );
   return (
     <section aria-label="Approval needed" data-permission-review="" className={requestCard}>

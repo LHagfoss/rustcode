@@ -21,8 +21,6 @@ import { restoreZoom } from "./lib/zoom";
 import { startDeepLinks } from "./state/deepLinks";
 import { sessionsListed } from "./state/engine";
 import { useNewProjectDialog } from "./state/newProject";
-import { forgetOutside, OUTSIDE_POLL_MS, refreshOutside, useOutside } from "./state/outside";
-import { useScopeMachines } from "./state/settingsScope";
 import { runShortcut } from "./state/shortcuts";
 import {
   closeConfirm,
@@ -40,13 +38,9 @@ import { startUpdateChecks, useUpdates } from "./state/updates";
 import { whenPrimaryWindow } from "./state/windowRole";
 import { useChatRecapWatch } from "./ui/ChatRecap";
 import { ChatView } from "./ui/ChatView";
-import { useIconEditor } from "./ui/projectIcons";
-
-const ConnectRequests = lazy(() =>
-  import("./ui/ConnectRequests").then((m) => ({ default: m.ConnectRequests })),
-);
-
+import { ConnectionQueueProvider, ConnectionQueueSlot } from "./ui/ConnectionQueueHost";
 import { useLightboxOpen } from "./ui/lightboxState";
+import { useIconEditor } from "./ui/projectIcons";
 
 const Lightbox = lazy(() => import("./ui/Lightbox").then((m) => ({ default: m.Lightbox })));
 
@@ -89,9 +83,6 @@ const NewProjectDialogHost = lazy(() =>
   import("./ui/NewProjectDialog").then((m) => ({ default: m.NewProjectDialogHost })),
 );
 const ReleasePanel = lazy(() => import("./ui/WhatsNewCard").then((m) => ({ default: m.ReleasePanel })));
-const OutsideApprovals = lazy(() =>
-  import("./ui/OutsideApprovals").then((m) => ({ default: m.OutsideApprovals })),
-);
 
 /**
  * Paints the appearance on :root (lib/themes.ts) whenever the mode, the picked
@@ -292,39 +283,15 @@ function useCrashReportNotice() {
   }, [ready, configured, onboarding]);
 }
 
-function OutsideApprovalsHost() {
-  const engine = useApp((s) => s.engine.phase);
-  const machines = useScopeMachines();
-  const byHost = useOutside((s) => s.byHost);
-  const hosts = machines
-    .filter((m) => m.online)
-    .map((m) => m.host)
-    .join("\u0000");
-  const waiting = Object.values(byHost).some((s) => s.pending.length > 0 || s.signIns.length > 0);
-
-  useEffect(() => {
-    if (engine !== "ready") return;
-    const list = hosts.split("\u0000");
-    for (const host of Object.keys(useOutside.getState().byHost)) {
-      if (!list.includes(host)) forgetOutside(host);
-    }
-    const ask = () => {
-      for (const host of list) void refreshOutside(host);
-    };
-    ask();
-    const timer = setInterval(ask, waiting ? OUTSIDE_POLL_MS : 30_000);
-    return () => clearInterval(timer);
-  }, [engine, hosts, waiting]);
-
-  if (!waiting) return null;
+export function App() {
   return (
-    <Suspense fallback={null}>
-      <OutsideApprovals />
-    </Suspense>
+    <ConnectionQueueProvider>
+      <AppLayout />
+    </ConnectionQueueProvider>
   );
 }
 
-export function App() {
+function AppLayout() {
   useEffect(() => startDeepLinks(), []);
   useTheme();
   useFocusReturn();
@@ -359,7 +326,11 @@ export function App() {
   const release = useUpdates((s) => (s.whatsNew?.requested ? s.whatsNew : null));
   const view = useApp((s) => s.view);
   const granting = useApp((s) => !!s.grant);
-  const notices = <Toaster contained={!settings} />;
+  const notices = (
+    <Toaster contained={!settings}>
+      <ConnectionQueueSlot />
+    </Toaster>
+  );
   return (
     // Every tip times itself and shares one open/close behaviour (lib/hover.ts); the provider is
     // what Radix's Tooltip and HoverCard require, and nothing here waits on it.
@@ -445,10 +416,6 @@ export function App() {
           <NewProjectDialogHost />
         </Suspense>
       )}
-      <Suspense fallback={null}>
-        <ConnectRequests />
-      </Suspense>
-      <OutsideApprovalsHost />
       <LightboxHost />
     </Tooltip.Provider>
   );

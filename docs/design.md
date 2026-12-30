@@ -803,18 +803,16 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   action), not to repeat what the screen already shows (no pin, archive,
   theme, harness-switch or steering notice); an error about a thread's turn
   stays an error card over the composer. No banners.
-- **Title row** — The sidebar shows Search and the sidebar toggle
+- **Title row** — The sidebar shows Search, Settings and the sidebar toggle
   on one line (48px on macOS, 36px elsewhere). On macOS the row starts 8px down
   to align with the main header and leaves room for the traffic lights.
-  The toggle is a 32px round button with an 18px icon, on the right on macOS
-  and the left elsewhere. Search opens the command palette (⌘K or Ctrl+K).
+  The toggle is a 32px round button with an 18px icon, on the right. Search opens the command palette (⌘K or Ctrl+K).
   Sort and filter sit beside Threads. The Settings rail keeps its close button.
   Neither rail repeats the page title. When the sidebar is hidden, the main header
   shows the toggle and Settings.
   The Settings gear shows an amber dot while a paired machine is disconnected.
-  The sidebar footer holds Settings, Pull requests, Issues, Statistics and
-  the installed app version beside the update button (`ui/SidebarFooter.tsx`).
-  Settings › About also shows the version.
+  The sidebar shows an update card at the bottom when a release is available.
+  Settings › About shows the installed version and lets you check manually.
 - **Sidebar sections:** one Threads list, always open, under Pinned when
   anything is pinned, then the Snoozed and Settled shelves at the foot, each a one-line header with
   its count and a chevron that folds it. Pinned has no heading. Every shelf folds on its own and the choice is kept per shelf

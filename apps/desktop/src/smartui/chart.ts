@@ -1,13 +1,21 @@
-// Chart.js 4.5.1 (MIT, Chart.js Contributors; node_modules/chart.js/LICENSE.md),
+// Chart.js (MIT, Chart.js Contributors; node_modules/chart.js/LICENSE.md),
 // loaded only when a block names `rustcode-lib:chart.js`, and inlined into
-// that page. Nothing is fetched at run time: Vite bundles the file as text.
+// that page. Vite ships the source as a local asset.
 
-let loading: Promise<string> | null = null;
+import chartUrl from "../../node_modules/chart.js/dist/chart.umd.min.js?url&no-inline";
+
+let loading: Promise<string> | undefined;
 
 export function chartSource(): Promise<string> {
-  loading ??= import("../../node_modules/chart.js/dist/chart.umd.min.js?raw").then((m) =>
-    // The source map comment would point at a file the page cannot load.
-    m.default.replace(/\/\/# sourceMappingURL=\S+\s*$/, ""),
-  );
+  loading ??= fetch(chartUrl)
+    .then(async (response) => {
+      if (!response.ok) throw new Error("The Chart.js asset is unavailable.");
+      // The source map comment would point at a file the page cannot load.
+      return (await response.text()).replace(/\/\/# sourceMappingURL=\S+\s*$/, "");
+    })
+    .catch((error) => {
+      loading = undefined;
+      throw error;
+    });
   return loading;
 }

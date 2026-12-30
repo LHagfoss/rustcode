@@ -27,9 +27,10 @@ interface OutsideState {
   /** Each machine's last answer, keyed by host (`""` is this computer). */
   byHost: Record<string, OutsideStatus>;
   errors: Record<string, string>;
+  readAt: Record<string, number>;
 }
 
-export const useOutside = create<OutsideState>(() => ({ byHost: {}, errors: {} }));
+export const useOutside = create<OutsideState>(() => ({ byHost: {}, errors: {}, readAt: {} }));
 
 export function useOutsideCallCount() {
   return useOutside((s) => Object.values(s.byHost).reduce((sum, host) => sum + host.pending.length, 0));
@@ -49,7 +50,11 @@ export function refreshOutside(host: string = LOCAL_HOST): Promise<OutsideStatus
       useOutside.setState((s) => {
         const errors = { ...s.errors };
         delete errors[host];
-        return { byHost: { ...s.byHost, [host]: status }, errors };
+        return {
+          byHost: { ...s.byHost, [host]: status },
+          readAt: { ...s.readAt, [host]: Date.now() },
+          errors,
+        };
       });
       return status;
     } catch (error) {
@@ -69,7 +74,9 @@ export function forgetOutside(host: string) {
     if (!(host in s.byHost)) return s;
     const byHost = { ...s.byHost };
     delete byHost[host];
-    return { byHost };
+    const readAt = { ...s.readAt };
+    delete readAt[host];
+    return { byHost, readAt };
   });
 }
 
