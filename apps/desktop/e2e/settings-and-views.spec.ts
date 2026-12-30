@@ -60,6 +60,42 @@ test("renders a lazy-loaded Smart UI table view in a sandboxed frame and switche
   }).toPass();
 });
 
+test.describe("Chart.js asset recovery", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("a failed chart keeps the answer readable and retries the library load", async ({ page }) => {
+    await page.route(/\/chart\.umd\.min[^/]*\.js(?:\?.*)?$/, (route) => route.abort(), { times: 1 });
+    await sendAndApprove(page, "show trend");
+
+    const chart = page.getByRole("group", { name: "Failures this week" });
+    const retry = chart.getByRole("button", { name: "Retry" });
+    const details = chart.getByText("Technical details", { exact: true });
+    const source = chart.locator("pre");
+    await expect(retry).toBeVisible();
+    await expect(
+      page.getByText("Failures fell to zero after Thursday's fixture fix.", { exact: true }),
+    ).toBeVisible();
+    await expect(details).toBeVisible();
+    await expect(source).toBeHidden();
+    await details.click();
+    await expect(source).toBeVisible();
+    await details.click();
+    await retry.click();
+    const canvas = chart.frameLocator("iframe").getByRole("img", { name: "Runs and failures per day" });
+    await expect(canvas).toBeVisible();
+    await expect
+      .poll(() =>
+        canvas.evaluate((el) => {
+          const view = el.ownerDocument.defaultView as
+            | (Window & { Chart?: { getChart: (canvas: Element) => unknown } })
+            | null;
+          return Boolean(view?.Chart?.getChart(el));
+        }),
+      )
+      .toBe(true);
+  });
+});
+
 test("opening a report disclosure keeps its heading in place until Latest is pressed", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await sendAndApprove(page, "show kit");
