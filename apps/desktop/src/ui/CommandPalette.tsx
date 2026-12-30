@@ -353,6 +353,17 @@ export function baseActions(): PaletteAction[] {
         ]
       : []),
     {
+      id: "model-viewer",
+      label: "Open 3D Design",
+      icon: PanelRight,
+      words: "model CAD STL Open Maker live preview side panel",
+      disabled: s.selectedId ? undefined : "Select a thread",
+      run: () => {
+        setView({ kind: "chat" });
+        showPanel("model");
+      },
+    },
+    {
       id: "details",
       label: "Thread details",
       icon: PanelRight,

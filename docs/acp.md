@@ -599,3 +599,17 @@ positive version, returning title, versions, version metadata and base64 STL
 data. Resize takes those identifiers and sizes and returns a new version.
 Export takes the identifiers and a format (stl, step or 3mf) and returns base64
 data. The desktop uses the thread's host for model requests.
+
+An authenticated thread can request a viewer with `manage_capabilities`,
+kind `plugin`, name `3d-design`, action `show` and `arguments.view` set to
+`panel` or `inline`. Optional `arguments.design` and `arguments.version` must
+be supplied together. This does not install or enable the plugin.
+
+The engine sends `_rustcode/model/changed` to clients attached to that thread.
+`sessionId` comes from the authenticated session. `event` is `panel` or
+`inline` for explicit requests, `building` while drawing or resizing, `saved`
+after a revision is available, or `unavailable` if no revision was returned.
+`source` is null or a design ID, one space and a positive version. Only a
+request for the selected thread opens a view. Clients fetch the geometry
+with preview. Notifications are transient and final replies retain the
+`rustcode-3d` block for history.

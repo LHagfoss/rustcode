@@ -122,7 +122,7 @@ impl Worker {
             .collect();
         if action == "tools" {
             return Ok(
-                json!({"tools":tools,"workflow":"Use action call with tool and arguments. Read how_to_draw once, draw, look, check, then show the returned rustcode-3d fence. Use resize for size changes. Do not open a window."}),
+                json!({"tools":tools,"workflow":"Use action call with tool and arguments. Read how_to_draw once, draw, look, check, then show the returned rustcode-3d fence. Use resize for size changes. If asked to open a live view, use action show with arguments {view: panel or inline} before drawing. Add design and version inside arguments to show an existing revision. Save intermediate versions during live work. Include the final fence for saved history."}),
             );
         }
         let (tool, parameters) = if action == "resize" {
@@ -164,6 +164,7 @@ impl Worker {
             && let Ok(v) = serde_json::from_str::<Value>(data)
             && let Some(n) = v["version"].as_u64()
         {
+            answer["design"] = json!(id);
             answer["version"] = json!(n);
             answer["preview"] = json!(format!(
                 "Show this exact block in your reply:\n```rustcode-3d\n{id} {n}\n```"

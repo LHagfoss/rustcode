@@ -247,7 +247,7 @@ export interface AppState {
   /** The engine learned a different Smart UI setting at initialize: a restart applies the new one. */
   smartUiPending: boolean;
   /** The panel on the right of the chat. */
-  panel: "details" | "changes" | "pulls" | "issues" | "preview" | "simulator" | "peek" | null;
+  panel: "details" | "changes" | "pulls" | "issues" | "preview" | "simulator" | "model" | "peek" | null;
   /** Whether Thread info is expanded into the full docked panel instead of the compact floating card. */
   detailsDocked: boolean;
   /** Whether the chat column has room for the compact Thread info card beside its lane. */
@@ -480,6 +480,7 @@ export const PANELS: readonly PanelKind[] = [
   "issues",
   "preview",
   "simulator",
+  "model",
   "peek",
 ];
 

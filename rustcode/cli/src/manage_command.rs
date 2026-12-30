@@ -188,6 +188,21 @@ fn toggle(kind: &str, name: &str, enabled: bool) -> Op {
 }
 
 pub async fn capability(op: Op, json: bool) -> Result<(), String> {
+    if let Op::Plugin(params) = &op
+        && params["action"] == "call"
+        && let Ok(bridge) = rustcode::cli_bridge::Bridge::from_env()
+    {
+        let mut args = params.clone();
+        args["kind"] = serde_json::json!("plugin");
+        let answer = bridge
+            .call(rustcode::manage::MANAGE_CAPABILITIES, args)
+            .await;
+        if !answer.success {
+            return Err(answer.content);
+        }
+        println!("{}", answer.content);
+        return Ok(());
+    }
     let (answer, via) = rustcode::manage::capabilities::cli(&op).await?;
     if json {
         return print_json(&answer);

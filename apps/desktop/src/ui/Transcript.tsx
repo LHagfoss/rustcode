@@ -2,6 +2,7 @@ import { type ThreadAction, threadActions } from "../state/transcriptDelegates";
 import { ActivityList, LiveThoughtRow } from "./LiveStep";
 import { compactTurn, listActivityRuns, liveToolCount, startsTurn } from "./liveTurn";
 import { NoticeShell } from "./NoticeShell";
+import { LiveModel } from "./ReplySegments";
 import { StatusGroupRow } from "./StatusGroupRow";
 import { RowMark } from "./TranscriptParts";
 // The virtualized transcript. Rows are measured as they render; the view
@@ -1419,6 +1420,7 @@ function TranscriptInner({
                   </div>
                 );
               })}
+              {liveTail && active && !peek && <LiveModel threadId={thread.id} />}
             </div>
           </div>
           {attempts?.length ? (

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo } from "react";
 import { splitReply } from "../smartui/splitReply";
+import { useModels } from "../state/models";
 import { useApp } from "../state/store";
 import { ChevronRight } from "./icons";
 import { Markdown } from "./Markdown";
@@ -91,5 +92,21 @@ export function ReplySegments({
         ),
       )}
     </div>
+  );
+}
+
+const InlineModel = lazy(() => import("./ModelView").then((m) => ({ default: m.InlineModel })));
+
+export function LiveModel({ threadId }: { threadId: string }) {
+  const turn = useApp((s) => s.threads[threadId]?.turn?.startedAt);
+  const visible = useModels((s) => {
+    const view = s.threads.get(threadId);
+    return view?.inline && view.turn === turn;
+  });
+  if (!visible) return null;
+  return (
+    <Suspense fallback={null}>
+      <InlineModel threadId={threadId} />
+    </Suspense>
   );
 }

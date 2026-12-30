@@ -1,5 +1,6 @@
 mod install;
 mod maker;
+pub(crate) mod views;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 const FOLDER: &str = "open-maker-0.2.0";
 pub const ID: &str = "3d-design";
 pub const ACTIONS: &[&str] = &[
-    "list", "enable", "disable", "repair", "remove", "tools", "call",
+    "list", "enable", "disable", "repair", "remove", "tools", "call", "show",
 ];
 static WORKER: Mutex<Option<maker::Worker>> = Mutex::const_new(None);
 

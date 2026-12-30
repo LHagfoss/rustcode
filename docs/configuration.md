@@ -833,7 +833,7 @@ with Landlock. A failed setup leaves the previous installation selected.
 
 The thread uses the current harness. With the RustCode tool bridge enabled,
 agents use `manage_capabilities` with `kind: "plugin"`, `name: "3d-design"`
-and actions `list`, `enable`, `tools` and `call`. The plugin supplies the drawing
+and actions `list`, `enable`, `tools`, `show` and `call`. The plugin supplies the drawing
 instructions and tool schemas on demand. The built-in harness has a short
 3d-design skill and the CLI. Visual inspection requires image support.
 Once enabled, threads on that machine can read and change the shared plugin
@@ -845,6 +845,16 @@ use the zoom buttons to inspect the model. Change dimensions on the latest
 version to save a revision. The viewer shows STL geometry in the theme accent.
 Inline models and exports are limited to 8 MiB each. Other clients can read
 the reference as text.
+
+Ask “Open 3D Design in the side panel before you start” or “Show it live
+in chat”. You can also choose **Open 3D Design** in the command palette or
+dock a model from a reply. The live view updates on each saved revision.
+Click **Live** to pause or select an older version. **Follow** catches up.
+Use **Adjust** to toggle the grid and edit exposed dimensions, then **Save
+new version** to rebuild. **Ask** puts a version reference in the composer.
+The side panel has its own prompt field that sends to the same thread or
+queues while it is busy. Closing the panel leaves the model in chat once
+the agent includes the saved reference.
 
 Disable stops the worker. Uninstall removes the downloaded runtime. Both
 preserve saved models under the RustCode config directory in

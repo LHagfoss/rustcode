@@ -197,3 +197,8 @@ drawing, `repair` to reinstall, `disable` to stop it or `remove` to uninstall.
 See [3D Design](configuration.md#plugins-and-3d-design) for requirements.
 `rc plugins tools 3d-design` lists the enabled plugin's tools.
 `rc plugins call 3d-design list_designs '{}'` lists its designs.
+With a thread bridge, use
+`rc tools call manage_capabilities '{"kind":"plugin","action":"show","name":"3d-design","arguments":{"view":"panel"}}'`
+before drawing. Use `inline` for chat. In that thread, `rc plugins call`
+reports drawing and resize milestones to the attached desktop. Standalone
+calls have no thread to update.

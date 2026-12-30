@@ -1,3 +1,5 @@
+import { modelEvent } from "./models";
+import { setPanel, showPanel } from "./viewActions";
 /**
  * Inbound ACP message dispatch: session updates, turn phase, activity,
  * permission requests, and orchestration calls. Split out of `state/store.ts`.
@@ -227,6 +229,16 @@ export async function handleInbound(
       // A sign-in or a call now waits for the owner on that machine, or no longer does.
       else if (message.method === "_rustcode/outside/changed")
         void import("./outside").then((outside) => outside.refreshOutside(host));
+      else if (message.method === "_rustcode/model/changed")
+        modelEvent(
+          message.params,
+          get().selectedId,
+          (mode) => {
+            if (mode === "panel") showPanel("model");
+            else if (get().panel === "model") setPanel(null);
+          },
+          get().threads[str(message.params.sessionId) ?? ""]?.turn?.startedAt,
+        );
       else if (message.method === "_rustcode/browser/frame")
         void import("./browserPreview").then((bp) => bp.onBrowserFrameNotification(message.params, host));
       else if (message.method === "_rustcode/simulator/frame")

@@ -36,9 +36,10 @@ import { observeSize } from "../lib/resize";
 import { motionAllowed } from "../lib/sendFlight";
 import { readStorage, writeStorage } from "../lib/storage";
 import { setBrowserPreviewWide, useBrowserPreview } from "../state/browserPreview";
+import { useModels } from "../state/models";
 import { floatDetails, isDockedPanel, setPanel, showPanel, useApp } from "../state/store";
 import { enterPanelSheet, infoCollapsed, PANEL_SHEET_AT } from "../state/viewActions";
-import { CircleDot, GitPullRequest, Globe, Info, Smartphone } from "./icons";
+import { Box, CircleDot, GitPullRequest, Globe, Info, Smartphone } from "./icons";
 import { GitCompareArrows, MessagesSquare, Minimize2 } from "./iconsExtra";
 import { HEADER_HEIGHT } from "./MainHeader";
 import { type PanelKind, type PanelTab, PanelTabs } from "./PanelTabs";
@@ -54,6 +55,7 @@ const IssuesPanel = lazy(() => import("./IssuesPanel").then((m) => ({ default: m
 const BrowserPreviewPanel = lazy(() =>
   import("./BrowserPreviewPanel").then((m) => ({ default: m.BrowserPreviewPanel })),
 );
+const ModelPanel = lazy(() => import("./ModelView").then((m) => ({ default: m.ModelPanel })));
 const SimulatorPanel = lazy(() => import("./SimulatorPanel").then((m) => ({ default: m.SimulatorPanel })));
 
 type Kind = PanelKind;
@@ -264,6 +266,7 @@ export const RightPanel = memo(function RightPanel() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const selected = useApp((s) => s.selectedId);
+  const hasModel = useModels((s) => selected && s.threads.has(selected));
   const floating = useBrowserPreview((s) => selected && s.byThread[selected]?.floating);
   const previewWide = useBrowserPreview((s) => s.wide);
   const wide = kind === "preview" && previewWide && !sheet;
@@ -422,6 +425,7 @@ export const RightPanel = memo(function RightPanel() {
     { kind: "issues", label: "Issues", icon: CircleDot },
     { kind: "preview", label: "Preview", icon: Globe },
     { kind: "simulator", label: "Simulator", icon: Smartphone },
+    ...(kind === "model" || hasModel ? [{ kind: "model" as const, label: "3D Design", icon: Box }] : []),
     ...(kind === "peek"
       ? [{ kind: "peek" as const, label: peekIsSideChat ? "Side chat" : "Thread", icon: MessagesSquare }]
       : []),
@@ -472,6 +476,7 @@ export const RightPanel = memo(function RightPanel() {
           {kind === "pulls" && <PullsPanel />}
           {kind === "issues" && <IssuesPanel />}
           {kind === "preview" && <BrowserPreviewPanel key={selected} />}
+          {kind === "model" && <ModelPanel key={selected} threadId={selected ?? undefined} />}
           {kind === "simulator" && <SimulatorPanel />}
           {kind === "peek" && <ThreadPeek />}
         </Suspense>

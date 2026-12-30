@@ -1958,8 +1958,8 @@ pub const MANAGE_SETTINGS: Tool = Tool {
 
 pub const MANAGE_CAPABILITIES: Tool = Tool {
     name: crate::manage::MANAGE_CAPABILITIES,
-    description: "Manage plugins, skills, MCP servers, default harness and theme. Change settings only on request, never edit config. For 3D objects, CAD or STL use kind plugin, name 3d-design. List first, request enable if off, then tools for instructions.",
-    arguments: r#"{"kind":"plugin|skill|mcp|harness|theme","action":"list|enable|disable|restart|default|set|repair|remove|tools|call","name":"optional","model":"optional","effort":"optional"}"#,
+    description: "Manage plugins, skills, MCP servers, default harness and theme. Change settings only on request, never edit config. For 3D objects, CAD or STL use kind plugin, name 3d-design. List first, request enable if off, then tools for instructions. Use show for a requested side panel.",
+    arguments: r#"{"kind":"plugin|skill|mcp|harness|theme","action":"list|enable|disable|restart|default|set|repair|remove|tools|call|show","name":"optional","model":"optional","effort":"optional"}"#,
     handler: ask_user_question_unavailable,
     requires_confirmation: false,
     schema: crate::manage::capabilities::schema,

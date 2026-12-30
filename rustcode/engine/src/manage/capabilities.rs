@@ -32,8 +32,8 @@ pub fn schema() -> Value {
             "kind": {"type": "string", "enum": KINDS},
             "action": {
                 "type": "string",
-                "enum": ["list", "enable", "disable", "restart", "default", "set", "create", "repair", "remove", "tools", "call"],
-                "description": "List any kind. Enable/disable plugin, skill or MCP. Restart MCP, set theme, default harness or create skill. Plugin enable asks to install. Use call with tool and arguments. Repair/remove only on request."
+                "enum": ["list", "enable", "disable", "restart", "default", "set", "create", "repair", "remove", "tools", "call", "show"],
+                "description": "List any kind. Enable/disable plugin, skill or MCP. Restart MCP, set theme, default harness or create skill. Plugin enable asks to install. Use call with tool and arguments. For a live 3D view, show before drawing with arguments.view panel or inline. Repair/remove only on request."
             },
             "tool": {"type": "string"},
             "arguments": {"type": "object"},
