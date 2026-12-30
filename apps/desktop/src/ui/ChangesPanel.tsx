@@ -20,6 +20,7 @@ import {
   stageKindOf,
 } from "../state/gitActions";
 import { changesOn } from "../state/machineChanges";
+import { createPanelMemory, usePanelMemory } from "../state/panelMemory";
 import { usePref } from "../state/sidebarPrefs";
 import { errorText, request, setView, toast, useApp } from "../state/store";
 import { isRunning } from "../state/thread";
@@ -221,6 +222,9 @@ function FileSection({
   );
 }
 
+const emptyExpanded: ReadonlySet<string> = new Set();
+const expandedFiles = createPanelMemory<ReadonlySet<string>>();
+
 export function ChangesPanel() {
   const cwd = useApp((s) => (s.selectedId ? s.threads[s.selectedId]?.cwd : undefined) ?? s.projectCwd);
   const running = useApp((s) => (s.selectedId ? isRunning(s.threads[s.selectedId]) : false));
@@ -232,7 +236,7 @@ export function ChangesPanel() {
   const [gitRead, refreshGit, applyGitState] = useGitState(local ? cwd : undefined, running);
   const [stagingBusy, setStagingBusy] = useState(false);
   const [wrap, setWrap] = usePref("rustcode.changes.wrap", true);
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [expanded, setExpanded] = usePanelMemory(expandedFiles, place ?? "", emptyExpanded);
   // What was read, and for which folder: an answer for another thread's folder
   // is not drawn with this thread's name, even for the frame before it is
   // dropped.
@@ -300,7 +304,6 @@ export function ChangesPanel() {
     folder.current = place;
     asks.current.drop();
     setLoading(false);
-    setExpanded(new Set());
   }, [place]);
 
   // Reload on open, on a folder change, and when a turn ends.
@@ -333,14 +336,17 @@ export function ChangesPanel() {
 
   const handleStage = useCallback((path: string) => void runStage("stage", [path]), [runStage]);
   const handleUnstage = useCallback((path: string) => void runStage("unstage", [path]), [runStage]);
-  const toggleFile = useCallback((key: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
+  const toggleFile = useCallback(
+    (key: string) => {
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
+    },
+    [setExpanded],
+  );
   const allFileKeys = useMemo(
     () => [
       ...(canStage ? groups.staged.map((f) => `staged:${f.path}`) : []),
@@ -351,7 +357,7 @@ export function ChangesPanel() {
   const allExpanded = allFileKeys.length > 0 && allFileKeys.every((key) => expanded.has(key));
   const toggleAllFiles = useCallback(() => {
     setExpanded(allExpanded ? new Set() : new Set(allFileKeys));
-  }, [allExpanded, allFileKeys]);
+  }, [allExpanded, allFileKeys, setExpanded]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

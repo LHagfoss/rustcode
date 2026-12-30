@@ -422,6 +422,11 @@ export function optionScope(option: PermissionOption): GrantScope {
   return "other";
 }
 
+export function bulkApprovalOption(request: PermissionRequest, project: string) {
+  if (request.question || request.secret || !grantAllowed(assessApproval(request, project))) return;
+  return request.options.find((option) => optionScope(option) === "once");
+}
+
 /** What a scope says in a line: "once", "1 hour", "always". */
 export function scopeLabel(scope: GrantScope): string {
   if (scope === "hour") return "1 hour";

@@ -91,7 +91,6 @@ import { RemoteThreadIndicator } from "./RemoteThreadIndicator";
 import { RollingNumber } from "./RollingNumber";
 import { ThreadTitle } from "./ThreadTitle";
 import { ThreadInfoNavigation } from "./threadInfo/ThreadInfoNavigation";
-import { ThreadQuota } from "./threadInfo/ThreadQuota";
 
 const loadTranscript = () => import("./Transcript");
 
@@ -243,7 +242,6 @@ const Header = memo(function Header({
     const Button = HEADER_BUTTONS[id].Button;
     return <Button key={id} thread={thread} />;
   });
-  if (thread && !pending) right.unshift(<ThreadQuota key="quota" threadId={thread.id} />);
   return (
     <MainHeader
       // Glass like every header; over a new thread's banner a lighter tint, so the picture shows.

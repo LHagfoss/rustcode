@@ -1218,7 +1218,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             Drop folders to add them as projects
           </div>
         )}
-        <SidebarTitlebar mac={mac} hidden={hidden} toolbar={toolbarOn} />
+        <SidebarTitlebar hidden={hidden} toolbar={toolbarOn} />
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div className="relative flex min-h-0 flex-1 flex-col" inert={settingsOpen} data-glide-group>
             {toolbarOn && <ProjectFilterChip />}

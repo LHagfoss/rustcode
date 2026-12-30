@@ -472,7 +472,7 @@
 23 apps/desktop/src/ui/ComposerDrawer.tsx
 23 apps/desktop/src/ui/ComposerFooter.tsx
 1 apps/desktop/src/ui/ComputerUseGroup.tsx
-9 apps/desktop/src/ui/ConnectRequests.tsx
+7 apps/desktop/src/ui/ConnectRequests.tsx
 6 apps/desktop/src/ui/DelegatePresets.tsx
 3 apps/desktop/src/ui/DelegateStatus.tsx
 17 apps/desktop/src/ui/DelegateTree.tsx
@@ -516,7 +516,6 @@
 64 apps/desktop/src/ui/ModelPicker.tsx
 19 apps/desktop/src/ui/NewThreadBanner.tsx
 13 apps/desktop/src/ui/OutsideAgentsPage.tsx
-8 apps/desktop/src/ui/OutsideApprovals.tsx
 5 apps/desktop/src/ui/OutsideSignIn.tsx
 5 apps/desktop/src/ui/PasteChip.tsx
 5 apps/desktop/src/ui/PermissionsPage.tsx
@@ -526,7 +525,7 @@
 3 apps/desktop/src/ui/ProjectMark.tsx
 20 apps/desktop/src/ui/ProjectPicker.tsx
 13 apps/desktop/src/ui/PullDiff.tsx
-20 apps/desktop/src/ui/PullRequests.tsx
+19 apps/desktop/src/ui/PullRequests.tsx
 18 apps/desktop/src/ui/QueuedMessages.tsx
 4 apps/desktop/src/ui/Recover.tsx
 16 apps/desktop/src/ui/RemoteAccessPage.tsx

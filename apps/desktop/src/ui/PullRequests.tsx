@@ -22,6 +22,15 @@ import { opRunning, useOp } from "../lib/op";
 import { count } from "../lib/plural";
 import { type FeedbackItem, feedbackItems, feedbackLocation, keepSelected } from "../lib/reviewFeedback";
 import {
+  compactReviewDraft,
+  compactReviewOrigin,
+  moveCompactReview,
+  postCompactReview,
+  usePostingCompactReview,
+} from "../state/compactReview";
+import { requestOn } from "../state/hostMachines";
+import { createPanelMemory, usePanelMemory } from "../state/panelMemory";
+import {
   advisoryCheck,
   cancelMerge,
   checkName,
@@ -34,7 +43,10 @@ import {
   PULL_LIMIT,
   type PullListState,
   prefetchPullDetail,
+  pullDetail,
+  pullDetailError,
   pullScope,
+  readPullDetail,
   readPullList,
   usePullDetail,
   usePullList,
@@ -47,6 +59,7 @@ import {
   openComments,
   pullThreadMessage,
 } from "../state/pullThread";
+import { EMPTY_DRAFT, setReviewDraft, updateReviewDrafts, useReviewDrafts } from "../state/reviewDrafts";
 import {
   openSettings,
   request,
@@ -155,29 +168,67 @@ function ErrorView({ error }: { error: PullError }) {
   );
 }
 
-function ReviewForm({ cwd, pull, onDone }: { cwd: string; pull: PullRequest; onDone: () => void }) {
-  const [event, setEvent] = useState<"COMMENT" | "APPROVE" | "REQUEST_CHANGES">("COMMENT");
-  const [body, setBody] = useState("");
-  const [posting, runPost] = useOp();
-  const busy = opRunning(posting);
+function ReviewForm({
+  cwd,
+  host,
+  scope,
+  pull,
+  live,
+  review,
+  origin,
+  showDiff,
+  lookingAtDiff,
+  diffReady,
+}: {
+  cwd: string;
+  host: string;
+  scope: string;
+  pull: PullRequest;
+  live: boolean;
+  review: NonNullable<ReturnType<typeof compactReviewDraft>>;
+  origin: string;
+  showDiff: () => void;
+  lookingAtDiff: boolean;
+  diffReady: boolean;
+}) {
+  const { event, head, key, draft } = review;
+  const body = draft.note;
+  const busy = usePostingCompactReview((pending) => pending.has(origin));
   const repository = repositoryOf(pull.url);
+  const stale = head !== pull.headSha;
+  const canReview = live && Boolean(pull.headSha) && pullState(pull) === "open";
   const submit = async () => {
-    if (!repository) return;
-    await runPost(async () => {
+    if (!repository || !canReview) return;
+    await postCompactReview(origin, head, pull.headSha, async () => {
       try {
-        const result = (await request(
-          Method.pullReview,
-          { cwd, repository, number: pull.number, commitId: pull.headSha, event, body, comments: [] },
-          60_000,
-        )) as JsonObject;
-        const error = parsePullError(result);
-        if (error) toast(`${pullErrorTitle(error.code)}: ${error.message}`, "error");
-        else {
-          toast("Review posted", "success");
-          onDone();
+        await readPullDetail(scope, pull.number, { force: true });
+        const error = pullDetailError(scope, pull.number);
+        if (error) {
+          toast(`${pullErrorTitle(error.code)}: ${error.message}`, "error");
+          return false;
         }
+        const current = pullDetail(scope, pull.number);
+        if (
+          !current ||
+          current.headSha !== head ||
+          pullState(current) !== "open" ||
+          repositoryOf(current.url)?.toLowerCase() !== repository.toLowerCase()
+        )
+          return false;
+        const params = { cwd, repository, number: pull.number, commitId: head, event, body, comments: [] };
+        const result = (await (host
+          ? requestOn(host, Method.pullReview, params, 60_000)
+          : request(Method.pullReview, params, 60_000))) as JsonObject;
+        const postError = parsePullError(result);
+        if (postError) {
+          toast(`${pullErrorTitle(postError.code)}: ${postError.message}`, "error");
+          return false;
+        }
+        toast("Review posted", "success");
+        return true;
       } catch (e) {
         toast(`Could not post the review: ${e instanceof Error ? e.message : String(e)}`, "error");
+        return false;
       }
     });
   };
@@ -188,31 +239,54 @@ function ReviewForm({ cwd, pull, onDone }: { cwd: string; pull: PullRequest; onD
         <Segments
           label="Review kind"
           value={event}
-          onChange={setEvent}
+          onChange={(compactEvent) => {
+            if (!busy) setReviewDraft(key, { ...draft, compactEvent });
+          }}
           options={[
-            { value: "COMMENT", label: "Comment" },
-            { value: "APPROVE", label: "Approve" },
-            { value: "REQUEST_CHANGES", label: "Request changes" },
+            { value: "COMMENT", label: "Comment", disabled: busy },
+            { value: "APPROVE", label: "Approve", disabled: busy },
+            { value: "REQUEST_CHANGES", label: "Request changes", disabled: busy },
           ]}
         />
       </div>
       <textarea
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        disabled={busy}
+        onChange={(e) => setReviewDraft(key, { ...draft, note: e.target.value })}
         rows={4}
         placeholder="What you want to say about this pull request"
         aria-label="Review"
         {...noTextHelpers}
         className="w-full resize-y rounded-md bg-fill-subtle p-2 text-body outline-none"
       />
-      <div className="mt-2 flex items-center gap-2">
+      {stale && live && (
+        <Callout tone="warning">
+          The head changed from {head.slice(0, 7)} to {pull.headSha.slice(0, 7)}. Review the updated diff
+          before submitting.
+          <div className="mt-1 flex gap-2">
+            {lookingAtDiff ? (
+              <Pill
+                disabled={busy || !canReview || !diffReady}
+                onClick={() => updateReviewDrafts((book) => moveCompactReview(book, origin, pull.headSha))}
+              >
+                Confirm reviewed commit
+              </Pill>
+            ) : (
+              <Pill onClick={showDiff}>View updated diff</Pill>
+            )}
+          </div>
+        </Callout>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <span className="flex-1 text-caption text-fg-faint">
-          Posted as you on {repository ?? "GitHub"} at {pull.headSha.slice(0, 7)}.
+          Posted as you on {repository ?? "GitHub"} at {head.slice(0, 7)}.
         </span>
-        <Pill onClick={onDone}>Cancel</Pill>
+        <Pill disabled={busy} onClick={() => setReviewDraft(key, EMPTY_DRAFT)}>
+          Discard draft
+        </Pill>
         <Pill
           prominent
-          disabled={busy || !repository || (event !== "APPROVE" && !body.trim())}
+          disabled={busy || stale || !canReview || !repository || (event !== "APPROVE" && !body.trim())}
           onClick={() => void submit()}
         >
           {busy ? <Spinner size={12} /> : null} Submit review
@@ -459,14 +533,21 @@ function ChecksSection({ runs }: { runs: PullDetail["checkRuns"] }) {
   );
 }
 
+const pullTab = createPanelMemory<"details" | "guide" | "diff">();
+const openedPull = createPanelMemory<number | null>();
+
 function PullView({ cwd, host, number }: { cwd: string; host: string; number: number }) {
   // The row the list already read draws the header at once; the body, the
   // files and the activity come from the detail read behind it.
   const scope = pullScope(host, cwd) ?? cwd;
   const { detail, summary, error, live } = usePullDetail(scope, number);
-  const [reviewing, setReviewing] = useState(false);
+  const repository = repositoryOf(summary?.url);
+  const origin = repository ? compactReviewOrigin(host, repository, number) : "";
+  const book = useReviewDrafts((state) => state.book);
+  const review = origin ? compactReviewDraft(book, origin) : undefined;
   const [working, setWorking] = useState(false);
-  const [tab, setTab] = useState<"details" | "guide" | "diff">("details");
+  const [tab, setTab] = usePanelMemory(pullTab, origin || JSON.stringify([scope, number]), "details");
+  const [diffHead, setDiffHead] = useState<string>();
   const merges = !!summary && !host && mergeControl(summary, detail?.checkRuns).kind !== "none";
   const askAgent = (pull: PullRequest) => {
     startNewThread(cwd, host || undefined);
@@ -567,15 +648,33 @@ function PullView({ cwd, host, number }: { cwd: string; host: string; number: nu
                       icon: <MessageSquare />,
                       // A review names the head commit: it waits for a read this session.
                       disabled:
-                        reviewing || !live || !repositoryOf(summary.url) || pullState(summary) !== "open",
-                      onSelect: () => setReviewing(true),
+                        Boolean(review) ||
+                        !live ||
+                        !origin ||
+                        !summary.headSha ||
+                        pullState(summary) !== "open",
+                      onSelect: () =>
+                        updateReviewDrafts((book) => moveCompactReview(book, origin, summary.headSha)),
                     },
                   ]}
                 />
               </MenuContent>
             </DropdownMenu.Root>
           </div>
-          {reviewing && <ReviewForm cwd={cwd} pull={summary} onDone={() => setReviewing(false)} />}
+          {review && (
+            <ReviewForm
+              cwd={cwd}
+              host={host}
+              scope={scope}
+              pull={summary}
+              live={live}
+              review={review}
+              origin={origin}
+              lookingAtDiff={tab === "diff"}
+              diffReady={diffHead === summary.headSha}
+              showDiff={() => setTab("diff")}
+            />
+          )}
           {working && (
             <PullThreadSheet cwd={cwd} pull={summary} detail={detail} onClose={() => setWorking(false)} />
           )}
@@ -602,7 +701,15 @@ function PullView({ cwd, host, number }: { cwd: string; host: string; number: nu
       )}
       {tab === "diff" && summary && (
         <div className="mt-3">
-          <PullDiff cwd={cwd} scope={scope} local={!host} pull={summary} detail={detail} />
+          <PullDiff
+            key={summary.headSha}
+            onLoaded={setDiffHead}
+            cwd={cwd}
+            scope={scope}
+            local={!host}
+            pull={summary}
+            detail={detail}
+          />
         </div>
       )}
       {tab === "guide" && summary && (
@@ -751,12 +858,9 @@ export function PullsPanel() {
   const cwd = useApp((s) => (s.selectedId ? s.threads[s.selectedId]?.cwd : undefined) ?? s.projectCwd);
   const host = selectedId ? splitThreadKey(selectedId).host : "";
   const [state, setState] = useState<PullListState>("open");
-  // An open pull belongs to the project (and machine) it was opened in: another
-  // project's #N is a different pull request, so a switch goes back to the list.
+  // Remember each project’s open pull on its own machine.
   const scope = `${host}\u0000${cwd ?? ""}`;
-  const [opened, setOpened] = useState<{ scope: string; number: number } | null>(null);
-  const viewing = opened?.scope === scope ? opened.number : null;
-  const setViewing = (number: number | null) => setOpened(number === null ? null : { scope, number });
+  const [viewing, setViewing] = usePanelMemory(openedPull, scope, null);
   // The panel paints the last answer for this state at once and refreshes
   // behind it; the skeleton is only for a first read with nothing saved.
   const source = pullScope(host, cwd);
@@ -768,8 +872,12 @@ export function PullsPanel() {
   const reload = useCallback(() => {
     if (!source) return;
     setAsked(true);
-    void readPullList(source, state, { limit: PULL_LIMIT, force: true }).finally(() => setAsked(false));
-  }, [source, state]);
+    const read =
+      viewing === null
+        ? readPullList(source, state, { limit: PULL_LIMIT, force: true })
+        : readPullDetail(source, viewing, { force: true });
+    void read.finally(() => setAsked(false));
+  }, [source, state, viewing]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
