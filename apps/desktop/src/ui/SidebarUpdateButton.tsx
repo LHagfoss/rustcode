@@ -1,10 +1,9 @@
 import { ContextMenu as RadixContextMenu } from "radix-ui";
 import { openExternal } from "../lib/native";
-import { canUpdate, type UpdateChannel, type UpdateInfo } from "../lib/updater";
+import type { UpdateChannel, UpdateInfo } from "../lib/updater";
 import { toast, useApp } from "../state/store";
 import {
   busyThreads,
-  checkNow,
   installNow,
   installNowLabel,
   installProgress,
@@ -17,13 +16,13 @@ import {
   useUpdates,
   waitingReason,
 } from "../state/updates";
-import { Download, RefreshCw, RotateCw } from "./icons";
+import { Download, RotateCw } from "./icons";
 import { ContextMenuSurface, cx, menuItem, Tooltip } from "./primitives";
 
 const RING_RADIUS = 14;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-export type SidebarUpdatePhase = "idle" | "checking" | "available" | "waiting" | "installing" | "failed";
+export type SidebarUpdatePhase = "available" | "waiting" | "installing" | "failed";
 
 export interface SidebarUpdateView {
   phase: SidebarUpdatePhase;
@@ -38,25 +37,17 @@ export interface SidebarUpdateView {
 export function resolveUpdateButtonView({
   info,
   channel,
-  checking,
-  checkError,
   install,
   busy,
   resume,
-  canCheck,
 }: {
   info: UpdateInfo | null;
   channel: UpdateChannel;
-  checking: boolean;
-  checkError: string | null;
   install: UpdateInstall;
   busy: string | null;
   resume: boolean;
-  canCheck: boolean;
 }): SidebarUpdateView | null {
   const hasOffer = !!info?.latest && !info.development && offersUpdate(info, channel);
-  const allowCheck = canCheck && !info?.development;
-  if (!hasOffer && !allowCheck && !checking) return null;
 
   const beta = !!info?.latest && isPrerelease(info.latest);
 
@@ -105,25 +96,7 @@ export function resolveUpdateButtonView({
     };
   }
 
-  if (checking) {
-    return {
-      phase: "checking",
-      label: "Checking for updates…",
-      tooltip: "Checking for updates…",
-      disabled: true,
-      beta: false,
-      fraction: undefined,
-    };
-  }
-
-  return {
-    phase: "idle",
-    label: "Check for updates",
-    tooltip: checkError ? "Check for updates · Last check failed" : "Check for updates",
-    disabled: false,
-    beta: false,
-    fraction: undefined,
-  };
+  return null;
 }
 
 /**
@@ -162,17 +135,9 @@ function DownloadingIcon({ fraction }: { fraction: number | undefined }) {
   );
 }
 
-/**
- * The update button on the right side of the sidebar footer, matching T3 Code's
- * `SidebarUpdatePill`: a circular icon button that checks for updates when idle,
- * highlights when a release is available, shows a progress ring while installing,
- * and retries on failure.
- */
 export function SidebarUpdateButton() {
   const info = useUpdates((s) => s.info);
   const channel = useUpdates((s) => s.channel);
-  const checking = useUpdates((s) => s.checking);
-  const checkError = useUpdates((s) => s.error);
   const install = useUpdates((s) => s.install);
   const waiting = install.phase === "waiting";
   const busy = useApp((s) => (waiting ? waitingReason(busyThreads(s.threads)) : null));
@@ -181,12 +146,9 @@ export function SidebarUpdateButton() {
   const view = resolveUpdateButtonView({
     info,
     channel,
-    checking,
-    checkError,
     install,
     busy,
     resume,
-    canCheck: canUpdate(),
   });
   if (!view) return null;
 
@@ -199,10 +161,6 @@ export function SidebarUpdateButton() {
 
   const handleClick = () => {
     if (view.disabled) return;
-    if (view.phase === "idle") {
-      void checkNow();
-      return;
-    }
     void (view.phase === "waiting" ? installNow() : requestUpdate()).then(reportError);
   };
 
@@ -214,31 +172,15 @@ export function SidebarUpdateButton() {
   const surface =
     view.phase === "failed"
       ? "bg-warning/14 text-warning hover:bg-warning/22"
-      : view.phase === "available" || view.phase === "waiting" || view.phase === "installing"
-        ? "bg-accent/14 text-accent hover:bg-accent/22"
-        : "text-fg-muted hover:bg-fill-subtle hover:text-fg";
+      : "bg-accent/14 text-accent hover:bg-accent/22";
 
   const icon =
     view.phase === "installing" ? (
       <DownloadingIcon fraction={view.fraction} />
     ) : view.phase === "failed" ? (
       <RotateCw size={16} />
-    ) : view.phase === "available" || view.phase === "waiting" ? (
-      <span className="relative grid size-4 place-items-center">
-        <Download size={16} />
-        <span
-          aria-hidden
-          className={cx(
-            "absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-accent",
-            view.phase === "waiting" && "animate-pulse motion-reduce:animate-none",
-          )}
-        />
-      </span>
     ) : (
-      <RefreshCw
-        size={16}
-        className={cx(view.phase === "checking" && "animate-spin motion-reduce:animate-none")}
-      />
+      <Download size={16} />
     );
 
   const wrapped = (
@@ -249,18 +191,19 @@ export function SidebarUpdateButton() {
         disabled={view.disabled}
         onClick={handleClick}
         className={cx(
-          "inline-flex size-8 shrink-0 items-center justify-center rounded-full disabled:opacity-70",
+          "flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-sub font-medium disabled:opacity-70",
           surface,
         )}
       >
         {icon}
+        <span className="truncate">{view.label}</span>
       </button>
     </Tooltip>
   );
 
   if (view.beta && (view.phase === "available" || view.phase === "waiting" || view.phase === "failed")) {
     return (
-      <div className="shrink-0">
+      <div className="shrink-0 px-3 pt-1 pb-3">
         <RadixContextMenu.Root>
           <RadixContextMenu.Trigger asChild>{wrapped}</RadixContextMenu.Trigger>
           <ContextMenuSurface>
@@ -273,5 +216,5 @@ export function SidebarUpdateButton() {
     );
   }
 
-  return <div className="shrink-0">{wrapped}</div>;
+  return <div className="shrink-0 px-3 pt-1 pb-3">{wrapped}</div>;
 }

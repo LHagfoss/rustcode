@@ -5,20 +5,13 @@ import { PREF, usePref } from "../state/sidebarPrefs";
 import { setSwitcher, toggleSidebar, useApp, useShortcutHint } from "../state/store";
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { PanelLeft, Search, SquarePen } from "./icons";
+import { SettingsButton } from "./MainHeader";
 import { workingPill } from "./ProjectHeader";
 import { ChromeButton, ClusterButton, cx } from "./primitives";
 import { FilterMenu, SortMenu } from "./SidebarToolbar";
 import { TitlebarRow } from "./Titlebar";
 
-export function SidebarTitlebar({
-  mac,
-  hidden,
-  toolbar,
-}: {
-  mac: boolean;
-  hidden: boolean;
-  toolbar: boolean;
-}) {
+export function SidebarTitlebar({ hidden, toolbar }: { hidden: boolean; toolbar: boolean }) {
   const toggleKey = useShortcutHint("toggle-sidebar");
   const label = hidden ? "Pin sidebar open" : "Hide sidebar";
   const searchKey = useShortcutHint("command-palette");
@@ -29,7 +22,6 @@ export function SidebarTitlebar({
   );
   return (
     <TitlebarRow className="mt-2 mb-1 @min-[260px]:gap-1 pr-3">
-      {!mac && toggle}
       <div data-tauri-drag-region className="flex-1 self-stretch" />
       {toolbar && (
         <ClusterButton
@@ -45,7 +37,8 @@ export function SidebarTitlebar({
           <Search size={16} />
         </ClusterButton>
       )}
-      {mac && toggle}
+      <SettingsButton />
+      {toggle}
     </TitlebarRow>
   );
 }
