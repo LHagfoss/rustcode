@@ -5,8 +5,10 @@ const title = "Give the settings panel a search field";
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
-  await expect(page.getByRole("log", { name: title }).getByText(/Each setting carries/)).toBeVisible();
+  const log = page.getByRole("log", { name: title });
+  await expect(log.getByText(/Each setting carries/)).toBeVisible();
   await page.setViewportSize({ width: 1512, height: 700 });
+  await expect.poll(() => log.evaluate((el) => el.clientHeight)).toBeLessThan(700);
 });
 
 test("opens only the selected reply text in a side chat draft", async ({ page }) => {
@@ -21,12 +23,17 @@ test("opens only the selected reply text in a side chat draft", async ({ page })
   const attachment = page.getByRole("button", { name: "Remove context.txt" });
   await expect(attachment).toBeVisible();
 
-  await parent.evaluate((el) => el.scrollTo(0, 60));
-  await parent.getByText(/^It now matches section headings/).dblclick({ position: { x: 5, y: 8 } });
+  const original = 60;
+  await parent.evaluate((el, top) => {
+    el.scrollTop = top;
+  }, original);
+  await expect.poll(() => parent.evaluate((el) => el.scrollTop)).toBe(original);
+  const passage = await parent.getByText(/^It now matches section headings/).boundingBox();
+  if (!passage) throw new Error("The reply must be visible to select it");
+  await page.mouse.dblclick(passage.x + 5, passage.y + 8);
   const selection = await page.evaluate(() => getSelection()?.toString());
   expect(selection).toBe("It");
-  const original = await parent.evaluate((el) => el.scrollTop);
-  expect(original).toBeGreaterThan(0);
+  await expect.poll(() => parent.evaluate((el) => el.scrollTop)).toBe(original);
   const source = await parent.getAttribute("data-thread-id");
   await page.locator("[data-quote-chip]").getByRole("button", { name: "Ask in side chat" }).click();
 
@@ -47,11 +54,15 @@ test("filters turns with their time, outcome and rewind, and restores position o
   const log = page.getByRole("log", { name: title });
   const rail = page.getByRole("navigation", { name: "Thread timeline" });
   const outline = rail.getByRole("region", { name: "Thread outline" });
-  await log.evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await rail.getByRole("button", { name: /^Jump to message:/ }).focus();
-  const original = await log.evaluate((el) => el.scrollTop);
-  expect(original).toBeGreaterThan(0);
+  const original = 60;
+  await log.evaluate((el, top) => {
+    el.scrollTop = top;
+  }, original);
+  await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBe(original);
   const search = outline.getByRole("textbox", { name: "Filter turns" });
+  await search.focus();
+  await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBe(original);
   await search.fill("SEARCH");
 
   const first = outline.getByRole("button", { name: /Add a search field to the settings panel/ });
