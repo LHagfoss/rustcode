@@ -260,8 +260,9 @@ Part of [docs/desktop.md](../desktop.md).
   running-state hint shows: a message with links, a command token or a file
   queues whole for the next turn, as does a picture on the built-in harness
   (its steer is text) and anything sent while an approval or question waits
-  there. The row shows a paperclip count, its text stays editable (the images
-  stay), and its send-now arrow is greyed with the reason on hover. The queue
+  there. Each waiting message shows its status and position in the queue.
+  Open that control with Enter to send, edit, reorder, or remove the message.
+  The menu explains when a message must wait. The queue
   outlives the window. The desktop app and web client keep queued messages and
   their attachments on this device, including screenshots and long pastes.
   At start-up the app opens threads with saved queues and starts the next
@@ -273,7 +274,7 @@ Part of [docs/desktop.md](../desktop.md).
   outcome when the thread reconnects. A message with **Delivery unconfirmed**
   stays in the queue. Press **Resume** to check its receipt again. This sends
   the message only if the engine still has it marked ready to submit.
-  The pencil opens a queued message in the composer. That edit is saved on
+  **Edit in the composer** opens a queued message in the composer. That edit is saved on
   this device separately from the normal draft. If the original leaves the
   queue while you edit, press **Enter** to add your changes as a new message or
   choose **Discard edit** to return to your original draft. A new copy in an
@@ -333,7 +334,11 @@ Part of [docs/desktop.md](../desktop.md).
   results one jump target under the group summary. Strips start 8 px apart and tighten to 5 px as the thread
   grows. After that, neighboring turns share a strip. Strips for turns on
   screen read brighter. Hover to open the full outline and preview a message
-  and its answer. Click to jump there. Chevrons step a turn, and
+  and its answer. Click to jump there. Use *Filter turns* to find text in a
+  prompt or its reply. Results show the recorded time and outcome when
+  available, alongside the reply preview and rewind controls. Select a match
+  to preview it in the transcript. Escape returns to where you started, and
+  clicking outside the outline keeps the new position. Chevrons step a turn, and
   arrows, Home and End move it from the keyboard. With under 48px of gutter it
   shows on hover. A turn whose checkpoint a rewind can return to is named in
   its hover card (`Checkpoint · turn N`, plus `current` for the head, the
@@ -472,7 +477,10 @@ Part of [docs/desktop.md](../desktop.md).
   (`state/topLevel.ts`, `docs/orchestrator.md`). Forks (`/fork`, the fork button under a
   reply) and side chats (the side-chat button beside it) record their parent the
   same way with a `relationship` and nest under it with a glyph
-  (`docs/orchestrator.md`, *Forks and side chats*). The transcript shows the thread status,
+  (`docs/orchestrator.md`, *Forks and side chats*). Select part of a reply and
+  choose *Ask in side chat* beside *Quote* to open an unsent draft with the
+  selected text and a link to the source thread. Close the side panel to
+  resume the parent draft. The transcript shows the thread status,
   Open and Stop controls, and a *Working for* row in the child. Stopping a thread stops the
   work it gave others, and theirs, in one cascade. A thread whose turn ended
   while the threads it handed work to still run says so instead of looking
@@ -481,7 +489,11 @@ Part of [docs/desktop.md](../desktop.md).
   one place (`src/state/waiting.ts`). A child waiting on an approval or a
   question appears above the composer, oldest request first, with the thread
   it came from in the header. A grandchild's request reaches the top-level
-  thread once (`src/state/pending.ts`).
+  thread once (`src/state/pending.ts`). Open a waiting delegate or choose a
+  request in the Dashboard’s **Needs you** card to go straight to its request.
+  The review bar names the thread and machine and counts waiting threads across
+  projects. After a decision, **Next** opens the next pending request.
+  **Return to thread** brings you back to your original conversation or draft.
 - **Worktree threads.** The new-thread composer's *Worktree* toggle starts
   the thread in its own worktree, with a branch name suggested from the
   message (`<type>/<slug>`) that can be edited. A worktree thread's menu
@@ -507,8 +519,9 @@ Part of [docs/desktop.md](../desktop.md).
   tokens, and test evidence from loaded history. Hover for the command.
   A dash means unavailable. Test file counts use common path conventions.
   Compare answers and use Review to inspect the branch changes.
-  *Keep this* marks the others done
-  and the kept one for review.
+  **Review request** opens a blocked candidate’s decision. **Keep this** is
+  available for a completed candidate with an answer. It marks the others
+  done and the kept one for review.
 - **Checkpoints and Review.** A finished turn has a *Changes* chip from its
   checkpoint (`_rustcode/checkpoints/list|diff`) with *Rewind to before turn N*.
   Review the affected files, expand a path for its patch and confirm or cancel.

@@ -264,6 +264,39 @@ async fn a_member_that_opens_no_pipe_times_the_dial_out() {
 }
 
 #[tokio::test]
+async fn a_timed_out_pipe_request_probes_the_member_control_link_immediately() {
+    let limits = Limits {
+        handshake_timeout: Duration::from_secs(5),
+        pipe_wait: Duration::from_millis(50),
+        ping_interval: Duration::from_secs(60),
+        ..Limits::default()
+    };
+    let (relay, address) = start(limits).await;
+    let device = Key::new();
+    let mut control = register(&relay, address, "mac", &Key::new(), &relay.secret())
+        .await
+        .unwrap();
+    allow(&relay, &mut control, "mac", &device).await;
+    let reply = dial(&relay, address, "mac", &device, &device)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(code(&reply), Some(ErrorCode::Timeout));
+    let first: Reply = tokio::time::timeout(Duration::from_secs(2), read_frame(&mut control.0))
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(matches!(first, Reply::Open { .. }));
+    let second: Reply = tokio::time::timeout(Duration::from_secs(2), read_frame(&mut control.0))
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(matches!(second, Reply::Ping));
+}
+
+#[tokio::test]
 async fn a_registration_in_the_clear_is_refused() {
     let (relay, address) = start(test_limits()).await;
     let mut stream = BufReader::new(TcpStream::connect(address).await.unwrap());

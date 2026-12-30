@@ -66,6 +66,7 @@ import { OriginChip } from "./Branches";
 import { BrowserGrantChip } from "./BrowserGrantChip";
 import { NewThreadLight, ThreadLight } from "./ChatLight";
 import { Composer } from "./Composer";
+import { DecisionBar } from "./DecisionNavigation";
 
 import {
   GitMerge,
@@ -672,6 +673,7 @@ export function ChatView() {
 
 function ChatContent() {
   const selectedId = useApp((s) => s.selectedId);
+  const decision = useApp((s) => (s.view.kind === "chat" ? s.view.decision : undefined));
   const stalled = useApp((s) => !!s.selectedId && statusOf(s, s.selectedId) === "stalled");
   const projectCwd = useApp((s) => s.projectCwd);
   const showNewThreadPrompts = useApp((s) => s.showNewThreadPrompts);
@@ -680,6 +682,7 @@ function ChatContent() {
   const thread = useActiveThreadShell(selectedId);
   const stackRef = useRef<HTMLDivElement>(null);
   const [requestDock, setRequestDock] = useState<HTMLElement | null>(null);
+  const [decisionBar, setDecisionBar] = useState<HTMLElement | null>(null);
   const [stackHeight, setStackHeight] = useState(140);
   const [dismissed, setDismissed] = useState<string | undefined>();
   const [width, setWidth] = useState(1000);
@@ -976,9 +979,10 @@ function ChatContent() {
                   />
                 </LaneItem>
               )}
+              {decision?.threadId === selectedId && <DecisionBar decision={decision} ref={setDecisionBar} />}
               {showsRequests && (
                 <Suspense fallback={null}>
-                  <RequestDock key={thread.id} thread={thread} dockRef={setRequestDock} />
+                  <RequestDock key={thread.id} thread={thread} dockRef={setRequestDock} decision={decision} />
                 </Suspense>
               )}
               <LaneItem over hidden={blockingQuestion}>
@@ -987,7 +991,7 @@ function ChatContent() {
                 <Composer
                   thread={thread}
                   compact={width < 600}
-                  drawerAnchor={requestDock?.parentElement ?? undefined}
+                  drawerAnchor={(requestDock ?? decisionBar)?.parentElement ?? undefined}
                   className={
                     isNew ? cx("rc-composer-over", showsBanner && "rc-composer-over-image") : undefined
                   }

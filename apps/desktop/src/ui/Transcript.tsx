@@ -124,7 +124,7 @@ import {
 import { turnFooterHidden } from "./replyActions";
 import { StartedThreadsRow } from "./StartedThreadsRow";
 import { useStuckFold } from "./StuckFold";
-import { plainPreview, type RailNode, TimelineRail, type Turn, timelineTurns } from "./TimelineRail";
+import { type RailNode, TimelineRail, type Turn, timelineTurns, turnDetails } from "./TimelineRail";
 import { TurnChanges } from "./TurnChanges";
 import { TurnTrace } from "./TurnTrace";
 import { paintMatches, searchable, selecting } from "./transcriptFind";
@@ -904,15 +904,7 @@ function TranscriptInner({
   // How a turn was answered, read when the minimap asks: the rail does not redraw as a reply streams.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
-  const replyOf = useCallback((row: number) => {
-    let reply: string | undefined;
-    for (let i = row + 1; i < rowsRef.current.length; i++) {
-      const item = rowsRef.current[i]!.item;
-      if (item?.kind === "user") break;
-      if (item?.kind === "assistant") reply = item.text;
-    }
-    return reply && plainPreview(reply);
-  }, []);
+  const detailsOf = useCallback((row: number) => turnDetails(rowsRef.current, row), []);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -1452,7 +1444,7 @@ function TranscriptInner({
         </>
       )}
       {active && stuckHeader}
-      {active && !peek && <QuoteSelection container={scrollRef} />}
+      {active && !peek && <QuoteSelection container={scrollRef} threadId={thread.id} />}
       <TimelineRail
         turns={turns}
         current={railCurrent}
@@ -1461,7 +1453,9 @@ function TranscriptInner({
         visible={size.height - bottomInset + 20 - topInset}
         offset={topInset}
         onJump={jumpToTurn}
-        replyOf={replyOf}
+        detailsOf={detailsOf}
+        scrollRef={scrollRef}
+        cancelJump={cancelJump}
         nodes={checkpointNodes}
         onRewind={rewind ? railRewind : undefined}
         keepsAttempts={keepsAttempts}

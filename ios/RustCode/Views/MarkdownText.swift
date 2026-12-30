@@ -1,14 +1,60 @@
 import RustCodeRemote
 import SwiftUI
 
+@MainActor
+private final class MarkdownCache {
+    static let shared = MarkdownCache()
+
+    private final class BlocksBox {
+        let blocks: [MarkdownBlock]
+        init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
+    }
+
+    private final class InlineBox {
+        let attributed: AttributedString
+        init(_ attributed: AttributedString) { self.attributed = attributed }
+    }
+
+    private let blockCache: NSCache<NSString, BlocksBox> = {
+        let cache = NSCache<NSString, BlocksBox>()
+        cache.countLimit = 256
+        cache.totalCostLimit = 2 * 1024 * 1024
+        return cache
+    }()
+
+    private let inlineCache: NSCache<NSString, InlineBox> = {
+        let cache = NSCache<NSString, InlineBox>()
+        cache.countLimit = 512
+        cache.totalCostLimit = 2 * 1024 * 1024
+        return cache
+    }()
+
+    func blocks(for text: String) -> [MarkdownBlock] {
+        let key = text as NSString
+        if let hit = blockCache.object(forKey: key) { return hit.blocks }
+        let parsed = MarkdownBlock.parse(text)
+        blockCache.setObject(BlocksBox(parsed), forKey: key, cost: text.utf8.count)
+        return parsed
+    }
+
+    func inline(for text: String) -> AttributedString {
+        let key = text as NSString
+        if let hit = inlineCache.object(forKey: key) { return hit.attributed }
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        let parsed = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        inlineCache.setObject(InlineBox(parsed), forKey: key, cost: text.utf8.count)
+        return parsed
+    }
+}
+
 /// Assistant text. Blocks come from `MarkdownBlock`; inline styling from
 /// `AttributedString(markdown:)`. Tables scroll horizontally on narrow screens.
-struct MarkdownText: View {
+struct MarkdownText: View, Equatable {
     let text: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(MarkdownCache.shared.blocks(for: text).enumerated()), id: \.offset) { _, block in
                 view(for: block)
             }
         }
@@ -40,7 +86,7 @@ struct MarkdownText: View {
                     Capsule().fill(.quaternary).frame(width: 3)
                 }
         case .code(let language, let text):
-            CodeBlock(language: language, text: text)
+            CodeBlock(language: language, text: text).equatable()
         case .table(let headers, let rows):
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
@@ -68,12 +114,11 @@ struct MarkdownText: View {
     }
 
     static func inline(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        MarkdownCache.shared.inline(for: text)
     }
 }
 
-struct CodeBlock: View {
+struct CodeBlock: View, Equatable {
     var language: String?
     let text: String
 

@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { DecisionNavigation } from "../state/decisionNavigation";
 import { numberedRequests, requestsOf, useChildRequests } from "../state/pending";
 import { questionKey } from "../state/questionDrafts";
 import { useApp } from "../state/store";
@@ -8,7 +9,9 @@ import { ApprovalRow, AttentionCard, ChildRequestCard } from "./AttentionCards";
 export default function RequestDock({
   thread,
   dockRef,
+  decision,
 }: {
+  decision?: DecisionNavigation;
   dockRef?: React.Ref<HTMLElement>;
   thread: Pick<ThreadState, "id" | "cwd" | "permissions" | "followUpQuestion">;
 }) {
@@ -39,12 +42,37 @@ export default function RequestDock({
     },
     [head],
   );
+  const dock = useRef<HTMLElement>(null);
+  const setDock = useCallback(
+    (node: HTMLElement | null) => {
+      dock.current = node;
+      if (typeof dockRef === "function") return dockRef(node);
+      if (dockRef) dockRef.current = node;
+    },
+    [dockRef],
+  );
+  const focusedDecision = useRef<DecisionNavigation>(undefined);
+  const focus =
+    decision?.threadId === thread.id
+      ? decision.requestId === undefined
+        ? own[0]
+        : own.find((request) => request.rpcId === decision.requestId)
+      : undefined;
+  useEffect(() => {
+    if (!decision || !focus || focusedDecision.current === decision) return;
+    const node = dock.current?.querySelector<HTMLElement>("[data-review-request]");
+    if (!node) return;
+    focusedDecision.current = decision;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ block: "nearest" });
+  }, [decision, focus]);
+
   if (!own.length && !children.length) return null;
   const keys = !settings && visibleHead === head;
 
   return (
     <section
-      ref={dockRef}
+      ref={setDock}
       aria-label="Pending requests"
       style={
         own.length + children.length > 1 ? { scrollbarColor: "var(--rc-scrollbar) transparent" } : undefined
@@ -58,12 +86,14 @@ export default function RequestDock({
           <div
             key={request.question ? questionKey(request) : request.rpcId}
             ref={i === 0 ? observeHead : undefined}
+            tabIndex={request === focus ? -1 : undefined}
+            data-review-request={request === focus ? "" : undefined}
             data-composer-question={request.question ? "" : undefined}
           >
             {i === 0 ? (
               <AttentionCard {...props} keys={keys && !request.asyncFollowUp} />
             ) : (
-              <ApprovalRow {...props} />
+              <ApprovalRow {...props} detailed={request === focus} />
             )}
           </div>
         );

@@ -1,6 +1,7 @@
 import { Dialog } from "radix-ui";
 import { type ReactNode, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { reviewRequest } from "../state/decisionNavigation";
 import { LINK_AGENT_STATE } from "../state/delegates";
 import { dismissLink, stateOf, stopDelegate } from "../state/host";
 import { isActive, LINK_LABEL, type LinkState, linkStatusText, linkThreads } from "../state/orchestration";
@@ -190,7 +191,11 @@ function ThreadButton({
             type="button"
             className={cx(row, "after:absolute after:inset-0 hover:text-fg focus-visible:text-fg")}
             aria-label={`${target ? "Open" : "Inspect"} ${title}, ${status ?? labels[state]}${reason ? ` · ${reason}` : ""}`}
-            onClick={() => (target ? selectThread(target) : onInspect(entry.id))}
+            onClick={() => {
+              if (!target) onInspect(entry.id);
+              else if (state === "needs_user") reviewRequest(target);
+              else selectThread(target);
+            }}
           >
             {body}
           </button>

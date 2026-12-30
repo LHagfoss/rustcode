@@ -107,6 +107,7 @@ async function repairNoticeMessaged(): Promise<void> {
  * since Settled is exactly the threads marked Done.
  */
 export async function syncPinsAndSettled(conn: AcpConnection): Promise<void> {
+  if (get().sessionsCapped) return;
   void repairNoticeMessaged();
   if (!stored(STORAGE.archiveMigrated)) {
     const archived = Object.keys(get().archived);
@@ -236,18 +237,38 @@ export async function refreshSessions(options: { quiet?: boolean } = {}): Promis
     const guardSnooze = guardListedSnooze();
     const reconcileUnordered = captureUnorderedStatuses();
     const isCurrent = () => read === localListRead && conn === connection;
-    const all = await readSessionPages(conn, 15_000, isCurrent);
-    if (!all || !isCurrent()) return;
-    // A thread trashed while this read was out is not news that it came back.
-    for (let i = all.length - 1; i >= 0; i--) if (isTombstoned(all[i]?.id ?? "")) all.splice(i, 1);
-    for (let i = 0; i < all.length; i++) all[i] = guardFolder(guardStatus(all[i]!));
+    const prepareRows = (rows: SessionSummary[]) => {
+      // A thread trashed while this read was out is not news that it came back.
+      const visible = rows.filter((x) => !isTombstoned(x.id)).map((x) => guardFolder(guardStatus(x)));
+      for (const x of visible)
+        if (x.snoozedUntil !== undefined)
+          applySnooze(
+            x.id,
+            guardSnooze(x.id, x.snoozedUntil !== null && x.snoozedUntil > Date.now() ? x.snoozedUntil : null),
+          );
+      return visible;
+    };
+    const preview = new Set<SessionSummary>();
+    const rows = await readSessionPages(conn, 15_000, isCurrent, {
+      continuationSize: 200,
+      onFirstPage(page) {
+        const state = get();
+        if (sessionsListed(state.engine) || state.sessions.some((x) => !x.host)) return;
+        for (const row of page) preview.add(row);
+        const first = prepareRows(page);
+        noteThreadList(LOCAL_HOST, false);
+        set((s) => ({ sessions: byActivity([...first, ...s.sessions]), sessionsCapped: true }));
+      },
+    });
+    if (!rows || !isCurrent()) return;
+    if (preview.size) {
+      const current = new Map(get().sessions.map((x) => [x.id, x]));
+      for (const [index, row] of rows.entries()) {
+        if (preview.has(row)) rows[index] = current.get(row.id) ?? row;
+      }
+    }
+    const all = prepareRows(rows);
     const marks = reconcileStatusMarks(all);
-    for (const x of all)
-      if (x.snoozedUntil !== undefined)
-        applySnooze(
-          x.id,
-          guardSnooze(x.id, x.snoozedUntil !== null && x.snoozedUntil > Date.now() ? x.snoozedUntil : null),
-        );
     // Another computer's list is its own read: ask each connected machine again, too. The poll
     // (`startRunStatePoll`) reads this computer's engine only: a machine reports its own turns.
     if (

@@ -16,6 +16,7 @@
 //! from a device shows up in the app and one sent in the app shows up on the
 //! device.
 
+pub(crate) mod delta;
 pub(crate) mod settings;
 
 use std::collections::{HashMap, VecDeque};
@@ -117,6 +118,7 @@ struct Mirror {
     history: Vec<ChatMessage>,
     /// Assistant text of the current segment, `<think>` included.
     live: String,
+    live_published: usize,
     /// Reasoning streamed since the last flush, kept as a `<think>` span.
     thought: String,
     tools: HashMap<String, ToolSlot>,
@@ -137,11 +139,17 @@ struct Mirror {
     /// that its history cursor no longer names the same messages.
     revision: u64,
     dirty: bool,
+    structural_dirty: bool,
     last_active_at: Option<String>,
 }
 
 impl Mirror {
     fn touch(&mut self) {
+        self.dirty = true;
+        self.structural_dirty = true;
+    }
+
+    fn touch_live(&mut self) {
         self.dirty = true;
     }
 
@@ -164,6 +172,7 @@ impl Mirror {
     fn take_reply(&mut self) -> Option<String> {
         let thought = std::mem::take(&mut self.thought);
         let live = std::mem::take(&mut self.live);
+        self.live_published = 0;
         let mut text = String::new();
         if !thought.trim().is_empty() {
             text.push_str("<think>");
@@ -327,14 +336,21 @@ impl Mirror {
             return;
         };
         let app_result = slot.result;
-        if let Some(title) = &fields.title {
+        let mut visible_changed = false;
+        if let Some(title) = &fields.title
+            && slot.title != *title
+        {
             slot.title = title.clone();
+            visible_changed = true;
         }
         if let Some(input) = &fields.raw_input {
             slot.input = Some(input.clone());
         }
-        if let Some(status) = fields.status {
+        if let Some(status) = fields.status
+            && slot.status != status
+        {
             slot.status = status;
+            visible_changed = true;
         }
         if !extra_output.is_empty() {
             if !slot.output.ends_with('\n') && !slot.output.is_empty() {
@@ -348,11 +364,15 @@ impl Mirror {
         let result = slot.result;
         if let Some(app) = app {
             self.attach_app(app_result, app);
+            visible_changed = true;
         }
         if finished {
             self.finish_tool_message(result, success, &output);
+            visible_changed = true;
         }
-        self.touch();
+        if visible_changed {
+            self.touch();
+        }
     }
 
     /// Keep the interactive view a result offered on its record, next to
@@ -585,7 +605,7 @@ impl HarnessMirror {
                         Some(_) => {}
                         None => {
                             state.live.push_str(&text.text);
-                            state.touch();
+                            state.touch_live();
                         }
                     }
                 }
@@ -593,7 +613,6 @@ impl HarnessMirror {
             SessionUpdate::AgentThoughtChunk(chunk) => {
                 if let ContentBlock::Text(text) = &chunk.content {
                     state.thought.push_str(&text.text);
-                    state.touch();
                 }
             }
             SessionUpdate::UserMessageChunk(chunk) => {
@@ -664,10 +683,6 @@ impl HarnessMirror {
         } else {
             state.end_turn()
         }
-    }
-
-    pub(crate) fn dirty(&self) -> bool {
-        self.lock().dirty
     }
 
     pub(crate) fn take_queue(&self) -> Option<(String, Vec<PathBuf>)> {
@@ -930,6 +945,12 @@ impl HarnessMirror {
     ) -> RemoteSnapshot {
         let mut state = self.lock();
         state.dirty = false;
+        state.structural_dirty = false;
+        state.live_published = if state.turn.is_some() {
+            state.live.len()
+        } else {
+            0
+        };
         let mut omitted = RemoteOmitted::default();
         let revision = format!("h{}", state.revision);
         let mut first = state.history.len().saturating_sub(limits.transcript_items);

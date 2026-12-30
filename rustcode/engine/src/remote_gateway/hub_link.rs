@@ -405,6 +405,7 @@ pub struct Members {
     dir: PathBuf,
     relay_link: Mutex<Option<String>>,
     inner: Mutex<Inner>,
+    roster_version: tokio::sync::watch::Sender<u64>,
     phones: bool,
 }
 
@@ -414,8 +415,19 @@ impl Members {
             dir: config_dir.to_owned(),
             relay_link: Mutex::new(None),
             inner: Mutex::new(Inner::default()),
+            roster_version: tokio::sync::watch::Sender::new(0),
             phones: false,
         }
+    }
+
+    pub(super) fn subscribe_roster(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.roster_version.subscribe()
+    }
+
+    fn notify_roster(&self) {
+        self.roster_version.send_modify(|version| {
+            *version = version.wrapping_add(1);
+        });
     }
 
     pub(super) fn phone_links(dir: &Path) -> Self {
@@ -830,6 +842,8 @@ impl Members {
         ) {
             old.superseded.cancel();
         }
+        drop(inner);
+        self.notify_roster();
         (epoch, commands, receiver, superseded)
     }
 
@@ -846,6 +860,7 @@ impl Members {
             if !self.phones {
                 self.seen(host_id);
             }
+            self.notify_roster();
         }
     }
 

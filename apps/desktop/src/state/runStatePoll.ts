@@ -4,6 +4,7 @@ import { isLoaded } from "./thread";
 // the app store.
 
 import type { SessionSummary } from "../acp/types";
+import { sessionsListed } from "./engine";
 import { linkWaitEnded } from "./host";
 import { reloadThread } from "./lostTurns";
 import { type DriftReads, engineBusy, noDrift, pollDelay, reconcileRuns } from "./runState";
@@ -149,7 +150,7 @@ export function startRunStatePoll(): void {
     if (
       !runPollReading &&
       connection &&
-      get().engine.phase === "ready" &&
+      sessionsListed(get().engine) &&
       (typeof document === "undefined" || !document.hidden)
     ) {
       runPollReading = true;

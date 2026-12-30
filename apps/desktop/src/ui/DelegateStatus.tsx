@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { reviewRequest } from "../state/decisionNavigation";
 import {
   canStop,
   type DelegateStatusRow,
@@ -70,7 +71,11 @@ function PanelRow({ row, stop }: { row: DelegateStatusRow; stop: (row: DelegateS
   const detail = [runsOn(row), row.branch].filter(Boolean).join(" · ");
   return (
     <div className="group relative flex min-w-0 shrink-0 items-start gap-2">
-      <button type="button" onClick={() => selectThread(row.id)} className={PANEL_ROW}>
+      <button
+        type="button"
+        onClick={() => (row.state === "needs" ? reviewRequest(row.id) : selectThread(row.id))}
+        className={PANEL_ROW}
+      >
         <TranscriptPair
           icon={
             row.harness ? <HarnessIcon id={row.harness} name={harnessName} size={16} /> : <Bot size={16} />
@@ -92,12 +97,12 @@ function PanelRow({ row, stop }: { row: DelegateStatusRow; stop: (row: DelegateS
 }
 
 /** One delegate in the transcript's reply: its state and idle time, then what it ran and on what. */
-function StatusLine({ row, onOpen }: { row: DelegateStatusRow; onOpen: (id: string) => void }) {
+function StatusLine({ row }: { row: DelegateStatusRow }) {
   const detail = detailOf(row);
   return (
     <button
       type="button"
-      onClick={() => onOpen(row.id)}
+      onClick={() => (row.state === "needs" ? reviewRequest(row.id) : selectThread(row.id))}
       className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-2 py-1 text-left hover:bg-fill-subtle active:bg-fill-strong"
     >
       <TranscriptPair
@@ -305,7 +310,7 @@ export function StatusReplyRow({ rows }: { rows: readonly DelegateStatusRow[] })
         <span className="ml-auto shrink-0 text-fg-faint">Local reply · no model turn</span>
       </div>
       {visible.map((row) => (
-        <StatusLine key={row.id} row={row} onOpen={selectThread} />
+        <StatusLine key={row.id} row={row} />
       ))}
       {settled.length > 0 && (
         <details className="px-2 text-caption text-fg-muted">
@@ -313,7 +318,7 @@ export function StatusReplyRow({ rows }: { rows: readonly DelegateStatusRow[] })
             {settledSummary(settled)}
           </summary>
           {settled.map((row) => (
-            <StatusLine key={row.id} row={row} onOpen={selectThread} />
+            <StatusLine key={row.id} row={row} />
           ))}
         </details>
       )}
