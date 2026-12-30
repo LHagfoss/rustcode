@@ -164,6 +164,14 @@ pub(super) fn session_file_is_contained(path: &std::path::Path) -> bool {
 pub(super) fn acp_list_sessions(
     request: ListSessionsRequest,
 ) -> Result<ListSessionsResponse, agent_client_protocol::Error> {
+    let page_size = request
+        .meta
+        .as_ref()
+        .and_then(|meta| meta.get("rustcode"))
+        .and_then(|meta| meta.get("pageSize"))
+        .and_then(serde_json::Value::as_u64)
+        .filter(|&size| size > 0)
+        .map_or(ACP_SESSION_PAGE_SIZE, |size| size.min(200) as usize);
     let filter_cwd = request
         .cwd
         .map(|cwd| {
@@ -192,19 +200,18 @@ pub(super) fn acp_list_sessions(
         Some(filter) => crate::sessions::SessionScope::WorkspaceExact(filter.clone()),
         None => crate::sessions::SessionScope::All,
     };
-    let (metas, next) =
-        crate::sessions::list_sessions_page(cursor, ACP_SESSION_PAGE_SIZE, &scope, |meta| {
-            // Path containment and id shape are not workspace concerns, so they
-            // stay a separate narrowing step on the store's own listing.
-            if !session_file_is_contained(&meta.path) {
-                return false;
-            }
-            let id = crate::sessions::session_id_from_path(&meta.path);
-            id.as_deref().is_some_and(valid_acp_session_id)
-        })
-        .map_err(|_| {
-            agent_client_protocol::Error::invalid_params().data("unknown or stale session cursor")
-        })?;
+    let (metas, next) = crate::sessions::list_sessions_page(cursor, page_size, &scope, |meta| {
+        // Path containment and id shape are not workspace concerns, so they
+        // stay a separate narrowing step on the store's own listing.
+        if !session_file_is_contained(&meta.path) {
+            return false;
+        }
+        let id = crate::sessions::session_id_from_path(&meta.path);
+        id.as_deref().is_some_and(valid_acp_session_id)
+    })
+    .map_err(|_| {
+        agent_client_protocol::Error::invalid_params().data("unknown or stale session cursor")
+    })?;
     let sessions = metas
         .iter()
         .map(|meta| {

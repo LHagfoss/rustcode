@@ -28,6 +28,7 @@ import { scheduleAutoCompact } from "./autoCompactRun";
 import { refreshCheckpoints } from "./checkpointActions";
 import { type ComposeExtras, carriesExtras, emptyExtras, hasExtras } from "./compose";
 import type { DecisionNavigation } from "./decisionNavigation";
+import { sessionsListed } from "./engine";
 import {
   concreteModels,
   listedModel,
@@ -149,7 +150,7 @@ export function resetFocusList(): void {
  * `now` is a parameter so it can be felt with a clock in tests.
  */
 export async function refreshSessionsOnFocus(now = Date.now()): Promise<void> {
-  if (!connection || get().engine.phase !== "ready") return;
+  if (!connection || !sessionsListed(get().engine)) return;
   if (now - lastFocusListAt < FOCUS_LIST_GAP_MS) return;
   lastFocusListAt = now;
   await refreshSessions();
