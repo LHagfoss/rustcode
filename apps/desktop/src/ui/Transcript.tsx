@@ -485,6 +485,7 @@ function TranscriptInner({
     if (!searching && detail !== "hidden") listActivityRuns(out, detail);
     if (showResolved) out.push({ key: "resolved", resolved: true });
     if (report && !peek) out.push({ key: "report", report });
+    let live: Row | undefined;
     // A quiet turn is the app's own (an automatic compaction): it draws no working line, so the
     // transcript the reader is on does not move for it, and the notice it leaves is the record.
     if ((running && !isQuiet(thread)) || settleEnd) {
@@ -503,7 +504,7 @@ function TranscriptInner({
         : { count: 0, failed: 0, header: liveHeaderIndex(out, running ? liveActivityStart(out, at) : at) };
       const steps = running && !searching && detail === "hidden" ? compactLiveSteps(out, header) : [];
       if (expanded && steps.length) out.splice(header, 0, { key: "live-steps", activity: steps });
-      out.splice(header, 0, {
+      const status: Row = {
         key: "working",
         working: {
           steps: count || steps.length,
@@ -517,7 +518,9 @@ function TranscriptInner({
           awaitingAnswer:
             !!ownRequest && !!(ownRequest.question || ownRequest.secret) && !ownRequest.asyncFollowUp,
         },
-      });
+      };
+      if (running) live = status;
+      else out.splice(header, 0, status);
     } else if (wait) {
       const delegatesShown = wait.links.some(
         (link) => link.state === "working" || link.state === "needs_user" || link.state === "queued",
@@ -527,11 +530,8 @@ function TranscriptInner({
         out.push({ key: "waiting", waiting: { links: [], commands: wait.commands } });
     }
     if (!peek) insertThreadStatus(out, searching ? undefined : thread.items);
-    // What waits for the thread comes after all of it: its queued messages, the one quiet line a
-    // wake turn waits under, and Resume when a stopped or failed turn held them. They scroll with
-    // the transcript, and the pinned view follows them like any other row.
     if (recapOpen) out.push({ key: "recap", recap: true });
-    out.push(...queueRows(thread, links));
+    out.push(...queueRows(thread, links, live));
     drawnRows.current = keepUnchangedRows(drawnRows.current, out);
     return drawnRows.current;
   }, [

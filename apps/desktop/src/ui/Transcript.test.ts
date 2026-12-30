@@ -212,9 +212,9 @@ test("one compact turn keeps the conversation and the latest progress in place",
     tool("next"),
   ];
   const expanded = [...rows];
-  expect(compactTurn(rows, 2, false)).toEqual({ count: 5, failed: 1, header: 2 });
+  expect(compactTurn(rows, 2, false)).toEqual({ count: 5, failed: 1, header: 4 });
   expect(rows.map((row) => row.key)).toEqual(["previous", "start", "question", "latest"]);
-  expect(compactTurn(expanded, 2, true)).toEqual({ count: 5, failed: 1, header: 2 });
+  expect(compactTurn(expanded, 2, true)).toEqual({ count: 5, failed: 1, header: 7 });
   expect(expanded.map((row) => row.key)).toEqual([
     "previous",
     "start",
@@ -254,7 +254,7 @@ test("a steer stays between the live steps before and after the change of direct
     item: { kind: "user", id: "steer", text: "Change scope", steered: true },
   };
   const rows = [user("start"), tool("one"), steer, tool("two")];
-  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0, header: 1 });
+  expect(compactTurn(rows, 1, true)).toEqual({ count: 2, failed: 0, header: 4 });
   expect(rows.map((row) => row.key)).toEqual(["start", "live-steps", "steer", "live-steps-two"]);
 });
 
@@ -499,6 +499,16 @@ describe("a notice queued behind a running turn (issue 3709)", () => {
     ...emptyThread("s", "/p"),
     turn: { kind: "user" as const, startedAt: 0 },
     queue,
+  });
+
+  test("a steer and queued follow-up both precede the live timer", () => {
+    const rows = [
+      user("start"),
+      { key: "steer", item: { kind: "user", id: "s", text: "also", steered: true } } as Row,
+    ];
+    const live = { key: "working", working: { steps: 0, stepKey: "start", expanded: false } };
+    rows.push(...queueRows(thread([{ id: "q", text: "next" }]), [], live));
+    expect(rows.map((row) => row.key)).toEqual(["start", "steer", "queued-q", "working"]);
   });
 
   test("a pull request notice is a divider row, never a bubble, and shows no marker", () => {
