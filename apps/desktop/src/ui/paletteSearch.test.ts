@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { SessionSummary } from "../acp/types";
 import { useApp } from "../state/store";
+import { applyFolders, readFolders } from "../state/threadFolders";
 import { GROUP_LIMIT, runnableCommands, searchGroups } from "./paletteSearch";
 
 const thread = (over: Partial<SessionSummary> = {}): SessionSummary =>
@@ -48,9 +49,37 @@ describe("⌘K's search groups", () => {
   });
 
   test("a project of the threads offers a new thread in it", () => {
-    useApp.setState({ sessions: [thread(), thread({ id: "t2", cwd: "/code/other" })] });
+    useApp.setState({
+      sessions: [
+        thread({ harness: "codex", model: "latest" }),
+        thread({ id: "t2", cwd: "/code/other", updatedAt: 2 }),
+      ],
+    });
     const projects = inGroup("rustcode", "Projects");
     expect(projects.map((p) => p.label)).toEqual(["New thread in rustcode"]);
+    projects[0]!.run();
+    expect(useApp.getState()).toMatchObject({
+      projectCwd: "/code/rustcode",
+      newThread: { harness: "codex", model: "latest" },
+    });
+  });
+
+  test("a named sidebar folder keeps its filing key and previews the chosen model", () => {
+    const original = readFolders();
+    try {
+      applyFolders([{ key: "work", label: "Work", ids: ["t1"] }]);
+      useApp.setState({ sessions: [thread({ harness: "codex", model: "gpt-5" })] });
+      const [action] = inGroup("work", "Projects");
+      expect(action?.detail).toMatch(/rustcode · GPT/i);
+      action!.run();
+      expect(useApp.getState()).toMatchObject({
+        newThreadFolderKey: "work",
+        projectCwd: "/code/rustcode",
+        newThread: { model: "gpt-5" },
+      });
+    } finally {
+      applyFolders(original);
+    }
   });
 
   test("a shortcut shows its keys and is not one the palette lists as an action", () => {
