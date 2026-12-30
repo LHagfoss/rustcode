@@ -333,7 +333,7 @@ function AppLayout() {
   const view = useApp((s) => s.view);
   const granting = useApp((s) => !!s.grant);
   const notices = (
-    <Toaster contained={!settings}>
+    <Toaster contained={!settings} reserveChat={!settings && view.kind === "chat"}>
       <ConnectionQueueSlot />
     </Toaster>
   );

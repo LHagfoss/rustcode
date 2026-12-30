@@ -303,7 +303,12 @@ const Header = memo(function Header({
           {thread && <BrowserGrantChip threadId={thread.id} />}
         </>
       }
-      right={right.length ? right : undefined}
+      right={
+        <>
+          <span id="chat-notification-inbox" className="empty:hidden" />
+          {right}
+        </>
+      }
     />
   );
 });
@@ -674,6 +679,7 @@ function ChatContent() {
   const pending = useApp((s) => s.pendingSetup);
   const thread = useActiveThreadShell(selectedId);
   const stackRef = useRef<HTMLDivElement>(null);
+  const [requestDock, setRequestDock] = useState<HTMLElement | null>(null);
   const [stackHeight, setStackHeight] = useState(140);
   const [dismissed, setDismissed] = useState<string | undefined>();
   const [width, setWidth] = useState(1000);
@@ -783,6 +789,27 @@ function ChatContent() {
   const offSince = useMachines((s) =>
     thread ? offlineSinceLabel(s.offlineSince[splitThreadKey(thread.id).host]) : undefined,
   );
+  useLayoutEffect(() => {
+    const stack = stackRef.current;
+    if (!stack) return;
+    const root = document.documentElement;
+    const reserve = () => {
+      const current = window.innerHeight - stack.getBoundingClientRect().top;
+      const centered = isNew ? (height + stack.offsetHeight) / 2 : 0;
+      root.style.setProperty("--rc-chat-notice-bottom", `${Math.ceil(Math.max(current, centered) + 16)}px`);
+    };
+    reserve();
+    const observer = new ResizeObserver(reserve);
+    observer.observe(stack);
+    observer.observe(root);
+    stack.addEventListener("transitionend", reserve);
+    return () => {
+      observer.disconnect();
+      stack.removeEventListener("transitionend", reserve);
+      root.style.removeProperty("--rc-chat-notice-bottom");
+    };
+  }, [height, isNew]);
+
   const ownRequest = thread?.permissions[0] ?? thread?.followUpQuestion;
   const showsRequests = thread && !showsPending && !offline;
   const blockingQuestion = !!showsRequests && !!ownRequest?.question && !ownRequest.asyncFollowUp;
@@ -889,7 +916,7 @@ function ChatContent() {
             )}
           >
             <div
-              className="mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5"
+              className="relative mx-auto flex w-full max-w-[var(--rc-chat-content-max-width)] flex-col gap-1.5"
               style={showsRequests ? { maxHeight: height - HEADER_HEIGHT - 48 } : undefined}
             >
               {isNew && <NewThreadHeading project={projectCwd} banner={showsBanner} />}
@@ -951,7 +978,7 @@ function ChatContent() {
               )}
               {showsRequests && (
                 <Suspense fallback={null}>
-                  <RequestDock key={thread.id} thread={thread} />
+                  <RequestDock key={thread.id} thread={thread} dockRef={setRequestDock} />
                 </Suspense>
               )}
               <LaneItem over hidden={blockingQuestion}>
@@ -960,6 +987,7 @@ function ChatContent() {
                 <Composer
                   thread={thread}
                   compact={width < 600}
+                  drawerAnchor={requestDock?.parentElement ?? undefined}
                   className={
                     isNew ? cx("rc-composer-over", showsBanner && "rc-composer-over-image") : undefined
                   }

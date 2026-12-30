@@ -237,7 +237,9 @@ Part of [docs/desktop.md](../desktop.md).
   Send a different instruction to deny the current approval and redirect
   the agent. If an approval arrives while you are writing, the first Enter
   keeps your draft and the request intact. Press Enter again to redirect.
-  After a decision, chat briefly shows the result.
+  Composer suggestions open above pending requests. Enter selects from the
+  open list and Escape closes it with the draft intact. After a decision,
+  chat briefly shows the result.
   *Plan ready* shows the proposed Markdown and a Copy button. Choose
   *Show the whole plan* to expand a long proposal. *Keep planning* (Esc)
   and *Build* (Enter, ask for each edit) stay together below the plan.
