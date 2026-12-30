@@ -466,7 +466,7 @@
 5 apps/desktop/src/ui/ChatBackgroundGroup.tsx
 5 apps/desktop/src/ui/ChatLight.tsx
 79 apps/desktop/src/ui/ChatView.tsx
-10 apps/desktop/src/ui/CommandPalette.tsx
+11 apps/desktop/src/ui/CommandPalette.tsx
 5 apps/desktop/src/ui/Compare.tsx
 142 apps/desktop/src/ui/Composer.tsx
 23 apps/desktop/src/ui/ComposerDrawer.tsx
