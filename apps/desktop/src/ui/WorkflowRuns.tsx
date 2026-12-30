@@ -31,6 +31,7 @@ import {
 } from "../state/workflows";
 import { ChevronDown, Workflow, X } from "./icons";
 import { cx, Spinner, Tooltip } from "./primitives";
+import { TranscriptPair } from "./TranscriptParts";
 
 const WORKER_TINT: Record<WorkflowWorker["state"], string> = {
   running: "bg-accent",
@@ -87,21 +88,15 @@ function WorkerLine({
     .filter(Boolean)
     .join(" · ");
   const body = (
-    <>
-      <span className="flex min-w-0 items-center gap-2 text-callout">
-        <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", WORKER_TINT[worker.state])} />
-        <span className="min-w-0 truncate">{worker.prompt || `Worker ${worker.seq + 1}`}</span>
-        <span
-          className={cx(
-            "ml-auto shrink-0 text-caption",
-            worker.state === "failed" ? "text-danger" : "text-fg-muted",
-          )}
-        >
-          {state} · {formatDuration(Math.max(0, ended - worker.startedAt))}
-        </span>
+    <TranscriptPair
+      icon={<span className={cx("size-2 rounded-full", WORKER_TINT[worker.state])} />}
+      title={<span className="line-clamp-2">{worker.prompt || `Worker ${worker.seq + 1}`}</span>}
+    >
+      <span className={worker.state === "failed" ? "text-danger" : undefined}>
+        {state} · {formatDuration(Math.max(0, ended - worker.startedAt))}
       </span>
-      {detail && <span className="truncate pl-4 text-caption text-fg-faint">{detail}</span>}
-    </>
+      {detail && <span className="truncate">· {detail}</span>}
+    </TranscriptPair>
   );
   return thread ? (
     <Tooltip label="Open this worker's thread">
@@ -199,8 +194,8 @@ function StopButton({ run, threadId }: { run: WorkflowRun; threadId: string }) {
 }
 
 /**
- * The row above the composer for a run that goes: its name, phase, workers done and elapsed time on
- * one line, with Stop beside it. Opened, it lists the phases and every worker.
+ * The row above the composer for a run that goes: its name above the phase, workers done and elapsed
+ * time, with Stop beside it. Opened, it lists the phases and every worker.
  */
 export function WorkflowStatusRow({ run, threadId }: { run: WorkflowRun; threadId: string }) {
   const [open, setOpen] = useState(false);
@@ -208,32 +203,41 @@ export function WorkflowStatusRow({ run, threadId }: { run: WorkflowRun; threadI
   const detailsId = `workflow-${run.id}`;
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="flex min-w-0 items-center gap-0.5">
+      <div className="flex min-w-0 items-start gap-2 py-1">
         <button
           type="button"
           aria-expanded={open}
           aria-controls={open ? detailsId : undefined}
           onClick={() => setOpen(!open)}
-          className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-xl px-3 text-left text-caption text-fg-muted hover:bg-fill-subtle active:bg-fill-strong"
+          className="min-w-0 rounded-chip text-left hover:bg-fill-subtle active:bg-fill-strong"
         >
-          <ChevronDown
-            size={12}
-            aria-hidden
-            className={cx("shrink-0 text-fg-faint transition-transform duration-200", !open && "-rotate-90")}
-          />
-          <Workflow size={12} aria-hidden className="shrink-0 text-fg-faint" />
-          <span className="min-w-0 truncate">{runLine(run, now)}</span>
-          {run.driven ? (
-            <Spinner size={10} className="shrink-0 text-accent" />
-          ) : (
-            <span className="shrink-0 text-fg-faint">· Awaiting resume</span>
-          )}
+          <TranscriptPair
+            icon={<Workflow size={16} />}
+            title={
+              <span className="flex items-center gap-2">
+                {runTitle(run)}
+                <ChevronDown
+                  size={12}
+                  aria-hidden
+                  className={cx(
+                    "shrink-0 text-fg-faint motion-safe:transition-transform",
+                    !open && "-rotate-90",
+                  )}
+                />
+              </span>
+            }
+          >
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {!run.driven && "Awaiting resume · "}
+              {runLine(run, now)}
+            </span>
+          </TranscriptPair>
         </button>
         {!run.driven && <ResumeButton run={run} threadId={threadId} />}
         <StopButton run={run} threadId={threadId} />
       </div>
       {open && (
-        <div id={detailsId} className="flex flex-col gap-1 pb-1 pl-2">
+        <div id={detailsId} className="flex flex-col gap-1 pb-1 pl-8">
           <PhaseSteps run={run} />
           <WorkflowWorkers run={run} threadId={threadId} />
         </div>
@@ -266,26 +270,24 @@ export function WorkflowCard({ threadId, runId }: { threadId: string; runId: str
   return (
     <section
       aria-label={`Workflow ${runTitle(run)}`}
-      className="rc-expand mt-1.5 mb-1 ml-[26px] flex flex-col gap-1 rounded-xl bg-fill-subtle px-1 py-1.5"
+      className="rc-expand mt-1.5 mb-1 ml-8 flex flex-col gap-1 rounded-xl bg-fill-subtle px-1 py-1.5"
     >
-      <div className="flex min-w-0 items-center gap-1.5 px-2 text-caption text-fg-muted">
-        <Workflow size={12} aria-hidden className="shrink-0 text-fg-faint" />
-        <span className="min-w-0 truncate font-medium text-fg">{runTitle(run)}</span>
-        <span
-          className={cx(
-            "shrink-0",
-            run.status === "done" && "text-success",
-            (run.status === "failed" || run.status === "timed_out") && "text-danger",
-          )}
-        >
-          ·{" "}
-          {live && !run.driven
-            ? "Awaiting resume"
-            : live && run.needsUser
-              ? "Needs you"
-              : statusWord(run.status)}
-        </span>
-        <span className="ml-auto shrink-0 text-fg-faint">{formatDuration(elapsedMs(run, now))}</span>
+      <div className="flex min-w-0 items-start gap-2 px-2 text-sub text-fg-muted">
+        <TranscriptPair icon={<Workflow size={16} />} title={runTitle(run)}>
+          <span
+            className={cx(
+              run.status === "done" && "text-success",
+              (run.status === "failed" || run.status === "timed_out") && "text-danger",
+            )}
+          >
+            {live && !run.driven
+              ? "Awaiting resume"
+              : live && run.needsUser
+                ? "Needs you"
+                : statusWord(run.status)}
+          </span>
+          · {formatDuration(elapsedMs(run, now))}
+        </TranscriptPair>
         {live && !run.driven && <ResumeButton run={run} threadId={threadId} />}
         {live && <StopButton run={run} threadId={threadId} />}
         {canRetry(run) && <RetryButton run={run} threadId={threadId} />}

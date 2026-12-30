@@ -73,3 +73,27 @@ export function RowChevron({ open, end }: { open: boolean; end?: boolean }) {
     />
   );
 }
+
+export function TranscriptPair({
+  icon,
+  title,
+  children,
+}: {
+  icon: ReactNode;
+  title: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <span className="flex min-w-0 items-start gap-2 text-left">
+      <RowMark>{icon}</RowMark>
+      <span className="min-w-0">
+        <span className="block font-medium text-callout text-fg leading-6 [overflow-wrap:anywhere]">
+          {title}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sub text-fg-muted leading-5">
+          {children}
+        </span>
+      </span>
+    </span>
+  );
+}
