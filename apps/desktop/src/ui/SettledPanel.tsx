@@ -132,11 +132,16 @@ export function SettledPanel({
     <div className="px-3 pb-1">
       <div className="mb-2 flex items-center">
         <Tooltip label="Back to threads (Esc)">
-          <button type="button" aria-label="Back to threads" className={TOOL_BUTTON} onClick={back}>
-            <ChevronLeft size={16} />
+          <button
+            type="button"
+            aria-label="Back to threads"
+            className="mr-1 flex h-8 flex-1 items-center gap-4 rounded-md px-2 font-medium text-callout hover:bg-fill active:bg-fill-strong"
+            onClick={back}
+          >
+            <ChevronLeft size={16} className="text-fg-muted" />
+            Settled
           </button>
         </Tooltip>
-        <span className="mx-2 flex-1 font-medium text-callout">Settled</span>
         <Choice
           label="Filter settled threads"
           value={filters.project}
@@ -161,7 +166,6 @@ export function SettledPanel({
         inputRef={input}
         label="Search settled threads"
         placeholder="Search settled threads"
-        size="sm"
         value={filters.query}
         onKeyDown={(event) => {
           if (event.key !== "Escape" || isImeEvent(event.nativeEvent)) return;
