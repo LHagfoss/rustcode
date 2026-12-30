@@ -191,7 +191,7 @@ export function PullMark({ pull }: { pull: PullRequest }) {
 export function RowMachine({
   hostId,
   unsynced,
-  iconOnly = !hostId,
+  iconOnly = false,
 }: {
   hostId?: string;
   unsynced?: boolean;
