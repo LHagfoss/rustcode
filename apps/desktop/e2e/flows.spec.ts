@@ -143,6 +143,9 @@ test("requires deliberate approval of a destructive request", async ({ page }) =
 
   await allow.press("Enter");
   await expect(dock.getByRole("region", { name: "Approval needed" })).toContainText("LoginForm.tsx");
+  await expect(composer).toHaveJSProperty("value", "12");
+  await expect(allow).not.toContainText("⏎");
+  await composer.fill("");
   await expect(allow).toContainText("⏎");
   await log.press("Enter");
   await expect(dock).toHaveCount(0);
