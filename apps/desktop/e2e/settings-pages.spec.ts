@@ -85,11 +85,14 @@ test("Machines lists the computers and keeps the map behind its toggle", async (
   const main = page.getByRole("main", { name: "Machines" });
   await expect(main.getByRole("button", { name: "Settings for This Mac" })).toBeVisible();
   await main.getByRole("radio", { name: "Map", exact: true }).check();
-  await expect(
-    main
-      .getByRole("button", { name: "Zoom in" })
-      .or(main.getByRole("button", { name: "Settings for This Mac" })),
-  ).toBeVisible();
+  const fit = main.getByRole("button", { name: "Fit to view" });
+  await expect(fit).toBeDisabled();
+  await main.getByRole("button", { name: "Zoom in" }).click();
+  await expect(fit).toBeEnabled();
+  await fit.click();
+  await expect(fit).toBeDisabled();
+  await main.getByRole("radio", { name: "List", exact: true }).check();
+  await expect(main.getByRole("button", { name: "Settings for This Mac" })).toBeVisible();
 });
 
 test("a new thread starts with the default access chosen in Settings", async ({ page }) => {

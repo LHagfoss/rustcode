@@ -734,6 +734,7 @@ function TranscriptInner({
     if (active) virtualizer.measureElement(null);
   });
 
+  const [underHeader, setUnderHeader] = useState(false);
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => setReady(true), []);
 
@@ -923,6 +924,7 @@ function TranscriptInner({
     const el = scrollRef.current;
     if (!el) return;
     // Reading an earlier attempt is below the thread's end: the pill shows there too.
+    if (fades) setUnderHeader(el.scrollTop > FIRST_ROW_PAD);
     const place = { top: el.scrollTop, end: threadEnd(el) };
     pinned.current = followsEnd(pinned.current, lastPlace.current, place);
     lastPlace.current = place;
@@ -1437,7 +1439,9 @@ function TranscriptInner({
       </div>
       {fades && (
         <>
-          <div aria-hidden className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0 z-10" />
+          {underHeader && (
+            <div aria-hidden className="rc-chat-top-fade pointer-events-none absolute inset-x-0 top-0 z-10" />
+          )}
           <div
             aria-hidden
             className="rc-composer-fade pointer-events-none absolute inset-x-0 bottom-0 z-10"
