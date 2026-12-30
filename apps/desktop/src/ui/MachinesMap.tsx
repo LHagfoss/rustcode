@@ -76,7 +76,7 @@ export function MachinesMap({
   const graph = useMemo(() => buildMachinesGraph(machines, known), [machines, known]);
   const layout = useMemo(() => layoutMachinesGraph(graph), [graph]);
   const [query, setQuery] = useState("");
-  const [zoom, setZoom] = useState<number | null>(1);
+  const [zoom, setZoom] = useState<number | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const width = useViewportWidth(viewport);
   const fit = width ? Math.min(1, width / layout.width) : 1;
@@ -86,8 +86,7 @@ export function MachinesMap({
   const platform = currentPlatform();
 
   const dim = (name: string) => query.trim() !== "" && !matchesQuery(name, query);
-  const zoomBy = (delta: number) =>
-    setZoom(Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round((scale + delta) / ZOOM.step) * ZOOM.step)));
+  const zoomBy = (delta: number) => setZoom(Math.min(ZOOM.max, Math.max(ZOOM.min, scale + delta)));
 
   const drawn = new Set(layout.wires.map((wire) => wire.state));
   const searchable = graph.machines.length + graph.known.length + 1 >= SEARCH_FROM;
@@ -118,7 +117,7 @@ export function MachinesMap({
         className="relative overflow-auto"
         style={{ maxHeight: 560 }}
       >
-        <div style={{ width: layout.width * scale, height: layout.height * scale }}>
+        <div className="overflow-clip" style={{ width: layout.width * scale, height: layout.height * scale }}>
           <div
             className="relative origin-top-left"
             style={{ width: layout.width, height: layout.height, transform: `scale(${scale})` }}
@@ -162,7 +161,7 @@ export function MachinesMap({
             {layout.columns.map((column) => (
               <span
                 key={column.label}
-                className="absolute text-caption text-fg-muted"
+                className="absolute text-sub text-fg-muted"
                 style={{ left: column.x, top: 24 }}
               >
                 {column.label}
@@ -182,7 +181,7 @@ export function MachinesMap({
                 size={16}
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-callout text-fg">{selfName()}</span>
+                <span className="block truncate font-medium text-body text-fg">{selfName()}</span>
                 <span className="block text-caption text-fg-muted">
                   {engine === "ready" ? "This computer" : engine === "connecting" ? "Connecting" : "Offline"}
                 </span>
@@ -209,7 +208,7 @@ export function MachinesMap({
                     size={16}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium text-callout text-fg">{name}</span>
+                    <span className="block truncate font-medium text-body text-fg">{name}</span>
                     <span className="flex items-center gap-1.5 text-caption text-fg-muted">
                       <span
                         aria-hidden
@@ -271,7 +270,7 @@ export function MachinesMap({
                 >
                   <DeviceGlyphIcon glyph={platformIcon(node.entry.platform)} size={16} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium text-callout text-fg">{node.entry.name}</span>
+                    <span className="block truncate font-medium text-body text-fg">{node.entry.name}</span>
                     <span className="block truncate text-caption text-fg-muted">Not paired here</span>
                   </span>
                 </Node>

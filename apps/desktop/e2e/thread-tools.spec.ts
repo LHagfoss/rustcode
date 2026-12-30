@@ -166,7 +166,14 @@ test("filing into a closed folder keeps the remaining source threads visible", a
   await launch.locator("[data-project-handle]").click();
   const target = website.locator("[data-project-handle]");
   await expect(target).toHaveAttribute("aria-expanded", "false");
-  await launch.locator('[data-row-id="mock-thread-claude"]').dragTo(target);
+  const source = launch.locator('[data-row-id="mock-thread-claude"]');
+  await source.hover();
+  const box = (await source.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(box.x + 20, box.y + 10);
+  await target.hover();
+  await expect(website).toHaveAttribute("data-drop-into", "");
+  await page.mouse.up();
   await expect(website.locator('[data-row-id="mock-thread-claude"]')).toBeVisible();
   await expect(launch.locator('[data-row-id="mock-thread-attempts"]')).toBeVisible();
 });
