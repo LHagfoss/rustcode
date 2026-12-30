@@ -90,7 +90,7 @@ struct ThreadView: View {
         }
         .background(ChatSurface.background.ignoresSafeArea())
         .softNavigationChrome()
-        .navigationTitle(fleet.displayName(id.gatewayID))
+        .navigationTitle(fleet.shortName(id.gatewayID))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Thread info", systemImage: "ellipsis") { showingInfo = true }
@@ -110,7 +110,8 @@ struct ThreadView: View {
                     if let thread = fleet.store(for: id.gatewayID)?.sessions.first(where: { $0.ref == id.session }) {
                         Text(thread.displayTitle(saved: displayedStore?.savedByID[thread.id])).font(.headline).lineLimit(1)
                     }
-                    Text(fleet.displayName(id.gatewayID)).font(.caption).foregroundStyle(.secondary)
+                    Label(fleet.shortName(id.gatewayID), systemImage: fleet.machineSymbol(id.gatewayID))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .accessibilityElement(children: .combine)
             }
