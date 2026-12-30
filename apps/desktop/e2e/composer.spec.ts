@@ -245,6 +245,7 @@ test("keeps a queued screenshot and its edit across reloads", async ({ page }) =
   await send(page, "Keep working while I queue a screenshot");
   await composer(page).fill(text);
   await queueScreenshot(page);
+  await expect(page.getByRole("button", { name: "Actions for message 1 of 1, queued" })).toBeVisible();
   const queued = page.getByRole("group", { name: /^Held message/ });
   const image = queued.getByRole("img", { name: "screenshot.png" });
   await page.getByRole("button", { name: "Stop turn" }).click();
@@ -256,8 +257,8 @@ test("keeps a queued screenshot and its edit across reloads", async ({ page }) =
   await openThread(page, title);
   await expect(image).toBeVisible();
   expect((await image.getAttribute("src")) === preview).toBe(true);
-  await queued.hover();
-  await queued.getByRole("button", { name: "Edit in the composer" }).click();
+  await queued.getByRole("button", { name: /^Actions for message/ }).press("Enter");
+  await page.getByRole("menuitem", { name: "Edit in the composer" }).press("Enter");
   await expect.poll(() => draftOf(composer(page))).toBe(text);
   await composer(page).fill(edited);
   await expect.poll(() => storedScreenshotQueue(page)).toEqual({ text, edit: edited, held: true });
@@ -290,7 +291,12 @@ test.describe("legacy queue", () => {
     storageState: async ({ baseURL }, use) => {
       if (!baseURL) throw new Error("Queue migration needs the app origin");
       const queue = {
-        threads: { "mock-quiet-1": [{ id: "legacy", text: "A saved message", kind: "user", created_at: 1 }] },
+        threads: {
+          "mock-quiet-1": [
+            { id: "legacy", text: "A saved message", kind: "user", created_at: 1 },
+            { id: "second", text: "Another waiting message", kind: "user", created_at: 2 },
+          ],
+        },
         heldThreads: ["mock-quiet-1"],
         acked: [],
       };
@@ -312,8 +318,13 @@ test.describe("legacy queue", () => {
     await openThread(page, title);
     const queued = page.getByRole("group", { name: /^Held message/ });
     await expect(queued.getByText("A saved message")).toBeVisible();
-    await queued.hover();
-    await queued.getByRole("button", { name: "Edit in the composer" }).click();
+    const first = queued.filter({ hasText: "A saved message" });
+    await expect(first.getByRole("button", { name: "Actions for message 1 of 2, held" })).toBeVisible();
+    await first.getByRole("button", { name: /^Actions for message/ }).press("Enter");
+    await page.getByRole("menuitem", { name: "Move down" }).press("Enter");
+    await expect(first.getByRole("button", { name: "Actions for message 2 of 2, held" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Edit in the composer" }).press("Enter");
     await composer(page).fill("An edited saved message");
     await page.getByRole("button", { name: "Save the queued message" }).click();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("rustcode.queues"))).toBeNull();

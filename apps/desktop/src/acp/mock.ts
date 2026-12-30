@@ -43,6 +43,7 @@ import {
   type MockWorktree,
   mockParent,
   seedBranchThreads,
+  seedDecisionScenario,
   seedDelegatedThreads,
   seedDelegateLinks,
   seedDelegateTreeThreads,
@@ -353,6 +354,11 @@ export class MockEngine {
             : scenario === "branches"
               ? seedBranchThreads()
               : [];
+    if (scenario === "decisions") {
+      const fixture = seedDecisionScenario();
+      this.threads = fixture.threads;
+      this.options.links ??= fixture.book;
+    }
     // The stored book is the only one the app reads at connect; a scenario brings its own.
     if (options.notices === "repeat") seedRepeatedNotices(this.threads);
     if (scenario === "delegates") {

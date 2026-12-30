@@ -327,9 +327,16 @@ worktree thread); a status or pin change is sent as `session/update`
 `needs_input` or `stalled`), independent of the thread's settled status.
 Older engines omit it; clients must treat its absence as unknown.
 
-The desktop follows `nextCursor` until the owner returns a final page. It
-publishes the complete list together and keeps the previous list when a read
-fails, repeats a cursor or stops adding rows. A newer read supersedes it.
+The desktop follows `nextCursor` until the owner returns a final page.
+On startup, an empty local list shows the first page immediately. Older
+threads are considered missing only after the final page. Refreshes keep
+the existing list until all pages arrive. A newer read supersedes an older
+one, and a repeated cursor or a page without progress stops the read.
+
+A `session/list` request can hint at the page size with
+`_meta.rustcode.pageSize`. The engine defaults to 50 rows and caps positive
+integer requests at 200. The desktop asks for 200 on local continuation
+pages to reduce repeated directory scans. Older engines ignore the hint.
 
 Lists and status updates include `_meta.rustcode.statusVersion` on newer
 engines. This counter belongs to one thread and persists across reconnects.

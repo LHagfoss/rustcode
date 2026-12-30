@@ -245,6 +245,14 @@ The gateway keeps its key in `remote/sealed.json` (owner-only). The cacophony
 test vector for this protocol name is in `rustcode/engine/src/remote_gateway/noise.rs`;
 an implementation that matches it interoperates.
 
+A gateway that also lists `sealed_deflate` in `described.capabilities` accepts
+`"sealed_deflate"` in `authenticate.capabilities` on a sealed socket. Once the
+uncompressed `authenticated` reply is sent, either side may raw-deflate
+(RFC 1951) any post-auth frame of at least 256 bytes that shrinks, prefixing
+the plaintext with a single `0x01` byte before encrypting (JSON frames never
+start with `0x01`); receivers enforce the connection's frame size cap while
+inflating. Handshake and authentication frames are never compressed.
+
 ### Device keys
 
 A gateway that lists `key_auth` in its `described` capabilities lets a device

@@ -120,56 +120,24 @@ struct ThreadView: View {
     }
 
     private func transcript(_ snapshot: SessionSnapshot, store: RemoteStore) -> some View {
-        let footers = TimingPresentation.footerOwners(items: snapshot.items, lastTurn: snapshot.lastTurn)
-        let rows = CompactRow.group(snapshot.items)
-        let working = store.connection == .connected && snapshot.isRunning && snapshot.pendingApproval == nil && snapshot.pendingQuestion == nil
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                if let cursor = snapshot.historyCursor, store.connection == .connected {
-                    Group {
-                        if historyRetry == cursor {
-                            Button("Retry earlier messages") { historyRetry = nil }
-                        } else {
-                            ProgressView().controlSize(.small)
-                                .onScrollVisibilityChange(threshold: 0.1) { visible in
-                                    guard visible, !store.isLoadingHistory,
-                                          let current = owner(), current.attached?.historyCursor == cursor else { return }
-                                    Task {
-                                        await current.loadEarlierHistory()
-                                        if current.attached?.historyCursor == cursor { historyRetry = cursor }
-                                    }
-                                }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .id(cursor)
-                }
-                ForEach(rows) { row in
-                    if row.activity {
-                        ActivityRow(row: row, running: working && row.id == rows.last?.id)
-                    } else if let item = row.items.first {
-                        TranscriptRow(item: item, timing: footers[item.id]).equatable()
-                    }
-                }
-                if working && rows.last?.activity != true {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text("Working…").font(.subheadline).foregroundStyle(.secondary)
-                    }
+        TranscriptList(
+            snapshot: snapshot,
+            isConnected: store.connection == .connected,
+            isLoadingHistory: store.isLoadingHistory,
+            sent: sent,
+            awayFromLatest: awayFromLatest,
+            historyRetry: historyRetry,
+            onAwayFromLatestChange: { awayFromLatest = $0 },
+            onRetryHistory: { historyRetry = nil },
+            loadEarlier: { cursor in
+                guard let current = owner(), current.attached?.historyCursor == cursor else { return }
+                Task {
+                    await current.loadEarlierHistory()
+                    if current.attached?.historyCursor == cursor { historyRetry = cursor }
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 16)
-            .textSelection(.enabled)
-            .overlay(alignment: .bottom) {
-                Color.clear.frame(height: 48)
-                    .allowsHitTesting(false)
-                    .onScrollVisibilityChange(threshold: 0.1) { visible in
-                        awayFromLatest = !visible
-                    }
-            }
-        }
-        .modifier(TranscriptScrolling(sent: sent, awayFromLatest: awayFromLatest))
+        )
+        .equatable()
     }
 
     @ViewBuilder
@@ -256,11 +224,85 @@ private struct TranscriptScrolling: ViewModifier {
     }
 }
 
-private struct ActivityRow: View {
+private struct TranscriptList: View, Equatable {
+    let snapshot: SessionSnapshot
+    let isConnected: Bool
+    let isLoadingHistory: Bool
+    let sent: Int
+    let awayFromLatest: Bool
+    let historyRetry: HistoryCursor?
+    let onAwayFromLatestChange: (Bool) -> Void
+    let onRetryHistory: () -> Void
+    let loadEarlier: (HistoryCursor) -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.snapshot == rhs.snapshot
+            && lhs.isConnected == rhs.isConnected
+            && lhs.isLoadingHistory == rhs.isLoadingHistory
+            && lhs.sent == rhs.sent
+            && lhs.awayFromLatest == rhs.awayFromLatest
+            && lhs.historyRetry == rhs.historyRetry
+    }
+
+    var body: some View {
+        let footers = TimingPresentation.footerOwners(items: snapshot.items, lastTurn: snapshot.lastTurn)
+        let rows = CompactRow.group(snapshot.items)
+        let working = isConnected && snapshot.isRunning && snapshot.pendingApproval == nil && snapshot.pendingQuestion == nil
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                if let cursor = snapshot.historyCursor, isConnected {
+                    Group {
+                        if historyRetry == cursor {
+                            Button("Retry earlier messages") { onRetryHistory() }
+                        } else {
+                            ProgressView().controlSize(.small)
+                                .onScrollVisibilityChange(threshold: 0.1) { visible in
+                                    guard visible, !isLoadingHistory else { return }
+                                    loadEarlier(cursor)
+                                }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .id(cursor)
+                }
+                ForEach(rows) { row in
+                    if row.activity {
+                        ActivityRow(row: row, running: working && row.id == rows.last?.id).equatable()
+                    } else if let item = row.items.first {
+                        TranscriptRow(item: item, timing: footers[item.id]).equatable()
+                    }
+                }
+                if working && rows.last?.activity != true {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Working…").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
+            .textSelection(.enabled)
+            .overlay(alignment: .bottom) {
+                Color.clear.frame(height: 48)
+                    .allowsHitTesting(false)
+                    .onScrollVisibilityChange(threshold: 0.1) { visible in
+                        onAwayFromLatestChange(!visible)
+                    }
+            }
+        }
+        .modifier(TranscriptScrolling(sent: sent, awayFromLatest: awayFromLatest))
+    }
+}
+
+private struct ActivityRow: View, Equatable {
     let row: CompactRow
     let running: Bool
     @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.row == rhs.row && lhs.running == rhs.running
+    }
 
     private var label: String {
         if running { return "Working…" }
@@ -326,10 +368,10 @@ private struct TranscriptRow: View, Equatable {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .markdown(let text):
-                    MarkdownText(text: text).font(.callout).lineSpacing(2)
+                    MarkdownText(text: text).equatable().font(.callout).lineSpacing(2)
                 case .thinking(let text, let complete):
                     DisclosureGroup(complete ? "Thoughts" : "Thinking…") {
-                        MarkdownText(text: text).font(.callout)
+                        MarkdownText(text: text).equatable().font(.callout)
                     }
                     .foregroundStyle(.secondary)
                 }

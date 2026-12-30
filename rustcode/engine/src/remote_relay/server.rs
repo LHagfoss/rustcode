@@ -51,8 +51,8 @@ impl Default for Limits {
             handshake_timeout: Duration::from_secs(10),
             pipe_wait: Duration::from_secs(10),
             idle_timeout: Duration::from_secs(15 * 60),
-            ping_interval: Duration::from_secs(25),
-            member_silence: Duration::from_secs(80),
+            ping_interval: Duration::from_secs(20),
+            member_silence: Duration::from_secs(60),
             max_pipes_per_machine: 32,
             max_unauthenticated: 256,
             max_allowed_keys: 256,
@@ -88,6 +88,7 @@ struct Member {
     open: mpsc::Sender<String>,
     allowed: HashSet<String>,
     pipes: Arc<AtomicUsize>,
+    probe: Arc<tokio::sync::Notify>,
 }
 
 /// Counts one live pipe against its machine until dropped.
@@ -432,6 +433,7 @@ impl Relay {
         }
         let session = self.sessions.fetch_add(1, Ordering::Relaxed);
         let (open, mut opened) = mpsc::channel::<String>(self.limits.max_pipes_per_machine);
+        let probe = Arc::new(tokio::sync::Notify::new());
         self.lock_members().insert(
             machine_id.clone(),
             Member {
@@ -439,6 +441,7 @@ impl Relay {
                 open,
                 allowed: HashSet::new(),
                 pipes: Arc::new(AtomicUsize::new(0)),
+                probe: Arc::clone(&probe),
             },
         );
         let _guard = MemberGuard {
@@ -451,8 +454,13 @@ impl Relay {
             relay_id: self.relay_id(),
         };
         if send(&mut writer, &registered).await {
-            self.serve_member(reader, &mut writer, &machine_id, session, &mut opened)
-                .await;
+            self.serve_member(
+                reader,
+                &mut writer,
+                (&machine_id, session),
+                (&mut opened, probe),
+            )
+            .await;
         }
     }
 
@@ -460,9 +468,8 @@ impl Relay {
         &self,
         mut reader: BufReader<R>,
         writer: &mut W,
-        machine_id: &str,
-        session: u64,
-        opened: &mut mpsc::Receiver<String>,
+        (machine_id, session): (&str, u64),
+        (opened, probe): (&mut mpsc::Receiver<String>, Arc<tokio::sync::Notify>),
     ) where
         R: AsyncRead + Unpin + Send + 'static,
         W: AsyncWrite + Unpin,
@@ -504,6 +511,11 @@ impl Relay {
                         {
                             member.allowed = keys;
                         }
+                    }
+                }
+                _ = probe.notified() => {
+                    if !send(writer, &Reply::Ping).await {
+                        break;
                     }
                 }
                 _ = ping.tick() => {
@@ -629,6 +641,9 @@ impl Relay {
             Ok(Ok(member)) => Ok((member, slot)),
             _ => {
                 self.lock_pending().remove(&pipe);
+                if let Some(member) = self.lock_members().get(machine_id) {
+                    member.probe.notify_one();
+                }
                 Err(Reply::error(
                     ErrorCode::Timeout,
                     "the machine did not open the pipe in time",

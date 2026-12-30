@@ -264,6 +264,9 @@ export function dedupeModels(models: Choice[], recommended?: string | null): Cho
 /** One harness's models in the list, with what the list needs to offer them. */
 export interface ModelGroup {
   harness: Harness;
+  accounts?: AccountChip[];
+  accountName?: string;
+  accountsLocked?: boolean;
   /** Why none of them can be chosen now: not installed, or a running turn keeps its harness. */
   blocked?: string;
   models: Choice[];
@@ -626,8 +629,20 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
     const listed = isCurrent
       ? models
       : concreteModels(h.id, h.models).map((m) => ({ value: m.id, name: m.name }));
+    const defaultAccount = isCurrent ? account : newThreadAccountOn(h, lastAccountFor(h.id), signedOut);
+    const chips = isCurrent ? accountChips(h) : [];
     return {
       harness: h,
+      accounts: (h.accounts ?? []).map((a) => ({
+        id: a.id,
+        name: accountDisplayName(a.name),
+        selected: isCurrent && a.id === account,
+        signedOut: a.auth === "needs_login" || accountSignedOut(h.id, a.id, signedOut),
+      })),
+      accountName: isCurrent
+        ? chips.find((chip) => chip.selected)?.name
+        : accountDisplayName(h.accounts?.find((a) => a.id === defaultAccount)?.name ?? "") || undefined,
+      accountsLocked: !canSwitch,
       blocked: pickerStatus(h) ?? (isCurrent || canSwitch ? undefined : "Stop the turn to switch"),
       // One row per model: the model this thread runs, else the one its last pick was, is the row a
       // name shared by two ids keeps.
@@ -638,6 +653,7 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
   // left of its plan), while the pill names one only when there is a choice between them.
   const allAccounts = harness ? accountChips(harness) : [];
   const accountRows = shownAccounts(allAccounts);
+  const selectedAccountName = allAccounts.find((chip) => chip.selected)?.name;
 
   // An external harness lists its models only when asked: ask for every harness on show once the
   // card opens, so a group never sits empty behind a "no models" line it could have answered.
@@ -678,8 +694,8 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
    * switched to with its remembered login, as its model row always did. A
    * model with levels turns the card to its effort step; one without closes it.
    */
-  const pickModel = (group: ModelGroup, value: string, preview: boolean) => {
-    if (group.blocked) return;
+  const pickModel = (group: ModelGroup, value: string, preview: boolean, login?: AccountChip) => {
+    if (group.blocked || (login && (login.signedOut || (group.accountsLocked && !login.selected)))) return;
     // The level the model was last left on, so picking it again returns to that level; a level
     // its list no longer offers is left to the model's default (`clampEffort`).
     const entry = group.harness.models.find((m) => m.id === value);
@@ -687,33 +703,34 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
     const levels = orderEfforts(entry?.efforts ?? []);
     setOpen(false);
     const same = group.harness.id === providerId;
-    if (same) {
+    const switchLogin = typeof login?.id === "string" && !login.selected;
+    if (same && !switchLogin) {
       if (thread) void writeModelPick(thread.id, modelThreadWrites(entry, value, effort, remembered, true));
       else {
         // A harness that lists no levels for the model keeps the effort it had.
         const next = clampEffort(entry, levels, effort, remembered);
         setChoice(levels.length ? { model: value, effort: next } : { model: value });
       }
-    } else if (isNew) {
-      // Another harness's model brings the level it was last left on, never this harness's
-      // effort: the choice normalizes it, and its remembered account goes with it.
+      return;
+    }
+    const targetAccount =
+      login?.id ?? newThreadAccountOn(group.harness, lastAccountFor(group.harness.id), signedOut);
+    const nextEffort = clampEffort(
+      entry,
+      levels,
+      same ? effort : null,
+      same && value === model ? effort : remembered,
+    );
+    if (isNew) {
       setChoice({
         harness: group.harness.id,
         model: value,
-        effort: clampEffort(entry, levels, null, remembered),
+        effort: same && !levels.length ? (effort ?? null) : nextEffort,
       });
-      pickNewThreadAccount(
-        newThreadAccountOn(group.harness, lastAccountFor(group.harness.id), signedOut),
-        host,
-      );
+      pickNewThreadAccount(targetAccount, host);
     } else if (thread) {
-      // The harness's remembered login goes with the model, as a login row would, and the model
-      // brings the level it was last left on once the switch lands. That harness never keeps
-      // this one's effort, so the level is clamped from nothing.
-      const account = newThreadAccountOn(group.harness, lastAccountFor(group.harness.id), signedOut);
-      const nextEffort = clampEffort(entry, levels, null, remembered);
       if (!preview) {
-        void switchThreadHarness(thread.id, group.harness.id, account, {
+        void switchThreadHarness(thread.id, group.harness.id, targetAccount, {
           model: value,
           effort: nextEffort || undefined,
         });
@@ -724,7 +741,7 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
           thread.id,
           group.harness.id,
           group.harness.name,
-          account,
+          targetAccount,
           value,
           nextEffort || undefined,
         ),
@@ -919,6 +936,14 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
             )}
           </CardPopover>
         )}
+        {accountRows.length === 0 && selectedAccountName && (
+          <span
+            className="min-w-0 max-w-24 truncate px-1 text-callout text-fg-muted"
+            title={selectedAccountName}
+          >
+            {selectedAccountName}
+          </span>
+        )}
         {accountRows.length > 0 && (
           <CardPopover
             {...pickerPlacement(accountTrigger?.closest("main") ?? null)}
@@ -935,11 +960,13 @@ export function ModelPicker({ thread, className }: { thread?: ThreadState; class
                 type="button"
                 ref={setAccountTrigger}
                 aria-label="Account"
+                aria-description={selectedAccountName}
                 onPointerEnter={() => void loadModelPickerBody()}
                 onFocus={() => void loadModelPickerBody()}
-                className="flex size-8 shrink-0 rc-icon-button data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
+                className="flex h-8 min-w-0 items-center gap-1 rounded-full px-2 text-callout text-fg-muted hover:bg-fill hover:text-fg data-[state=open]:bg-fill-strong data-[state=open]:text-fg"
               >
-                <UserRound size={16} />
+                <UserRound size={14} className="shrink-0" />
+                <span className="max-w-24 truncate">{selectedAccountName}</span>
               </button>
             }
           >

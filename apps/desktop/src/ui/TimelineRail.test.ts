@@ -27,7 +27,7 @@ describe("the timeline minimap", () => {
         width: 1000,
         visible: 600,
         onJump: () => {},
-        replyOf: () => undefined,
+        detailsOf: () => ({ prompt: "", reply: undefined, at: undefined, outcome: undefined }),
       }),
     );
     const buttons = html.match(/<button\b[^>]*>/g) ?? [];
