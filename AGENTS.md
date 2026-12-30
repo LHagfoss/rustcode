@@ -43,6 +43,9 @@ when a section below names one, read its `SKILL.md` before that work.
     running services). If nothing, say "No prerequisites needed."
   Skip what was already answered. A direct request to fix something now is
   the GO.
+- For desktop UI work, start with [Polish and redesign](docs/design.md#polish-and-redesign).
+  When asked to “make it cleaner”, first identify what the user needs to
+  notice or do and what gets in the way.
 - When proposing a fix, give the use case (the problem, one or two lines) and
   a UX walkthrough (what the user presses and sees).
 - Ask when an issue is ambiguous, contradicts another issue, or depends on a
