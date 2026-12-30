@@ -1,4 +1,4 @@
-// The `@` drawer's shape: the agents under their own harness, the machines, the threads and the
+// The `@` and `#` drawer's shape: the agents under their own harness, the machines, the threads and the
 // project's files under their own headings, a few of each up front and the rest
 // behind a `Show all` row. What is typed searches every item, never only the few
 // that are on screen, and the rows still say which section and harness they are in.
@@ -79,8 +79,8 @@ export interface MentionInput {
   /** What is typed after the `@` (or the `#`): anything at all searches every item. */
   query: string;
   /** The group a keyword narrowed the drawer to (`@agents pi`), else every group. */
-  scope?: MentionScope | null;
-  /** The `@agents`, `@machines`, `@threads` and `@files` rows, already narrowed to what is typed. */
+  scope?: MentionSection | null;
+  /** The `@agents`, `@machines` and `@files` rows, already narrowed to what is typed. */
   keywords?: readonly MentionScope[];
   /** The agents of every harness that can run, ranked; the harness's own last model first. */
   agents: readonly AgentChoice[];
@@ -187,12 +187,7 @@ export function mentionNodes(input: MentionInput): MentionNode[] {
       );
 
   if (!scope || scope === "agents") {
-    // A harness's models first, then the threads this one already runs on that harness: the
-    // delegate under the harness it works for reads as one group.
-    const entries: MentionEntry[] = [
-      ...input.agents.map((agent): MentionEntry => ({ kind: "agent", agent })),
-      ...input.delegates.map((thread): MentionEntry => ({ kind: "thread", thread })),
-    ];
+    const entries = input.agents.map((agent): MentionEntry => ({ kind: "agent", agent }));
     const harnesses = byHarness(entries);
     const limit = cap("agents");
     const nodes: MentionNode[] = [];
@@ -231,8 +226,14 @@ export function mentionNodes(input: MentionInput): MentionNode[] {
     }
   }
 
-  if (!scope || scope === "threads") {
-    const entries = input.threads.map((thread): MentionEntry => ({ kind: "thread", thread }));
+  if (scope === "threads") {
+    const delegates = new Set(input.delegates.map((thread) => thread.id));
+    const entries = input.threads.map(
+      (thread): MentionEntry => ({
+        kind: "thread",
+        thread: delegates.has(thread.id) ? { ...thread, delegate: true } : thread,
+      }),
+    );
     const shown = entries.slice(0, cap("threads"));
     if (shown.length) {
       const nodes: MentionNode[] = shown.map((entry) => ({ kind: "entry", entry }));

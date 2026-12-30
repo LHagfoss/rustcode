@@ -39,6 +39,7 @@ import { startUpdateChecks, useUpdates } from "./state/updates";
 import { whenPrimaryWindow } from "./state/windowRole";
 import { useChatRecapWatch } from "./ui/ChatRecap";
 import { ChatView } from "./ui/ChatView";
+import { ComposerHelp } from "./ui/ComposerHelp";
 import { ConnectionQueueProvider, ConnectionQueueSlot } from "./ui/ConnectionQueueHost";
 import { Lightbox } from "./ui/Lightbox";
 import { useIconEditor } from "./ui/projectIcons";
@@ -420,6 +421,7 @@ function AppLayout() {
       <PaletteHost />
       <Suspense fallback={null}>{onboarding && <Onboarding onClose={() => setOnboarding(false)} />}</Suspense>
       <ConfirmDialog />
+      <ComposerHelp />
       {editingIcon && (
         <Suspense fallback={null}>
           <ProjectIconEditor />

@@ -64,7 +64,8 @@ describe("insertRef", () => {
 describe("a group keyword narrows @", () => {
   test("the keyword alone, in either number", () => {
     expect(atToken("@agents", 7)).toEqual({ start: 0, end: 7, query: "", scope: "agents" });
-    expect(atToken("@thread", 7)).toEqual({ start: 0, end: 7, query: "", scope: "threads" });
+    expect(atToken("@thread", 7)).toEqual({ start: 0, end: 7, query: "thread" });
+    expect(scopeOf("threads")).toBeUndefined();
     expect(scopeOf("file")).toBe("files");
     expect(scopeOf("files")).toBe("files");
     expect(scopeOf("agent")).toBe("agents");
@@ -86,8 +87,8 @@ describe("a group keyword narrows @", () => {
       text: "@agents ",
       caret: 8,
     });
-    expect(insertKeyword("look @th now", { start: 5, end: 8, query: "th" }, "threads").text).toBe(
-      "look @threads now",
+    expect(insertKeyword("look @fi now", { start: 5, end: 8, query: "fi" }, "files").text).toBe(
+      "look @files now",
     );
   });
 });

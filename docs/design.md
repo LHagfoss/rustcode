@@ -290,20 +290,22 @@ surface. It uses a fill layer over the glass on hover. Thread launches, agent
 status and reports move with the transcript. Pending requests stay above the composer.
 
 The composer floats over the transcript as one card: the field, and under it one control row with
-every control the send needs. Its `/` and `@` menus are a solid drawer attached to the box's top
+every control the send needs. The idle field says “Ask anything…”. The question mark beside
+Attach, `/help` and **Composer shortcuts** in the command palette open the same reference.
+Its `/`, `#` and `@` menus are a solid drawer attached to the box's top
 edge, each opened by the token at the caret, at the start of the message or after whitespace
-anywhere in it: `/` lists commands, and `@` lists agents, machines, threads and the project's
+anywhere in it: `/` lists commands, and `@` lists agents, machines and the project's
 files under those quiet headings, in that order. Machines are listed once another computer is
 paired: this one first, then each paired one, dimmed while it is away; picking one writes `@Name`
 and the message says `@Name (machine: <id>)`, the id the thread tools take in `machine`. `@` shows a few rows of each section to begin with — what the
-folder's picks pointed at last, the threads used last, and each harness's own models under a
+folder's picks pointed at last, and each harness's own models under a
 sub-heading carrying that harness's mark (left out when a harness has one row that is simply the
 harness by name) — and the rest of a section waits behind its `Show N more` row, which draws it in
 place, with `Show fewer` under it to put the short list back. What is typed searches every item,
 not only the rows on screen.
-`#` opens the same drawer straight on the threads. A keyword
+`#` opens the same drawer for threads, including running delegates. A keyword
 is the drawer's first row while what is typed is empty or still a prefix of it — `@agents`,
-`@machines`, `@threads`, `@files` — and completing one keeps the drawer open on that group, so `@agents pi`
+`@machines`, `@files` — and completing one keeps the drawer open on that group, so `@agents pi`
 looks inside the agents for `pi`. The arrow keys walk the rows across the groups and never onto a
 heading or a harness's name; ⏎ on `Show N more` opens that section and ⏎ on `Show fewer` closes it,
 and Esc closes the drawer. Everything in the card starts on one left edge: the field, the chips,
