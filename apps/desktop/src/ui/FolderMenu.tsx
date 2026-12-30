@@ -7,7 +7,7 @@ import { snoozePresets } from "../state/snooze";
 import { askConfirm, setPinned, snoozeThread, toast, unsettleThreads, useApp } from "../state/store";
 import { readFolders, saveFolders, useFolders } from "../state/threadFolders";
 import { requestSettle } from "../state/threadStatus";
-import { openGroupEditor } from "./FolderControls";
+import { newGroupThread, openGroupEditor } from "./FolderControls";
 import {
   Check,
   ChevronRight,
@@ -18,23 +18,30 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Plus,
   Trash2,
 } from "./icons";
 import { menuItem, menuSurface, surfaceCollisionPadding } from "./primitives";
 
 export default function FolderMenuItems({
+  inline,
   group,
   Menu,
   onPickThreads,
 }: {
+  inline?: boolean;
   group: ProjectGroup;
   onPickThreads?: (ids: string[]) => void;
   Menu: typeof ContextMenu | typeof DropdownMenu;
 }) {
   const { Item } = Menu;
+
+  const noun = inline ? "group" : "folder";
   const ids = group.items.map((t) => t.id);
-  const { defaultCwd: cwd, shelf } = useFolders().find((f) => f.key === group.key) ?? {};
+  const { defaultCwd: cwd, shelf, ids: members = [] } = useFolders().find((f) => f.key === group.key) ?? {};
+  const sleeping = group.parked ? group.parked === "snoozed" : !!shelf?.until;
   function settle() {
+    if (inline && ids.length) return requestSettle(ids);
     const park = () => setFolderShelf(group.key, { ids });
     if (ids.length) return requestSettle(ids, park);
     park();
@@ -45,13 +52,13 @@ export default function FolderMenuItems({
   function reopen() {
     if (ids.length) markRestored(ids);
     setFolderShelf(group.key);
-    if (shelf?.until) {
+    if (sleeping) {
       for (const id of ids) void snoozeThread(id, null);
     } else unsettleThreads(ids);
   }
   function snooze(until: number) {
     for (const id of ids) void snoozeThread(id, until);
-    setFolderShelf(group.key, { ids, until });
+    if (!inline || !ids.length) setFolderShelf(group.key, { ids, until });
   }
   const pinned = useApp((s) => group.items.some((t) => s.pinned.includes(t.id)));
   function setDefault(defaultCwd?: string) {
@@ -61,24 +68,29 @@ export default function FolderMenuItems({
   }
   return (
     <>
+      {inline && (
+        <Item className={menuItem} onSelect={() => newGroupThread(group.key)}>
+          <Plus size={14} /> New thread in group
+        </Item>
+      )}
       {ids.length > 0 && onPickThreads && (
         <Item className={menuItem} onSelect={() => onPickThreads(ids)}>
           <ListChecks size={14} /> Select threads
         </Item>
       )}
-      {shelf ? (
+      {group.parked || shelf ? (
         <Item className={menuItem} onSelect={reopen}>
-          <CornerUpLeft size={14} /> {shelf.until ? "Wake folder" : "Reopen folder"}
+          <CornerUpLeft size={14} /> {sleeping ? "Wake" : "Reopen"} {noun}
         </Item>
       ) : (
         <>
           <Item className={menuItem} onSelect={settle}>
-            <Check size={14} /> Settle folder
+            <Check size={14} /> Settle {noun}
             {ids.length > 0 && <span className="ml-auto text-fg-muted">{ids.length}</span>}
           </Item>
           <Menu.Sub>
             <Menu.SubTrigger className={menuItem}>
-              <Clock size={14} /> Snooze folder <ChevronRight className="ml-auto text-fg-muted" size={12} />
+              <Clock size={14} /> Snooze {noun} <ChevronRight className="ml-auto text-fg-muted" size={12} />
             </Menu.SubTrigger>
             <Menu.Portal>
               <Menu.SubContent
@@ -96,17 +108,19 @@ export default function FolderMenuItems({
           </Menu.Sub>
         </>
       )}
-      <Item
-        className={menuItem}
-        onSelect={async () => {
-          const picked = await pickFolder(cwd ?? useApp.getState().defaultCwd);
-          if (picked) setDefault(picked);
-        }}
-      >
-        <FolderOpen size={14} />
-        {cwd ? "Change default directory…" : "Set default directory…"}
-      </Item>
-      {cwd && (
+      {!inline && (
+        <Item
+          className={menuItem}
+          onSelect={async () => {
+            const picked = await pickFolder(cwd ?? useApp.getState().defaultCwd);
+            if (picked) setDefault(picked);
+          }}
+        >
+          <FolderOpen size={14} />
+          {cwd ? "Change default directory…" : "Set default directory…"}
+        </Item>
+      )}
+      {!inline && cwd && (
         <Item className={menuItem} onSelect={() => setDefault()}>
           <CornerUpLeft size={14} />
           <span className="max-w-56 truncate" title={cwd}>
@@ -114,36 +128,38 @@ export default function FolderMenuItems({
           </span>
         </Item>
       )}
-      {!shelf && !!group.items.length && (
+      {!group.parked && !shelf && !!group.items.length && (
         <Item
           className={menuItem}
           onSelect={() =>
-            setPinned(pinned ? ids.filter((id) => useApp.getState().pinned.includes(id)) : ids, !pinned)
+            setPinned(
+              pinned ? (inline ? members : ids).filter((id) => useApp.getState().pinned.includes(id)) : ids,
+              !pinned,
+            )
           }
         >
           {pinned ? <PinOff size={14} /> : <Pin size={14} />}
-          {pinned ? "Unpin folder" : "Pin folder"}
+          {pinned ? "Unpin" : "Pin"} {noun}
         </Item>
       )}
       <Item className={menuItem} onSelect={() => openGroupEditor([], group)}>
         <Pencil size={14} />
-        Rename folder…
+        {inline ? "Edit group…" : "Rename folder…"}
       </Item>
       <Item
         className={menuItem}
         onSelect={() =>
           askConfirm({
-            title: `Delete folder “${group.label}”?`,
-            message:
-              "This removes the folder on paired computers too. Threads and files stay where they are.",
-            action: "Delete folder",
+            title: inline ? `Ungroup “${group.label}”?` : `Delete folder “${group.label}”?`,
+            message: `This removes the ${noun} on paired computers too. Threads and files stay where they are.`,
+            action: inline ? "Ungroup threads" : "Delete folder",
             run: () => {
               changeFolder("delete", group.label);
             },
           })
         }
       >
-        <Trash2 size={14} /> Delete folder
+        <Trash2 size={14} /> {inline ? "Ungroup threads" : "Delete folder"}
       </Item>
     </>
   );

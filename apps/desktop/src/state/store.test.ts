@@ -2217,6 +2217,9 @@ describe("a message sent from the new-thread screen", () => {
     const { readFolders, saveFolders, fileThreads } = await import("./threadFolders");
     const { answerOrchestration } = await import("./host");
     const original = readFolders();
+    const { PREF, readPref, writePref } = await import("./sidebarPrefs");
+    const previous = readPref(PREF.projectFolders, false);
+    writePref(PREF.projectFolders, true);
     const name = (sessionId: string, title: string) =>
       answerOrchestration({ sessionId, tool: "update_session", args: { title } });
     async function create(text: string) {
@@ -2242,6 +2245,7 @@ describe("a message sent from the new-thread screen", () => {
       await name(manual, "Web");
       expect(readFolders().map((f) => f.ids)).toEqual([[hit], [], [manual]]);
     } finally {
+      writePref(PREF.projectFolders, previous);
       saveFolders(original);
     }
   });
@@ -2251,6 +2255,9 @@ describe("a message sent from the new-thread screen", () => {
     const { readFolders, saveFolders } = await import("./threadFolders");
     const { startNewThreadFromContext } = await import("./threadOpen");
     const original = readFolders();
+    const { PREF, readPref, writePref } = await import("./sidebarPrefs");
+    const previous = readPref(PREF.projectFolders, false);
+    writePref(PREF.projectFolders, true);
     const older = { id: "019000000001-7000", cwd: "/old", updatedAt: 200 };
     const latest = {
       id: "019000000002-7000",
@@ -2290,6 +2297,7 @@ describe("a message sent from the new-thread screen", () => {
         useApp.getState().selectedId!,
       );
     } finally {
+      writePref(PREF.projectFolders, previous);
       saveFolders(original);
     }
   });

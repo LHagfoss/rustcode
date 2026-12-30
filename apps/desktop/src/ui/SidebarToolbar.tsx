@@ -90,6 +90,7 @@ export function FilterMenu({
 }) {
   const projectCwd = useApp((s) => s.projectCwd);
   const [, setOnlyProject] = usePref(PREF.onlyProject, false);
+  const [projectFolders, setProjectFolders] = usePref(PREF.projectFolders, false);
   const [working, setWorking] = usePref(PREF.workingSection, true);
   const [density, setDensity] = useSidebarDensity();
   const [, setToolbar] = usePref(PREF.toolbar, true);
@@ -123,6 +124,13 @@ export function FilterMenu({
             {projectCwd ? `Only ${projectName(projectCwd)}` : "Only this project"}
           </span>
           {check(filtering)}
+        </DropdownMenu.CheckboxItem>
+        <DropdownMenu.CheckboxItem
+          className={menuItem}
+          checked={projectFolders}
+          onCheckedChange={setProjectFolders}
+        >
+          Project folders {check(projectFolders)}
         </DropdownMenu.CheckboxItem>
         <DropdownMenu.Item
           className={menuItem}

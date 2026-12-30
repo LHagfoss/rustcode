@@ -99,7 +99,9 @@ export function useThreadDrag({
   rowAttribute = "data-row-id",
   handleSelector,
   dropInto,
+  canPair,
 }: {
+  canPair?: (from: string, to: string) => boolean;
   /** A drop on another project's group (its `data-project-id`): the thread moves there. */
   dropInto?: (id: string, zone: string, index: number) => void;
   rowAttribute?: "data-row-id" | "data-project-id";
@@ -114,8 +116,8 @@ export function useThreadDrag({
   const ghostRef = useRef<HTMLDivElement>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const press = useRef<Press | null>(null);
-  const opts = useRef({ list, homeOf, drop, rowAttribute, handleSelector, dropInto });
-  opts.current = { list, homeOf, drop, rowAttribute, handleSelector, dropInto };
+  const opts = useRef({ list, homeOf, drop, rowAttribute, handleSelector, dropInto, canPair });
+  opts.current = { list, homeOf, drop, rowAttribute, handleSelector, dropInto, canPair };
 
   const controllerRef = useRef<{
     start: (e: ReactPointerEvent) => void;
@@ -237,6 +239,18 @@ export function useThreadDrag({
             key = undefined;
           }
         }
+        const row = hits.find(
+          (el): el is HTMLElement =>
+            el instanceof HTMLElement && !!el.dataset.rowId && el.dataset.rowId !== p.id,
+        );
+        const id = row?.dataset.rowId;
+        if (!outside && row && id && opts.current.canPair?.(p.id, id)) {
+          const box = row.getBoundingClientRect();
+          if (Math.abs(p.lastY - box.top - box.height / 2) < box.height / 4) {
+            key = `drop-pair:${id}`;
+            zone = row;
+          }
+        }
       }
       if (zone !== p.zone) {
         clearZone(p.zone);
@@ -304,8 +318,9 @@ export function useThreadDrag({
         else project(p, listEl, projected, folder);
         p.edge = projected;
       }
-      const target =
-        handle && !slot
+      const target = key?.startsWith("drop-pair:")
+        ? zone
+        : handle && !slot
           ? (hits.find((el) => el.hasAttribute("data-drag-part") && zone?.contains(el)) ??
             handle.closest("[data-drag-part]"))
           : null;

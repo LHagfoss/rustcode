@@ -10,8 +10,10 @@ import {
   moveGroup,
   readFolders,
   saveFolders,
+  useInlineGroups,
 } from "../state/threadFolders";
 import { requestSettle } from "../state/threadStatus";
+import { openGroupEditor } from "./FolderControls";
 import { type DragHome, useThreadDrag } from "./sidebarDrag";
 
 export function useFolderDrag(
@@ -23,6 +25,7 @@ export function useFolderDrag(
   showEmpty: boolean,
 ) {
   const [sort] = useSidebarSort();
+  const inline = useInlineGroups();
 
   function orderRows(key: string, ids: string[]) {
     const folder = folderOrderKey(key);
@@ -58,6 +61,11 @@ export function useFolderDrag(
   }
   function dropInto(id: string, key: string, index: number) {
     if (!homes.has(id)) return;
+    if (key.startsWith("drop-pair:")) {
+      const target = key.slice("drop-pair:".length);
+      if (homes.has(target)) openGroupEditor([target, ...selection(id).filter((x) => x !== target)]);
+      return;
+    }
     const section = sections.find((s) => s.projects?.some((p) => p.key === key));
     const group = section?.projects?.find((p) => p.key === key);
     const resident = new Set(group?.items.map((t) => t.id));
@@ -87,6 +95,18 @@ export function useFolderDrag(
   const drag = useThreadDrag({
     list,
     homeOf: (id) => homes.get(id),
+    canPair: (from, to) => {
+      const home = homes.get(from)?.key;
+      return (
+        inline &&
+        home === homes.get(to)?.key &&
+        (home === "threads" ||
+          home === "threads:unassigned" ||
+          home === "pinned" ||
+          home === "pinned:loose-pinned") &&
+        !(picked.has(from) && picked.has(to))
+      );
+    },
     drop: (home, id, index) => {
       const folder = folderOrderKey(home.key);
       orderRows(home.key, reorder(folder ? home.ids : (layout[home.key] ?? []), home.ids, id, index));

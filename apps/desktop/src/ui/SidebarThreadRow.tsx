@@ -261,6 +261,7 @@ export const ThreadRow = memo(function ThreadRow({
   session,
   selected,
   context,
+  grouped,
   pinned = false,
   wait,
   now,
@@ -281,6 +282,7 @@ export const ThreadRow = memo(function ThreadRow({
   section,
 }: {
   session: SessionSummary;
+  grouped?: boolean;
   selected: boolean;
   /** The open thread is one this row started: the row is kept lit as its context, not opened. */
   context?: boolean;
@@ -445,7 +447,13 @@ export const ThreadRow = memo(function ThreadRow({
       )}
     </>
   );
-  const meta = <RowMachine hostId={session.host} unsynced={unsynced} />;
+  const meta = (
+    <RowMachine
+      hostId={session.host}
+      unsynced={unsynced}
+      iconOnly={!!(grouped && worktree?.branch && pull)}
+    />
+  );
   const worktreeLabel = worktree?.branch ? (
     <span className="flex min-w-[35%] grow items-center gap-1">
       <GitBranch size={12} className="shrink-0" />
