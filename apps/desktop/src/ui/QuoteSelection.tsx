@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { bindingFromEvent, commandFor, formatBinding } from "../lib/keys";
 import { quoteFileSelection, quoteMarkdown } from "../lib/quoteSelection";
 import { appendToComposer } from "../state/composerInsert";
-import { useApp } from "../state/store";
+import { openSideChat, useApp } from "../state/store";
 import { MessageSquareQuote } from "./icons";
 import { Pill } from "./primitives";
 
@@ -33,6 +33,7 @@ const CHIP_HEIGHT = 32;
 
 interface Marked {
   quote: string;
+  replyText?: string;
   x: number;
   y: number;
 }
@@ -43,15 +44,15 @@ function sourceOf(node: Node | null): Element | null {
 }
 
 /** What is marked inside one reply in `container`, with where the chip goes; null otherwise. */
-function readSelection(container: HTMLElement): Marked | null {
+function readSelection(container: HTMLElement, sideChat = false): Marked | null {
   const selection = document.getSelection();
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
   const source = sourceOf(selection.anchorNode);
   if (!source || source !== sourceOf(selection.focusNode) || !container.contains(source)) return null;
   const filePath = source.getAttribute(QUOTE_FILE);
-  const quote = filePath
-    ? quoteFileSelection(selection.toString(), filePath)
-    : quoteMarkdown(selection.toString());
+  const text = selection.toString();
+  const halfWidth = sideChat && !filePath ? 128 : 60;
+  const quote = filePath ? quoteFileSelection(text, filePath) : quoteMarkdown(text);
   if (!quote) return null;
   const rect = selection.getRangeAt(0).getBoundingClientRect();
   const bounds = container.getBoundingClientRect();
@@ -59,7 +60,8 @@ function readSelection(container: HTMLElement): Marked | null {
   const above = rect.top - CHIP_GAP - CHIP_HEIGHT;
   return {
     quote,
-    x: Math.min(Math.max(rect.left + rect.width / 2, bounds.left + 60), bounds.right - 60),
+    replyText: filePath ? undefined : text,
+    x: Math.min(Math.max(rect.left + rect.width / 2, bounds.left + halfWidth), bounds.right - halfWidth),
     y: above >= bounds.top ? above : Math.min(rect.bottom + CHIP_GAP, bounds.bottom - CHIP_HEIGHT),
   };
 }
@@ -69,7 +71,14 @@ function readSelection(container: HTMLElement): Marked | null {
  * quote, after the draft, so the user can ask about exactly that part. It follows the selection,
  * and goes away when the selection does, on scroll and on Escape.
  */
-export function QuoteSelection({ container }: { container: RefObject<HTMLElement | null> }) {
+export function QuoteSelection({
+  container,
+  threadId,
+}: {
+  container: RefObject<HTMLElement | null>;
+  threadId?: string;
+}) {
+  const sideChat = useApp((s) => Boolean(threadId && s.agent?.lineage));
   const [marked, setMarked] = useState<Marked | null>(null);
   useEffect(() => {
     const el = container.current;
@@ -81,7 +90,7 @@ export function QuoteSelection({ container }: { container: RefObject<HTMLElement
         setMarked(null);
         return;
       }
-      frame = requestAnimationFrame(() => setMarked(readSelection(el)));
+      frame = requestAnimationFrame(() => setMarked(readSelection(el, sideChat)));
     };
     const hide = () => setMarked(null);
     const onKey = (e: KeyboardEvent) => {
@@ -98,7 +107,7 @@ export function QuoteSelection({ container }: { container: RefObject<HTMLElement
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", hide);
     };
-  }, [container]);
+  }, [container, sideChat]);
   useEffect(() => {
     if (!marked) return;
     const onQuote = (event: KeyboardEvent) => {
@@ -113,10 +122,11 @@ export function QuoteSelection({ container }: { container: RefObject<HTMLElement
     return () => window.removeEventListener("keydown", onQuote);
   }, [container, marked]);
   if (!marked) return null;
+  const { replyText } = marked;
   return createPortal(
     <div
       data-quote-chip
-      className="elevated fixed z-50 -translate-x-1/2 rounded-full p-0.5"
+      className="elevated fixed z-50 -translate-x-1/2 flex items-center rounded-full p-0.5"
       style={{ left: marked.x, top: marked.y }}
     >
       <Pill
@@ -133,6 +143,20 @@ export function QuoteSelection({ container }: { container: RefObject<HTMLElement
         <span className="font-medium text-fg">Quote</span>{" "}
         <kbd className="ml-0.5 font-sans text-fg-muted text-sub">{formatBinding(QUOTE_BINDING)}</kbd>
       </Pill>
+      {sideChat && threadId && replyText && (
+        <Pill
+          quiet
+          size="md"
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={() => {
+            void openSideChat(threadId, replyText, { fromSelection: true });
+            document.getSelection()?.removeAllRanges();
+            setMarked(null);
+          }}
+        >
+          Ask in side chat
+        </Pill>
+      )}
     </div>,
     document.body,
   );

@@ -4,6 +4,7 @@
 
 import { type JsonObject, obj, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
+import { threadLink } from "../lib/deepLinks";
 import { noteAction } from "../lib/freezeActions";
 import { inheritedModeOf, permissionModeOf, setPermissionMode } from "./approvals";
 import { noteTyping } from "./autoCompactRun";
@@ -395,8 +396,8 @@ export async function forkThread(id: string, upToUserTurn?: number): Promise<voi
 }
 
 /** The text of a message as a quote: every line behind `> `, ready to be followed by a question. */
-export function quoteMessage(text: string): string {
-  const lines = text.trim().split("\n");
+export function quoteMessage(text: string, preserveWhitespace = false): string {
+  const lines = (preserveWhitespace ? text : text.trim()).split("\n");
   return `${lines.map((line) => (line ? `> ${line}` : ">")).join("\n")}\n\n`;
 }
 
@@ -407,7 +408,11 @@ export function quoteMessage(text: string): string {
  * sidebar and the parent's transcript list it. The engine records the parent (relationship
  * `side_chat`) in the new thread's own metadata.
  */
-export async function openSideChat(parentId: string, message: string): Promise<string | undefined> {
+export async function openSideChat(
+  parentId: string,
+  message: string,
+  { fromSelection = false }: { fromSelection?: boolean } = {},
+): Promise<string | undefined> {
   const parent = get().threads[parentId];
   if (!parent || !message.trim()) return undefined;
   // An engine that predates the relationship ignores it and would list the side chat as a delegate.
@@ -420,6 +425,7 @@ export async function openSideChat(parentId: string, message: string): Promise<s
   try {
     const id = await createSession({
       // The folder the parent runs in, its worktree included: a side chat reads the same files.
+      host: splitThreadKey(parentId).host,
       cwd: parent.cwd,
       harness: parent.harness?.id,
       account: parent.harness?.account,
@@ -431,7 +437,11 @@ export async function openSideChat(parentId: string, message: string): Promise<s
     });
     // Never broader than the thread it was asked from, as for a delegate (state/permissions.ts).
     setPermissionMode(id, effectiveMode(permissionModeOf(get(), parentId), inheritedModeOf(get(), parentId)));
-    setDraft(id, quoteMessage(message));
+    setDraft(
+      id,
+      quoteMessage(message, fromSelection) +
+        (fromSelection ? `[Source thread](${threadLink(parentId)})\n\n` : ""),
+    );
     peekThread(id);
     return id;
   } catch (error) {
