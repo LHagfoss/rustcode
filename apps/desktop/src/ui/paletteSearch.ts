@@ -13,6 +13,7 @@ import { cachedPulls, pullForBranch } from "../state/pulls";
 import { runShortcut } from "../state/shortcuts";
 import { openSettingAt, type SettingsSection, selectThread, shortcutHint, useApp } from "../state/store";
 import { projectFoldersForThreads, readFolders } from "../state/threadFolders";
+import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
 import { latestForNewThread, startFromLatest, startNewThreadFromContext } from "../state/threadOpen";
 import { FolderOpen, Settings as Gear, GitMerge, GitPullRequest } from "./icons";
 import { Keyboard } from "./iconsExtra";
@@ -106,7 +107,16 @@ function projectItems(query: string): PaletteAction[] {
           : path && /[\\/]/.test(query) && matches(path, query)
             ? "path"
             : undefined;
-    items.push({ id, name, label, detail: path, icon: FolderOpen, group: "Projects", run, projectMatch });
+    items.push({
+      id,
+      name,
+      label,
+      detail: path,
+      icon: FolderOpen,
+      group: "Projects",
+      run,
+      projectMatch,
+    });
   }
   for (const folder of folders) {
     if (folder.defaultCwd) paths.delete(folder.defaultCwd);
@@ -130,9 +140,11 @@ function projectItems(query: string): PaletteAction[] {
       );
       return {
         ...item,
-        detail: [item.detail || latest?.worktree?.repo || latest?.cwd, modelName(latest?.model)]
-          .filter(Boolean)
-          .join(" · "),
+        detail: item.detail || latest?.worktree?.repo || latest?.cwd,
+        project: {
+          host: latest ? splitThreadKey(latest.id).host : item.detail ? LOCAL_HOST : s.newThreadHost,
+          model: modelName(latest?.model),
+        },
       };
     });
 }

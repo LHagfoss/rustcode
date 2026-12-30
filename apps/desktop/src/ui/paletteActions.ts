@@ -103,6 +103,7 @@ export interface PaletteAction {
   /** The part of its label a query must name for it to lead the results (`Chat` of `Settings: Chat`). */
   name?: string;
   projectMatch?: "exact" | "prefix" | "path";
+  project?: { host: string; model?: string };
   /** Opens a drill-down sub-list instead of closing the palette. */
   submenu?: PaletteSublist;
   run: () => void;

@@ -106,6 +106,7 @@ import {
 } from "./paletteActions";
 import { searchGroups } from "./paletteSearch";
 import { cx, Kbd, noTextHelpers } from "./primitives";
+import { RowMachine } from "./SidebarRowLayout";
 import { FilterMenu, SortMenu } from "./SidebarToolbar";
 
 export type { PaletteAction };
@@ -500,12 +501,21 @@ function resultKey(result: Result): string {
   return `action:${result.action.id}`;
 }
 
+function enterLabel(active: Result | undefined) {
+  if (active?.kind === "thread") return "Open thread";
+  if (active?.kind !== "action") return "Select";
+  const { project, id, submenu } = active.action;
+  if (project || id === "new" || id === "new-worktree") return "New thread";
+  return submenu ? "Open" : "Run";
+}
+
 function groupOf(result: Result | undefined, harnessName: string): string {
   if (!result) return "";
   if (result.kind === "theme") return "Themes";
   if (result.kind === "model") return `Models · ${harnessName}`;
-  if (result.kind === "thread") return "Threads";
-  return result.lead ? "Best matches" : (result.action.group ?? "Actions");
+  if (result.kind === "thread") return "Existing threads";
+  if (result.action.project) return "Start a new thread";
+  return result.lead ? "Matching commands" : (result.action.group ?? "Actions");
 }
 
 const NO_IDS: string[] = [];
@@ -959,6 +969,12 @@ export function CommandPalette({
               )}
               <Kbd>Esc</Kbd>
             </div>
+            {!page && !query && (
+              <div className="flex items-center gap-2 px-5 pt-4 pb-1 text-sub text-fg-muted">
+                <FolderOpen size={16} className="shrink-0 text-accent" />
+                Type a folder name to start a thread there.
+              </div>
+            )}
             <Command.List
               ref={list}
               aria-label="Results"
@@ -1017,7 +1033,9 @@ export function CommandPalette({
                           onSelect={() => choose(r)}
                           className={cx(
                             "relative flex w-full cursor-pointer items-center gap-2 rounded-menu-item px-2 text-left outline-none",
-                            r.kind === "thread" ? "min-h-12 py-1.5" : "min-h-9 py-1",
+                            r.kind === "thread" || (r.kind === "action" && r.action.project)
+                              ? "min-h-12 py-1.5"
+                              : "min-h-9 py-1",
                             disabled && "cursor-default text-fg-muted opacity-60",
                           )}
                         >
@@ -1104,6 +1122,41 @@ export function CommandPalette({
                                 <Check size={14} className="relative z-10 shrink-0 text-accent" />
                               )}
                             </>
+                          ) : r.action.project ? (
+                            <>
+                              <span
+                                className={cx(
+                                  "relative z-10 flex size-8 shrink-0 items-center justify-center rounded-lg",
+                                  selected ? "bg-accent/12 text-accent" : "bg-fg/5 text-fg-muted",
+                                )}
+                              >
+                                <FolderOpen size={18} />
+                              </span>
+                              <span className="relative z-10 min-w-0 flex-1">
+                                <span className="block truncate font-medium text-callout leading-5 text-fg">
+                                  <span className="sr-only">New thread in </span>
+                                  {highlight(r.action.name ?? r.action.label, q)}
+                                </span>
+                                <span className="flex items-center gap-1.5 text-sub leading-4 text-fg-muted">
+                                  <RowMachine hostId={r.action.project.host} iconOnly={false} />
+                                  {r.action.detail && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="truncate" title={r.action.detail}>
+                                        {r.action.detail}
+                                      </span>
+                                    </>
+                                  )}
+                                </span>
+                              </span>
+                              {r.action.project.model && (
+                                <span className="relative z-10 inline-flex max-w-[42%] items-center gap-1.5 rounded-md bg-fg/5 px-2 py-1 text-sub text-fg">
+                                  <Cpu size={13} className="shrink-0 text-fg-muted" />
+                                  <span className="sr-only">Model </span>
+                                  <span className="truncate">{r.action.project.model}</span>
+                                </span>
+                              )}
+                            </>
                           ) : (
                             <>
                               <span className="relative z-10 flex size-5 shrink-0 items-center justify-center">
@@ -1112,12 +1165,7 @@ export function CommandPalette({
                                   className={selected ? "text-accent" : "text-fg-muted"}
                                 />
                               </span>
-                              <span
-                                className={cx(
-                                  "relative z-10 flex min-w-0 flex-1",
-                                  r.action.group === "Projects" ? "flex-col" : "items-center gap-2",
-                                )}
-                              >
+                              <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2">
                                 <span className="truncate text-callout leading-5 text-fg">
                                   {highlight(r.action.label, q)}
                                 </span>
@@ -1151,6 +1199,7 @@ export function CommandPalette({
                             !disabled &&
                             r.kind === "action" &&
                             !r.action.submenu &&
+                            !r.action.project &&
                             !r.action.keys && (
                               <CornerDownLeft size={12} className="relative z-10 shrink-0 text-fg-faint" />
                             )}
@@ -1167,8 +1216,7 @@ export function CommandPalette({
                 <Kbd>↓</Kbd> Navigate
               </span>
               <span className="inline-flex items-center gap-1.5 leading-none">
-                <Kbd>Enter</Kbd>{" "}
-                {page ? "Select" : active?.kind === "action" && !active.action.submenu ? "Run" : "Open"}
+                <Kbd>Enter</Kbd> {enterLabel(active)}
               </span>
               {page ? (
                 <span className="inline-flex items-center gap-1.5 leading-none">
@@ -1176,7 +1224,7 @@ export function CommandPalette({
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 leading-none">
-                  <Kbd>Tab</Kbd> Scope
+                  <Kbd>Tab</Kbd> Change scope
                 </span>
               )}
               <span className="flex-1" />
