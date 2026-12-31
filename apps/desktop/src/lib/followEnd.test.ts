@@ -51,6 +51,7 @@ describe("following the end of the transcript", () => {
   });
 
   test("content that grew before the scroll event arrived keeps the follow", () => {
+    expect(followsEnd(true, { top: 465, end: 465 }, { top: 125, end: 585 }, true)).toBe(true);
     expect(followsEnd(true, { top: 62, end: 62 }, { top: 62, end: 244 })).toBe(true);
   });
 
