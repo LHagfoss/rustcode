@@ -2014,6 +2014,32 @@
             "null"
           ]
         },
+        "manual_folder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "manual_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "manual_order": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "manual_position": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "message_count": {
           "format": "uint64",
           "minimum": 0,

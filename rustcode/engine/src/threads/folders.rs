@@ -77,6 +77,7 @@ fn valid(key: &str, row: &Row) -> bool {
             && row.repository.is_none()
             && ids.iter().all(|id| id.len() <= 384 && id.contains('/'));
     }
+    let key = key.strip_prefix("group:").unwrap_or(key);
     if valid_key(key) {
         return row.folder.is_none()
             && !row.loose
@@ -175,14 +176,23 @@ impl Sidebar {
     }
 
     pub(crate) fn membership(&self, id: &str) -> Option<(&str, &str, i64, i64)> {
-        let member = self.rows.get(&format!("{}/{id}", self.host))?;
+        self.placement("", id)
+    }
+
+    pub(crate) fn group(&self, id: &str) -> Option<(&str, &str, i64, i64)> {
+        self.placement("group:", id)
+            .filter(|row| row.0 != "unassigned")
+    }
+
+    fn placement(&self, prefix: &str, id: &str) -> Option<(&str, &str, i64, i64)> {
+        let member = self.rows.get(&format!("{prefix}{}/{id}", self.host))?;
         let key = member.folder.as_deref()?;
         if key == "unassigned" {
             return member
                 .loose
                 .then_some((key, "Threads", i64::from(i32::MAX), member.rank));
         }
-        let folder = self.rows.get(key)?;
+        let folder = self.rows.get(&format!("{prefix}{key}"))?;
         Some((key, folder.label.as_deref()?, folder.rank, member.rank))
     }
 }
@@ -198,6 +208,8 @@ mod tests {
         std::fs::write(dir.path().join("machines/host-id"), r#"{"id":"here"}"#).unwrap();
         let stamp = "0000000000000100000000-0000-4000-8000-000000000001";
         let request = serde_json::from_value(json!({"rows":{
+            "group:folder-a":{"stamp":stamp,"rank":1,"label":"Task"},
+            "group:here/work":{"stamp":stamp,"rank":4,"folder":"folder-a"},
             "folder-a":{"stamp":stamp, "rank":-10, "label":"Launch"},
             "folder-b":{"stamp":stamp, "rank":30, "label":"Empty"},
             "folder-c":{"stamp":stamp, "rank":40},
@@ -207,6 +219,7 @@ mod tests {
         .unwrap();
         exchange(dir.path(), request).unwrap();
         let local = Sidebar::read(dir.path());
+        assert_eq!(local.group("work"), Some(("folder-a", "Task", 1, 4)));
         assert_eq!(
             local.membership("work"),
             Some(("folder-a", "Launch", -10, 2))

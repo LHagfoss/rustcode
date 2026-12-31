@@ -70,8 +70,8 @@ actor DemoMachine: RemoteClient {
             case "demo-saved-terminal":
                 page.sessions[index].snoozedUntil = .now.addingTimeInterval(3600)
             case "demo-saved-app":
-                page.sessions[index].sidebarFolder = "Security review"
-                page.sessions[index].sidebarKey = "security"
+                page.sessions[index].manualFolder = "Security review"
+                page.sessions[index].manualKey = "security"
             default: break
             }
         }

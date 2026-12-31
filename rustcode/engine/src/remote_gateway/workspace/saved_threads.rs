@@ -178,8 +178,13 @@ pub(super) fn entry(
                 relationship: parent.relationship().as_str().to_owned(),
             })
         });
+    let group = sidebar.group(&session_id);
     let folder = sidebar.membership(&session_id);
     RemoteSavedSession {
+        manual_key: group.map(|f| f.0.to_owned()),
+        manual_folder: group.map(|f| f.1.to_owned()),
+        manual_order: group.map(|f| f.2),
+        manual_position: group.map(|f| f.3),
         sidebar_key: folder.map(|f| f.0.to_owned()),
         sidebar_folder: folder.map(|f| f.1.to_owned()),
         sidebar_order: folder.map(|f| f.2),

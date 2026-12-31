@@ -134,12 +134,14 @@ import Testing
     }
 
     @Test func aStateFromANewerHostIsNotOpenable() throws {
-        let text = #"{"kind":"response","protocol_version":1,"request_id":"r","result":{"type":"saved_sessions","sessions":[{"session_id":"s","title":"T","workspace":"/w","message_count":1,"state":"archived","sidebar_folder":"Work","sidebar_key":"f","sidebar_order":2,"sidebar_position":7,"scheduled_job":"daily"}]}}"#
+        let text = #"{"kind":"response","protocol_version":1,"request_id":"r","result":{"type":"saved_sessions","sessions":[{"session_id":"s","title":"T","workspace":"/w","message_count":1,"state":"archived","manual_folder":"Launch","manual_key":"group-a","sidebar_folder":"Work","sidebar_key":"f","sidebar_order":2,"sidebar_position":7,"scheduled_job":"daily"}]}}"#
         guard case .reply(_, .savedSessions(let page)) = try WireCodec().decode(text) else {
             Issue.record("expected a saved-session page")
             return
         }
         #expect(page.sessions.first?.state == .unknown)
+        #expect(page.sessions.first?.manualFolder == "Launch")
+        #expect(page.sessions.first?.manualKey == "group-a")
         #expect(page.sessions.first?.sidebarFolder == "Work")
         #expect(page.sessions.first?.sidebarKey == "f")
         #expect(page.sessions.first?.sidebarOrder == 2)

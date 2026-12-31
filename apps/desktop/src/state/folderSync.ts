@@ -4,17 +4,18 @@ import { appPlatform } from "../lib/platform";
 import { useFleet } from "./fleet";
 import {
   type FolderRows,
+  layoutRows,
   localKey,
   mergeRows,
   projectFolders,
-  recordFolders,
+  recordLayout,
   recordOrder,
 } from "./folderReplica";
 import { localIdentity, machineGlyph, machineLinks, onMachineLinks, platformIcon } from "./machines";
 import { onProjectAppearanceChanged, publishAppearance } from "./projectAppearance";
 import { PREF, readPref, writePref } from "./sidebarPrefs";
 import { applySectionOrder, onManualOrder } from "./threadActions";
-import { applyFolders, onFoldersSaved, readFolders } from "./threadFolders";
+import { applyFolders, onFoldersSaved, readLayout } from "./threadFolders";
 import { LOCAL_HOST } from "./threadKeys";
 import { connectionFor } from "./threadMachines";
 import { whenPrimaryWindow } from "./windowRole";
@@ -37,7 +38,7 @@ function validRows(value: unknown): value is FolderRows {
       if (/^order:(pinned|threads|working|settled|snoozed)$/.test(key))
         return Array.isArray(row.ids) && row.ids.every((id) => typeof id === "string" && id.includes("/"));
       if (row.ids !== undefined) return false;
-      if (/^folder-[a-zA-Z0-9-]+$/.test(key))
+      if (/^(group:)?folder-[a-zA-Z0-9-]+$/.test(key))
         return (
           row.folder === undefined &&
           (row.label === undefined || typeof row.label === "string") &&
@@ -90,10 +91,19 @@ export function startFolderSync() {
     clearTimeout(timer);
     timer = setTimeout(sync, 120);
   };
+  function seedLayouts(self: string) {
+    return recordLayout(
+      recordLayout({}, readLayout(false), self, false, true),
+      readLayout(true),
+      self,
+      true,
+      true,
+    );
+  }
   function replica(self: string) {
     const saved = readPref<FolderRows | null>(storage, null);
     if (saved) return saved;
-    const seed = recordFolders({}, readFolders(), self, true);
+    const seed = seedLayouts(self);
     writePref(storage, seed);
     return seed;
   }
@@ -124,7 +134,8 @@ export function startFolderSync() {
             row.ids.map((id) => localKey(id, self)),
           );
       }
-      applyFolders(projectFolders(next, readFolders(), self));
+      for (const manual of [false, true])
+        applyFolders(projectFolders(layoutRows(next, manual), readLayout(manual), self), manual);
       soon();
     } catch {
       return;
@@ -151,11 +162,11 @@ export function startFolderSync() {
     writePref(storage, recordOrder(replica(self), self, section, ids));
     soon();
   });
-  onFoldersSaved((before, folders) => {
+  onFoldersSaved((_before, folders, manual) => {
     const self = readPref<string>(PREF.selfHost, "");
     if (!self) return;
-    const rows = readPref<FolderRows | null>(storage, null) ?? recordFolders({}, before, self, true);
-    writePref(storage, recordFolders(rows, folders, self));
+    const rows = readPref<FolderRows | null>(storage, null) ?? seedLayouts(self);
+    writePref(storage, recordLayout(rows, folders, self, manual));
     soon();
   });
   whenPrimaryWindow(() => {

@@ -3,10 +3,12 @@ import type { AcpConnection, JsonObject } from "../acp/jsonrpc";
 import { MockFolders } from "../acp/mockFolders";
 import {
   type FolderRows,
+  layoutRows,
   localKey,
   mergeRows,
   projectFolders,
   recordFolders,
+  recordLayout,
   recordOrder,
 } from "./folderReplica";
 import { folderExchange } from "./folderSync";
@@ -137,4 +139,13 @@ test("phone icons go only to their project owner, once per connection or change"
     { appearance: { machine: "laptop", icons: { "/code/app": "Globe:Green" } } },
     { appearance: { machine: "laptop", icons: { "/code/app": "" } } },
   ]);
+});
+
+test("one thread can belong to a folder and an independent manual group", () => {
+  const legacy = recordFolders({}, layout, "here");
+  expect(layoutRows(legacy, true)).toEqual({});
+  const both = recordLayout(legacy, [{ key: "folder-new", label: "Task", ids: ["work"] }], "here", true);
+  expect(projectFolders(layoutRows(both, true), [], "here")[0]?.ids).toEqual(["work"]);
+  expect(layoutRows(recordLayout(both, [], "here", true), false)).toEqual(legacy);
+  expect(layoutRows(recordLayout(both, [], "here", false), true)).toEqual(layoutRows(both, true));
 });

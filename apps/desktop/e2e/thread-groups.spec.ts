@@ -42,6 +42,7 @@ test("inline groups keep their placement, open state and members across view cha
   };
   await switchView();
   await expect(page.getByRole("button", { name: "New folder", exact: true })).toBeVisible();
+  await expect(group).toHaveCount(0);
   await switchView();
   await expect(rows).toHaveCount(2);
   await second.click({ button: "right" });

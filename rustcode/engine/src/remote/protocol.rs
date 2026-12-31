@@ -1034,6 +1034,14 @@ pub struct RemoteSavedSession {
     pub sidebar_order: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sidebar_position: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual_folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual_order: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual_position: Option<i64>,
     pub session_id: String,
     pub title: String,
     /// The project the thread belongs to: its recorded workspace directory,

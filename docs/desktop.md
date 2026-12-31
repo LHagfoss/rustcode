@@ -72,8 +72,8 @@ own nesting.
 
 Choose **Filter threads → Project folders** or search for **Sidebar:
 Project folders** in the command palette to switch to automatic filing.
-Turn it off to go back to groups. Both views use the same saved memberships
-and order. Project and title matching only run in the folder view.
+Turn it off to go back to groups. Groups start empty. Existing memberships and order stay in Project folders.
+Changing one layout leaves the other intact. Project and title matching only run in the folder view.
 Icons, colors, main thread choices, view and folds stay on this desktop.
 Paired devices and the existing folder actions use the shared folder names
 and membership described below.
@@ -104,7 +104,7 @@ removes it across the paired desktops and keeps the threads. Default
 directories, filters, folds, sort mode, selection and the folder’s own
 Settled or Snoozed placement stay local. Changes to individual thread
 status, pins and snooze times go to each thread’s host. Older
-engines keep their local behavior. The phone shows the shared folders of
+engines keep their local behavior. The iPhone defaults to Groups. Choose Project folders to see the saved folders of
 saved threads on its connected host. Edit folders from desktop.
 
 Set a default project when creating a folder or use its three-dot menu later.

@@ -526,6 +526,7 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
       icon: Layers,
       words: "view folders projects list",
       run: () => {
+        writePref(PREF.projectFolders, true);
         importRepositoryFolders(useApp.getState().sessions);
       },
     },
