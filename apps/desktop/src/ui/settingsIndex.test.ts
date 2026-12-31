@@ -1,8 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { SETTINGS_SECTIONS, settingsSection } from "../state/store";
-import { SETTINGS_INDEX, SETTINGS_RESULTS, searchSettings } from "./settingsIndex";
+import { createSettingsSearch, SETTINGS_INDEX, SETTINGS_RESULTS } from "./settingsIndex";
 
 describe("settings search", () => {
+  const searchSettings = createSettingsSearch();
+
+  test("late exact titles displace partial matches without changing their order", () => {
+    const partial = Array.from({ length: SETTINGS_RESULTS }, (_, i) => ({
+      section: "general" as const,
+      title: `Option ${i}`,
+    }));
+    const exact = { section: "chat" as const, title: "Option" };
+    const search = createSettingsSearch([...partial, exact]);
+    expect(search("OPTION")).toEqual([exact, ...partial.slice(0, -1)]);
+    expect(search("1")).toEqual(partial.filter((entry) => entry.title.includes("1")));
+  });
+
   test("finds a row by its title, in any case", () => {
     expect(searchSettings("theme")[0]?.title).toBe("Theme");
     expect(searchSettings("FOCUS").map((r) => r.title)).toContain("Tab moves focus between controls");

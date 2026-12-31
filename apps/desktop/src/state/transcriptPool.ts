@@ -48,3 +48,17 @@ export function nextWarmTranscripts(
   }
   return { lru, order };
 }
+
+/**
+ * The thread a pooled panel draws. A parked panel keeps the object it last drew, so a hidden
+ * thread's streamed chunks do not re-render it (`Transcript`'s memo drops them while parked
+ * anyway); it takes the latest once shown again, or once it can no longer stay mounted.
+ */
+export function pooledThread(
+  latest: ThreadState | undefined,
+  active: boolean,
+  parked: ThreadState | undefined,
+): ThreadState | undefined {
+  if (active || !isWarmableThread(parked) || !isWarmableThread(latest)) return latest;
+  return parked;
+}

@@ -3,15 +3,17 @@ import { matchProject, projectAt, projectsOn, remoteRepository } from "./project
 import { folderKeyOf } from "./sidebarHidden";
 import { isShownHere, type Visibility } from "./threadVisibility";
 
+export function includeSelection(visible: ReadonlySet<string>, selected: string | null): ReadonlySet<string> {
+  return selected === null || visible.has(selected) ? visible : new Set(visible).add(selected);
+}
+
 export function sidebarScope(
   sessions: SessionSummary[],
-  shown: SessionSummary[],
-  selected: string | null,
+  visible: ReadonlySet<string>,
   project: string | null,
   visibility: Visibility,
   hosts: string[],
 ) {
-  const visible = new Set(shown.map((row) => row.id));
   const all = { ...visibility, hiddenMachines: [] };
   const excluded = new Set<string>();
   const paths = new Map<string, string>();
@@ -29,7 +31,7 @@ export function sidebarScope(
   }
   let otherProjects = false;
   const filtered = sessions.filter((row) => {
-    const listed = visible.has(row.id) || row.id === selected;
+    const listed = visible.has(row.id);
     if (!listed && (!row.host || !isShownHere(row, all, folderKeyOf))) return false;
     const path = paths.get(row.host ?? "");
     if (project && (!path || (row.cwd !== path && (row.worktree?.repo || row.repo) !== path))) {

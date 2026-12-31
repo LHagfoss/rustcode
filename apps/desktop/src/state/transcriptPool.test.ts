@@ -6,6 +6,7 @@ import {
   isWarmableThread,
   MAX_WARM_TRANSCRIPTS,
   nextWarmTranscripts,
+  pooledThread,
   type WarmTranscriptPool,
 } from "./transcriptPool";
 
@@ -66,5 +67,37 @@ describe("nextWarmTranscripts", () => {
     expect(pool.order).toEqual(["a"]);
     expect(isWarmableThread(loading("c", false))).toBe(false);
     expect(isWarmableThread(loading("c", true))).toBe(true);
+  });
+});
+
+describe("pooledThread", () => {
+  function streamed(active: boolean, deltas: number) {
+    let latest = loaded("a");
+    let parked: ThreadState | undefined = latest;
+    let redraws = 0;
+    for (let i = 0; i < deltas; i++) {
+      latest = { ...latest, title: `chunk ${i}` };
+      const next = pooledThread(latest, active, parked);
+      if (next !== parked) redraws++;
+      parked = next;
+    }
+    return { redraws, parked, latest };
+  }
+
+  test("a parked panel ignores a background stream and an active one follows it", () => {
+    const hidden = streamed(false, 500);
+    expect(hidden.redraws).toBe(0);
+    expect(pooledThread(hidden.latest, true, hidden.parked)).toBe(hidden.latest);
+    expect(streamed(true, 500).redraws).toBe(500);
+  });
+
+  test("a parked panel takes the latest once it can no longer stay mounted", () => {
+    const parked = loaded("a");
+    const reloading = loading("a");
+    expect(pooledThread(reloading, false, parked)).toBe(reloading);
+    expect(pooledThread(undefined, false, parked)).toBeUndefined();
+    const back = loaded("a");
+    expect(pooledThread(back, false, reloading)).toBe(back);
+    expect(pooledThread(back, false, undefined)).toBe(back);
   });
 });
