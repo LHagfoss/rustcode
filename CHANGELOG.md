@@ -1,3 +1,13 @@
+## [v1.75.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.75.0) - 2026-12-31
+
+### Features
+- iPhone chat follows live replies more reliably, and Threads gains sorting, project filtering and independently collapsible Snoozed and Settled lists. (#5824)
+- Type to filter projects immediately after opening the project picker. (#5826)
+- Search composer examples, available commands and keyboard shortcuts with `/help` on desktop. (#5827)
+- Drag threads together across projects, keep a main thread visible and jump to pending requests from folded groups. Choose Project folders to restore automatic filing. (#5829)
+- Open long threads faster and reduce repeated work when switching threads, typing long drafts and searching Settings. (#5830)
+- Compact chat now shows the current action, elapsed time and activity count on one line. Click the line to inspect calls and thoughts. (#5833)
+- Finished delegates appear once in desktop chat, with their status, duration and harness below the title. (#5832)
 ## [v1.74.0](https://github.com/LHagfoss/rustcode/releases/tag/v1.74.0) - 2026-12-30
 
 ### Features
