@@ -452,17 +452,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const visible = useMemo(() => new Set(shown.map((row) => row.id)), [shown]);
   const listedIds = useMemo(() => includeSelection(visible, selectedId), [visible, selectedId]);
   const project = onlyProject ? projectCwd : null;
-  const scope = useMemo(
-    () =>
-      sidebarScope(
-        sessions,
-        listedIds,
-        project,
-        visibility,
-        machines.map((m) => m.id),
-      ),
-    [sessions, listedIds, project, visibility, machines],
-  );
+  const scope = useMemo(() => {
+    const hosts = machines.map((machine) => machine.id);
+    return sidebarScope(sessions, listedIds, project, visibility, hosts);
+  }, [sessions, listedIds, project, visibility, machines]);
   const { filtered } = scope;
   const listFailed = useMachines((s) => s.listFailed);
   const machineError = useMachines((s) => s.error);
