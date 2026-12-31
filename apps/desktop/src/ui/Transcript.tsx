@@ -825,7 +825,7 @@ function TranscriptInner({
       pinned.current = false;
     };
     inner.addEventListener(REPORT_EXPAND, pauseFollow);
-    observer.observe(inner);
+    observer.observe(inner, { box: "border-box" });
     if (scrollRef.current) observer.observe(scrollRef.current);
     return () => {
       inner.removeEventListener(REPORT_EXPAND, pauseFollow);
@@ -920,7 +920,9 @@ function TranscriptInner({
     // Reading an earlier attempt is below the thread's end: the pill shows there too.
     if (fades) setUnderHeader(el.scrollTop > FIRST_ROW_PAD);
     const place = { top: el.scrollTop, end: threadEnd(el) };
-    pinned.current = followsEnd(pinned.current, lastPlace.current, place);
+    const passive =
+      place.top < lastPlace.current.top && !el.matches(":active, [data-keyboard-nav] :focus-within");
+    pinned.current = followsEnd(pinned.current, lastPlace.current, place, passive);
     lastPlace.current = place;
     setShowLatest(!pinned.current);
     if (!pinned.current) {
