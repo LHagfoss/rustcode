@@ -324,6 +324,40 @@ test("repeated status checks never take over the title or open raw output", () =
   expect(row).not.toContain("delegates");
 });
 
+test("a recorded result replaces only its own launch across intervening replies", () => {
+  const launch = {
+    ...start,
+    status: "completed" as const,
+    output: JSON.stringify({ link_id: link.id, thread_id: link.target }),
+  };
+  const reply = { kind: "assistant" as const, id: "reply", text: "Changes pushed" };
+  const result = {
+    kind: "user" as const,
+    id: "result",
+    wake: true,
+    at: 4,
+    text: "Delegate finished: Review\n- link_id parent/1 · done · “Review” · Pi · worked 1m · session child",
+  };
+  const items = [launch, reply, result];
+  const done = { ...link, state: "done" as const, settledAt: 3 };
+  function layout(links: Link[], peek = false) {
+    const rows: Row[] = [
+      { key: "launch", threads: [...threadActions(items, links).values()] },
+      { key: reply.id, item: reply },
+      { key: result.id, item: result },
+    ];
+    insertThreadStatus(rows, items, peek);
+    return rows;
+  }
+  for (const links of [[done], []]) {
+    const rows = layout(links);
+    expect(rows.map((row) => row.key)).toEqual(["reply", "result", "linked", "settled"]);
+    expect(rows[1]?.item).toBe(result);
+    expect(layout(links, true).map((row) => row.key)).toEqual(["reply", "result"]);
+  }
+  expect(layout([{ ...done, state: "working", resumedAt: 5 }])[0]?.key).toBe("launch");
+});
+
 test("a matching result quiets its launch until a newer failure or retry", () => {
   const failed = { ...link, state: "failed" as const, error: "Offline", settledAt: 3 };
   const launch = {

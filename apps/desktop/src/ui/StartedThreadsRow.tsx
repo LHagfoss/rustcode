@@ -143,15 +143,7 @@ function reported(entry: Entry) {
   return entry.outcome === entry.state && (entry.link?.started || entry.launch === "started");
 }
 
-function ThreadButton({
-  entry,
-  onInspect,
-  single,
-}: {
-  entry: Entry;
-  onInspect: (id: string) => void;
-  single?: boolean;
-}) {
+function ThreadButton({ entry, onInspect }: { entry: Entry; onInspect: (id: string) => void }) {
   const target = useAvailableThread(entry.target);
   const { title, link, state } = entry;
   const reason = state === "failed" && !entry.outcome ? (link ? linkFailure(link) : entry.detail) : undefined;
@@ -177,7 +169,7 @@ function ThreadButton({
   const row = "min-w-0 rounded-chip text-left text-fg-muted";
   const body = (
     <TranscriptPair icon={<Mark entry={entry} />} title={title}>
-      <Status state={single && reported(entry) ? "started" : state} />
+      <Status state={state} />
       {link && isLinkState(state) && <LinkDuration link={link} state={state} />}
       {link?.harnessName && <span className="truncate">· {link.harnessName}</span>}
       {reason && <span className="line-clamp-2 [overflow-wrap:anywhere]">{reason}</span>}
@@ -285,7 +277,7 @@ export function StartedThreadsRow({
   return (
     <div className={entries.length === 1 ? "@container w-full min-w-0 max-w-xl" : delegateGroup}>
       {entries.length === 1 ? (
-        <ThreadButton single entry={latest} onInspect={setInspect} />
+        <ThreadButton entry={latest} onInspect={setInspect} />
       ) : (
         <>
           <button

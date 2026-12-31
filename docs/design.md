@@ -400,8 +400,10 @@ activity and the composer share both edges.
 
 Short activity headers, alerts and file summaries fit their content up to
 36rem. The chevron follows the label. Agent cards share a 28rem cap.
-Delegate starts and results use up to 42rem, with the status under the
-title below 28rem. Requests have up to 36rem for controls. A narrower
+Delegate starts and results use up to 42rem. A single delegate shows its
+status, duration and harness under the title. Its recorded result replaces
+the launch where the result arrived. Grouped results stack the status under
+the title below 28rem. Requests have up to 36rem for controls. A narrower
 lane takes precedence. Event lines sit left-aligned without flanking rules,
 and finished `Worked` folds open directly to a flat single-rail list of steps.
 Replies, code, diffs and interactive output can use the whole lane.

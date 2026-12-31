@@ -521,7 +521,7 @@ function TranscriptInner({
       else if (wait.commands > 0)
         out.push({ key: "waiting", waiting: { links: [], commands: wait.commands } });
     }
-    if (!peek) insertThreadStatus(out, searching ? undefined : thread.items);
+    insertThreadStatus(out, searching ? undefined : thread.items, peek);
     if (recapOpen) out.push({ key: "recap", recap: true });
     out.push(...queueRows(thread, links, ...live));
     drawnRows.current = keepUnchangedRows(drawnRows.current, out);
