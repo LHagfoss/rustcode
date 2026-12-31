@@ -12,9 +12,10 @@ import { type Project, projectsOn } from "../state/projects";
 import { cachedPulls, pullForBranch } from "../state/pulls";
 import { runShortcut } from "../state/shortcuts";
 import { openSettingAt, type SettingsSection, selectThread, shortcutHint, useApp } from "../state/store";
-import { projectFoldersForThreads, readFolders } from "../state/threadFolders";
+import { readFolders, sidebarFolders } from "../state/threadFolders";
 import { LOCAL_HOST, splitThreadKey } from "../state/threadKeys";
-import { latestForNewThread, startFromLatest, startNewThreadFromContext } from "../state/threadOpen";
+import { latestForNewThread, startFromLatest } from "../state/threadOpen";
+import { newGroupThread } from "./FolderControls";
 import { FolderOpen, Settings as Gear, GitMerge, GitPullRequest } from "./icons";
 import { Keyboard } from "./iconsExtra";
 import { matches, type PaletteAction, ranked, titleMatches } from "./paletteActions";
@@ -91,7 +92,7 @@ function cachedProjectsOn(sessions: SessionSummary[]): Project[] {
 /** This computer's projects: the folders its threads ran in and the ones added before any did. */
 function projectItems(query: string): PaletteAction[] {
   const s = useApp.getState();
-  const folders = projectFoldersForThreads(readFolders(), s.sessions).filter((f) => f.key !== "unassigned");
+  const folders = sidebarFolders(readFolders(), s.sessions).filter((f) => f.key !== "unassigned");
   const paths = new Set([
     ...cachedProjectsOn(s.sessions).map((p) => p.path),
     ...registeredProjects().map((p) => p.path),
@@ -121,7 +122,7 @@ function projectItems(query: string): PaletteAction[] {
   }
   for (const folder of folders) {
     if (folder.defaultCwd) paths.delete(folder.defaultCwd);
-    add(`folder-${folder.key}`, folder.label, folder.defaultCwd, () => startNewThreadFromContext(folder.key));
+    add(`folder-${folder.key}`, folder.label, folder.defaultCwd, () => newGroupThread(folder.key));
   }
   for (const path of paths) {
     add(`project-${path}`, projectLabel(path) || projectName(path), path, () =>

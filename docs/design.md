@@ -34,6 +34,25 @@ menu item.
 - **Opaque panes, glass floats.** Panes and cards are solid by default;
   what floats over them shares one glass (below).
 
+## Polish and redesign
+
+Start with the task. Look at the current screen beside a similar one that
+works well. What should the user notice first? What can they do next?
+
+- **Cut repetition first.** Use the plan title once. Drop “Plan ready”
+  above it. Put optional context behind Info. Keep the affected target,
+  risks and consequences visible before a decision.
+- **Make actions easy to find.** Give a lone secondary action a direct
+  control. Keep labels on decisions. Reuse the spacing, alignment and
+  action order of similar views.
+- **Leave room to read.** Let a long row use a second line. Keep controls
+  steady when text wraps, status changes or hover actions appear.
+
+Compare before and after with the same content and state. Try a narrow
+view with a long example. For a family of controls, check them side by
+side. When showing variants, vary what stays visible or how the user
+finishes the task.
+
 ## Tokens
 
 Every theme sets exactly these, as CSS variables `--rc-<token>`. In theme

@@ -23,7 +23,7 @@ import {
   sidebarGroupHeight,
   type VirtualWindow,
 } from "../state/sidebarVirtual";
-import { MAX_BRANCH_ROWS, ROW_GAP } from "./SidebarFolds";
+import { GroupRow, MAX_BRANCH_ROWS, ROW_GAP } from "./SidebarFolds";
 
 export interface ListViewportHub {
   scrollEl: RefObject<HTMLElement | null>;
@@ -103,7 +103,9 @@ export function SidebarVirtualList({
   compact,
   branchesOf,
   draggedId,
-  renderItem,
+  grouped,
+  mainId,
+  renderItem: render,
 }: {
   items: readonly SessionSummary[];
   hub: ListViewportHub;
@@ -111,8 +113,18 @@ export function SidebarVirtualList({
   compact: boolean;
   branchesOf: (id: string) => { rows: BranchRow[]; more: number } | undefined;
   draggedId: string | null;
+  grouped?: boolean;
+  mainId?: string;
   renderItem: (session: SessionSummary) => ReactNode;
 }) {
+  const renderItem = (session: SessionSummary) =>
+    grouped ? (
+      <GroupRow main={session.id === mainId} compact={compact} last={items.at(-1) === session}>
+        {render(session)}
+      </GroupRow>
+    ) : (
+      render(session)
+    );
   const virtual = items.length > SIDEBAR_VIRTUAL_THRESHOLD;
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -124,8 +136,8 @@ export function SidebarVirtualList({
       const hasToggle = !!under && (under.more > 0 || (under.more === 0 && branchCount > MAX_BRANCH_ROWS));
       return sidebarGroupHeight(variant, compact, branchCount, hasToggle);
     });
-    return measureVirtualList(heights, SIDEBAR_ROW_GAP);
-  }, [virtual, items, variant, compact, branchesOf]);
+    return measureVirtualList(heights, grouped ? 0 : SIDEBAR_ROW_GAP);
+  }, [virtual, items, variant, compact, branchesOf, grouped]);
 
   const computeCurrent = useCallback((): VirtualWindow => {
     if (!metrics) return { start: 0, end: items.length, paddingTop: 0, paddingBottom: 0 };
@@ -181,7 +193,7 @@ export function SidebarVirtualList({
 
   if (!virtual || !metrics) {
     return (
-      <div className="flex flex-col" style={{ gap: ROW_GAP }}>
+      <div className="flex flex-col" style={{ gap: grouped ? 0 : ROW_GAP }}>
         {items.map((s) => (
           <Fragment key={s.id}>{renderItem(s)}</Fragment>
         ))}
@@ -208,7 +220,11 @@ export function SidebarVirtualList({
     <div
       ref={containerRef}
       className="relative flex flex-col"
-      style={{ gap: ROW_GAP, paddingTop: activeWin.paddingTop, paddingBottom: activeWin.paddingBottom }}
+      style={{
+        gap: grouped ? 0 : ROW_GAP,
+        paddingTop: activeWin.paddingTop,
+        paddingBottom: activeWin.paddingBottom,
+      }}
     >
       {visible.map((s) => (
         <div

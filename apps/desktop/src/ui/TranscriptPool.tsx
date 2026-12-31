@@ -8,7 +8,12 @@
 import { lazy, memo, Suspense, useRef } from "react";
 import { useApp } from "../state/store";
 import { shownWhileLoading, type ThreadState } from "../state/thread";
-import { isWarmableThread, nextWarmTranscripts, type WarmTranscriptPool } from "../state/transcriptPool";
+import {
+  isWarmableThread,
+  nextWarmTranscripts,
+  pooledThread,
+  type WarmTranscriptPool,
+} from "../state/transcriptPool";
 
 const Transcript = lazy(() => import("./Transcript").then((m) => ({ default: m.Transcript })));
 
@@ -27,7 +32,9 @@ const PooledTranscript = memo(function PooledTranscript({
   fades: boolean;
   findTrigger: number;
 }) {
-  const thread = useApp((s) => s.threads[id]);
+  const parked = useRef<ThreadState | undefined>(undefined);
+  const thread = useApp((s) => pooledThread(s.threads[id], active, parked.current));
+  parked.current = thread;
   if (!isWarmableThread(thread)) return null;
   return (
     <Transcript

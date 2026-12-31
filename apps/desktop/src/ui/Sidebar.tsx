@@ -24,7 +24,7 @@ import { branchRows, ownersWithout, settledDelegates } from "../state/branches";
 import { type ChildInfo, childInfo } from "../state/children";
 import { type DelegateOrigin, detachedDelegates, originFrom } from "../state/delegateOrigin";
 import { sessionsListed } from "../state/engine";
-import { arrangeFolders, setFolderShelf } from "../state/folderShelves";
+import { arrangeFolders, folderActivity, setFolderShelf } from "../state/folderShelves";
 import { addDroppedFolders } from "../state/folders";
 import { stateOf } from "../state/host";
 import { isJobRunThread, useLoopThreads } from "../state/loops";
@@ -48,6 +48,7 @@ import {
   SETTLE_AFTER_DEFAULT_DAYS,
   settleAfterDays,
   settleAfterMs,
+  useGroupMains,
   usePref,
   useSidebarDensity,
   useSidebarSort,
@@ -80,7 +81,7 @@ import {
   sortSection,
   visibleRows,
 } from "../state/sidebarRows";
-import { sidebarScope } from "../state/sidebarScope";
+import { includeSelection, sidebarScope } from "../state/sidebarScope";
 import {
   selectThread,
   setPinned,
@@ -93,7 +94,7 @@ import {
 } from "../state/store";
 import { isRunning, sidebarIdle } from "../state/thread";
 import { rememberSidebarOrder } from "../state/threadActions";
-import { folderOrderKey, migrateProjectGroups, useFolders } from "../state/threadFolders";
+import { folderOrderKey, migrateProjectGroups, useFolders, useInlineGroups } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { projectMovingFolders, useMovingMachineFolders } from "../state/threadMoveMachine";
 import { requestSettle } from "../state/threadStatus";
@@ -109,11 +110,11 @@ import { showsPage } from "../state/viewActions";
 import { useWaitingMap } from "../state/waiting";
 import {
   DropPreview,
-  FolderHeading,
   GroupDialog,
   LooseDropSpace,
   LooseThreads,
   ThreadDragPreview,
+  ThreadHeadings,
 } from "./FolderControls";
 import { FOLDER_DROP_ATTR, overFolderDrop } from "./folderDropTarget";
 import { GlideHighlight } from "./GlideHighlight";
@@ -127,7 +128,7 @@ import { SidebarFooter } from "./SidebarFooter";
 import { ThreadRowsSkeleton } from "./SidebarRowLayout";
 import { SidebarRowMotion } from "./SidebarRowMotion";
 import { PendingRow, ThreadRow } from "./SidebarThreadRow";
-import { SidebarTitlebar, ThreadsHeading } from "./SidebarTitlebar";
+import { SidebarTitlebar } from "./SidebarTitlebar";
 import { ProjectFilterChip, ProjectScope } from "./SidebarToolbar";
 import { SidebarVirtualList, useListViewportHub } from "./SidebarVirtualList";
 import type { DragHome } from "./sidebarDrag";
@@ -135,7 +136,7 @@ import { moveInList, resizeKeys } from "./sidebarKeys";
 import { SIDEBAR_ROW_RADIUS } from "./sidebarRowStyle";
 import { LIGHTS_INSET } from "./Titlebar";
 import { useFolderDrag } from "./useFolderDrag";
-import { useProjectFolds } from "./useProjectFolds";
+import { groupExpanded, groupRows, useProjectFolds } from "./useProjectFolds";
 
 // The title row starts past the traffic lights and ends in the sidebar's toggle, so the sidebar
 // cannot be narrower than that row: the lights' inset, then room for the toggle.
@@ -345,6 +346,12 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   // The view options are changed from ⌘K (ui/CommandPalette.tsx), so they are shared, not local.
   const snoozeAsk = useApp((s) => s.snoozeAsk);
   const folders = useFolders();
+  const [mains] = useGroupMains();
+  const inline = useInlineGroups();
+  const grouped = useMemo(
+    () => new Set(inline ? folders.flatMap((f) => (f.key === "unassigned" ? [] : f.ids)) : []),
+    [folders, inline],
+  );
   useEffect(() => {
     if (listed) migrateProjectGroups(sessions);
   }, [listed, sessions]);
@@ -368,7 +375,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const [settleDays] = usePref<number>(PREF.settleAfterDays, SETTLE_AFTER_DEFAULT_DAYS);
   const settleMs = settleAfterMs(settleAfterDays(settleDays));
   // The folded sidebar folders (`project:<path>`); the shelves keep their own.
-  const [foldedRaw, setFolded] = usePref<string[]>(PREF.folded, NO_FOLDS);
+  const [foldedRaw, setFolded] = usePref<string[]>(inline ? PREF.groupFolds : PREF.folded, NO_FOLDS);
   const folded = Array.isArray(foldedRaw) ? foldedRaw : NO_FOLDS;
   // A section header never folds, so a `working` or `threads` entry an older release stored would
   // shut a list with no control to open it. Drop everything but a project's folder once, on mount.
@@ -441,18 +448,14 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   const [showHidden] = usePref(PREF.showHidden, false);
   const shownThreads = useShownThreads(sessions);
   const visibility = useVisibility();
-  const scope = useMemo(
-    () =>
-      sidebarScope(
-        sessions,
-        showHidden ? sessions : shownThreads,
-        selectedId,
-        onlyProject ? projectCwd : null,
-        visibility,
-        machines.map((m) => m.id),
-      ),
-    [sessions, showHidden, shownThreads, selectedId, onlyProject, projectCwd, visibility, machines],
-  );
+  const shown = showHidden ? sessions : shownThreads;
+  const visible = useMemo(() => new Set(shown.map((row) => row.id)), [shown]);
+  const listedIds = useMemo(() => includeSelection(visible, selectedId), [visible, selectedId]);
+  const project = onlyProject ? projectCwd : null;
+  const scope = useMemo(() => {
+    const hosts = machines.map((machine) => machine.id);
+    return sidebarScope(sessions, listedIds, project, visibility, hosts);
+  }, [sessions, listedIds, project, visibility, machines]);
   const { filtered } = scope;
   const listFailed = useMachines((s) => s.listFailed);
   const machineError = useMachines((s) => s.error);
@@ -482,10 +485,11 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
         s.host ? undefined : listedSince,
       );
       const parent = parentOfThread(s, links);
+      if (inline && s.parent?.relationship === "fork") continue;
       if (placement === "nested" && parent) parentOf.set(s.id, parent);
     }
     return parentOf;
-  }, [sessions, links, pinnedSet, messaged, listedSince]);
+  }, [sessions, links, pinnedSet, messaged, listedSince, inline]);
   const byId = useMemo(() => new Map(sessions.map((s) => [s.id, s] as const)), [sessions]);
   // Every delegated thread's state, as its parent's stack reads it: one string, so a streamed
   // chunk that changes nothing about them does not redraw the list.
@@ -556,6 +560,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
   );
   const chain = useMemo(() => openChain(selectedId, parentOf, topRows), [selectedId, parentOf, topRows]);
   const openRoot = chain.at(-1)?.parent;
+  const keptRow = pageOpen ? null : (openRoot ?? selectedId ?? pending?.id);
   // A nested thread the filter left with no drawn row above it: it keeps a row of its own rather
   // than going missing, saying which thread it belongs under.
   const orphanOpen =
@@ -642,13 +647,13 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
         session: s,
         marks,
         settledKids,
-        pinned: pinnedSet.has(s.id) && !(asleep.has(s.id) && snoozed[s.id]),
+        pinned: pinnedSet.has(s.id) && !((asleep.has(s.id) || grouped.has(s.id)) && snoozed[s.id]),
         snoozed: !!snoozed[s.id],
         needs: flagged.has(`${s.id}:n`),
         working: flagged.has(`${s.id}:w`),
         waiting: works(s.id),
         fresh: isFresh(s.id),
-        layout: layoutMode,
+        layout: grouped.has(s.id) ? "top" : layoutMode,
         isIdle,
         now,
         settleMs,
@@ -693,7 +698,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       label: LABELS[id],
       items: arranged(id, placed[id]),
     }));
-    const reopened = custom ? arrangeFolders(folders, all, sort === "manual", now) : [];
+    const reopened = custom ? arrangeFolders(folders, all, sort === "manual", now, inline, mains) : [];
     const toHiddenRow = (x: SessionSummary) => ({
       needs: flagged.has(`${x.id}:n`),
       working: works(x.id),
@@ -703,9 +708,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
       // A Snoozed shelf advertises nothing: what its rows did while asleep is not news
       // (state/sidebarRows.ts `hiddenCounts`).
       g.hidden = hiddenCounts(g.id, g.items.map(toHiddenRow));
-      if (g.projects) {
-        for (const p of g.projects) p.hidden = hiddenCounts(g.id, p.items.map(toHiddenRow));
-      }
+      folderActivity(g, toHiddenRow, inline ? keptRow : undefined);
     }
     return {
       reopened,
@@ -729,6 +732,10 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     parentOf,
     settledKids,
     custom,
+    inline,
+    grouped,
+    mains,
+    keptRow,
     folders,
     now,
     snoozed,
@@ -781,6 +788,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     return true;
   };
   const toggleProject = useProjectFolds(
+    inline,
     folders,
     allSections.flatMap((g) => g.projects ?? []),
     openRoot ?? selectedId ?? pending?.id,
@@ -801,7 +809,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     () => setSettledTail({ scope: settledScope, count: settledLimit + SHELF_STEP }),
     [settledScope, settledLimit],
   );
-  const keptRow = pageOpen ? null : (openRoot ?? selectedId ?? pending?.id);
   const { working: workingOpen, snoozed: snoozedOpen, settled: settledOpen } = shelfIsOpen;
   const drawnRows = useCallback(
     (section: Section) => {
@@ -814,7 +821,6 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     },
     [workingOpen, snoozedOpen, settledOpen, settledLimit, keptRow, layoutMode],
   );
-
   // Which list each drawn row arranges, and the rows drawn in it: a drag and ⌥↑/↓ both move a row
   // inside the one list it was drawn in — a section, or one project's run of rows under its heading
   // — and nowhere else (state/sidebarOrder.ts `reorder`).
@@ -942,9 +948,7 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
             groups: [
               ...section.projects.map((p) => ({
                 key: p.key,
-                rows: toOrder(
-                  shelfRows(p.items, { open: !folded.includes(`project:${p.key}`), keep: keptRow }),
-                ),
+                rows: toOrder(groupExpanded(p, folded) ? p.items : groupRows(p, keptRow)),
               })),
               { key: section.id, rows: isShelf(section.id, layoutMode) ? toOrder(drawnRows(section)) : [] },
             ],
@@ -1119,13 +1123,14 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     window.addEventListener("pointerup", up);
   };
 
-  type RowPlace = { inProject?: boolean; section?: SectionId };
+  type RowPlace = { mainId?: string; grouped?: boolean; inProject?: boolean; section?: SectionId };
   const rowFor = (
     s: SessionSummary,
     place: RowPlace & { nested?: boolean; depth?: number; parent?: boolean },
   ) => (
     <ThreadRow
       session={s}
+      grouped={place.grouped}
       selected={!pageOpen && s.id === selectedId}
       context={!pageOpen && s.id === contextSelected && s.id !== selectedId}
       pinned={pinnedSet.has(s.id)}
@@ -1155,6 +1160,8 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
     return (
       <SidebarVirtualList
         items={items}
+        mainId={place.mainId}
+        grouped={place.grouped}
         hub={viewportHub}
         variant={variant}
         compact={compact}
@@ -1320,15 +1327,15 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                               onToggle={() => toggle(section.id)}
                             />
                           )}
-                          {section.id === "threads" && (toolbarOn || custom) && (
-                            <FolderHeading
+                          {section.id === "threads" && (
+                            <ThreadHeadings
+                              section={section}
+                              inline={inline}
+                              toolbar={toolbarOn || custom}
                               hasEmpty={hasEmpty}
                               showEmpty={showEmpty}
                               setShowEmpty={setShowEmpty}
                             />
-                          )}
-                          {section.id === "threads" && !section.projects && (
-                            <ThreadsHeading group={section} />
                           )}
                           {panelOpen && !listing && !section.items.length && !groups?.length && (
                             <div className="px-2 py-3 text-body text-fg-muted">
@@ -1349,23 +1356,22 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                               groups?.map((p, index) => {
                                 if (p.key === "unassigned" || p.key === "loose-pinned") {
                                   return (
-                                    <LooseThreads mixed={index > 0} group={p} key={p.key}>
+                                    <LooseThreads inline={inline} mixed={index > 0} group={p} key={p.key}>
                                       {rows(p.items)}
                                     </LooseThreads>
                                   );
                                 }
-                                const expanded = isOpen(`project:${p.key}`);
-                                const kept = expanded
-                                  ? []
-                                  : shelfRows(p.items, { open: false, keep: keptRow });
+                                const expanded = groupExpanded(p, folded);
+                                const kept = expanded ? [] : groupRows(p, keptRow);
                                 return (
                                   <SidebarFolder
                                     key={p.key}
+                                    inline={inline}
                                     group={p}
                                     section={section.id}
                                     open={expanded}
                                     keepOpen={kept.length > 0}
-                                    dragging={projectDrag.draggedId === p.key}
+                                    dragging={!p.parked && projectDrag.draggedId === p.key}
                                     pullCount={pullsOn ? countOpenPulls(p.items.map(pullOf)) : 0}
                                     current={
                                       !pageOpen &&
@@ -1377,7 +1383,11 @@ export function Sidebar({ sidebarWidth }: { sidebarWidth: ReturnType<typeof useS
                                       setPicked(new Set(ids));
                                     }}
                                   >
-                                    {rows(kept.length ? kept : p.items, shelf ? { section: section.id } : {})}
+                                    {rows(kept.length ? kept : p.items, {
+                                      grouped: inline && !p.single,
+                                      mainId: p.mainId,
+                                      section: shelf ? section.id : undefined,
+                                    })}
                                   </SidebarFolder>
                                 );
                               })}

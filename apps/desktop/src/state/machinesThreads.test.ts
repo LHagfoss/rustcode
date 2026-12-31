@@ -356,7 +356,7 @@ describe("a machine's threads", () => {
     expect(row.parent).toBeUndefined();
     const view = { ...readVisibility(), machines: [], hidden: [], folders: [] };
     const scope = (shown: (typeof row)[]) =>
-      sidebarScope([row], shown, null, "/Users/lucas/code/site", view, [LINUX]);
+      sidebarScope([row], new Set(shown.map((s) => s.id)), "/Users/lucas/code/site", view, [LINUX]);
     expect(scope([]).excluded.has(LINUX)).toBe(true);
     expect(scope([row]).filtered.find((s) => matches(threadHaystack(s), "site"))?.id).toBe(row.id);
     expect(connectionForThread(row.id)).toBe(conn);

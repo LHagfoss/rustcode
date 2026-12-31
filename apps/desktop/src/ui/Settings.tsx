@@ -32,7 +32,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -145,7 +144,7 @@ const StatisticsPage = lazy(() => import("./StatisticsPage").then((m) => ({ defa
 import { refreshServerService, useMachines } from "../state/machines";
 import { useSettingsAttention } from "../state/settingsAttention";
 import { moveSettingsFocus, type SettingsNavPage, SettingsSectionList } from "./SettingsSectionList";
-import { SETTINGS_INDEX, type SettingEntry, searchSettings, settingTarget } from "./settingsIndex";
+import { createSettingsSearch, SETTINGS_INDEX, type SettingEntry, settingTarget } from "./settingsIndex";
 import {
   Action,
   Chip,
@@ -316,12 +315,12 @@ const NAV: { heading?: string; pages: Page[] }[] = [
 
 const PAGES: Page[] = NAV.flatMap((group) => group.pages);
 
-const SEARCH_ENTRIES: SettingEntry[] = [
+const searchSettings = createSettingsSearch([
   ...PAGES.filter((p) => !SETTINGS_INDEX.some((e) => e.section === p.id && e.title === p.label)).map(
     ({ id, label }) => ({ section: id, title: label }),
   ),
   ...SETTINGS_INDEX,
-];
+]);
 
 const pageLabel = (id: SettingsSection) => PAGES.find((p) => p.id === id)?.label ?? id;
 
@@ -723,8 +722,9 @@ function VoicePage() {
 
 // ---------------------------------------------------------------- the panel
 
-const useSettingsSearch = create(() => ({ query: "", active: 0 }));
-const clearSearch = () => useSettingsSearch.setState({ query: "", active: 0 });
+const searchState = (query: string) => ({ query, active: 0, results: searchSettings(query) });
+const useSettingsSearch = create(() => searchState(""));
+const clearSearch = () => useSettingsSearch.setState(searchState(""));
 
 function chooseResult(entry: SettingEntry) {
   clearSearch();
@@ -733,10 +733,9 @@ function chooseResult(entry: SettingEntry) {
 
 function SettingsNav() {
   const section = useApp((s) => s.settings) ?? "general";
-  const { query, active } = useSettingsSearch();
+  const { query, active, results } = useSettingsSearch();
   useEffect(() => clearSearch, []);
   const field = useRef<HTMLInputElement>(null);
-  const results = useMemo(() => searchSettings(query, SEARCH_ENTRIES), [query]);
   const resultsScroll = useRef<HTMLDivElement>(null);
   const [navFade, setNavFade] = useState({ top: false, bottom: true });
   const syncNavFade = useCallback((el: HTMLDivElement | null) => {
@@ -841,7 +840,7 @@ function SettingsNav() {
             ref={field}
             value={query}
             onChange={(e) => {
-              useSettingsSearch.setState({ query: e.target.value, active: 0 });
+              useSettingsSearch.setState(searchState(e.target.value));
             }}
             onKeyDown={onFieldKey}
             placeholder="Search settings"
@@ -963,9 +962,7 @@ function SettingsTitlebar({ children }: { children: ReactNode }) {
 }
 
 function SearchPreview() {
-  const { query, active } = useSettingsSearch();
-  const matches = searchSettings(query, SEARCH_ENTRIES);
-  const match = matches[active];
+  const match = useSettingsSearch((s) => s.results[s.active]);
   const page = PAGES.find((p) => p.id === match?.section);
   const related = SETTINGS_INDEX.filter((e) => e.section === match?.section && e !== match).slice(0, 5);
   return (

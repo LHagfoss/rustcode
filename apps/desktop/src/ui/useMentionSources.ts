@@ -28,18 +28,20 @@ export interface MentionSources {
  * delegate the harness and login the new thread will start on.
  */
 export function useMentionSources({
+  includeThreads,
   openId,
   host,
   harnesses,
   cwdForFiles,
 }: {
+  includeThreads: boolean;
   openId: string | undefined;
   host: string | undefined;
   harnesses: Parameters<typeof agentChoices>[0] | undefined;
   cwdForFiles: string | undefined;
 }): MentionSources {
   const sessions = useApp((s) => s.sessions);
-  const links = useApp((s) => s.links);
+  const links = useApp((s) => (includeThreads ? s.links : null));
   const planCache = useApp((s) => s.planCache);
   const newHarness = useApp((s) => newThreadChoice(s)?.harness);
   const newAccount = useApp((s) => s.newThreadAccount);
@@ -47,12 +49,17 @@ export function useMentionSources({
   const open = openId ? sessionById({ sessions }, openId) : undefined;
   const home = open ? projectKeyOf(open) : cwdForFiles;
   const working = useApp(
-    useShallow((s) => Object.values(s.threads).flatMap((t) => (isRunning(t) ? [t.id] : []))),
+    useShallow((s) =>
+      !includeThreads ? [] : Object.values(s.threads).flatMap((t) => (isRunning(t) ? [t.id] : [])),
+    ),
   );
   const asking = useApp(
-    useShallow((s) => Object.values(s.threads).flatMap((t) => (t.permissions.length ? [t.id] : []))),
+    useShallow((s) =>
+      !includeThreads ? [] : Object.values(s.threads).flatMap((t) => (t.permissions.length ? [t.id] : [])),
+    ),
   );
   const threadChoices = useMemo(() => {
+    if (!includeThreads) return [];
     const workingIds = new Set(working);
     const askingIds = new Set(asking);
     return sessions.flatMap((session): ThreadChoice[] => {
@@ -71,9 +78,9 @@ export function useMentionSources({
         },
       ];
     });
-  }, [sessions, openId, home, working, asking]);
+  }, [includeThreads, sessions, openId, home, working, asking]);
   const delegates = useMemo(() => {
-    if (!openId) return [];
+    if (!openId || !links) return [];
     const workingIds = new Set(working);
     const askingIds = new Set(asking);
     const found: ThreadChoice[] = [];

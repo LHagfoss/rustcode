@@ -1,16 +1,44 @@
 import { lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
+import type { SessionSummary } from "../acp/types";
 import type { ProjectGroup } from "../state/sidebarGroups";
-import { Eye, EyeOff, FolderPlus } from "./icons";
+import { useApp } from "../state/store";
+import { inlineGroups, readFolders } from "../state/threadFolders";
+import { splitThreadKey } from "../state/threadKeys";
+import { startNewThreadFromContext } from "../state/threadOpen";
+import { Eye, EyeOff, FolderPlus, Layers } from "./icons";
 import { Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 
-export type GroupRequest = { ids: string[]; group?: ProjectGroup; onCreated?: () => void };
+export type GroupRequest = {
+  destinations?: SessionSummary[][];
+  ids: string[];
+  group?: ProjectGroup;
+  onCreated?: () => void;
+};
 const useGroupEditor = create<{ request: GroupRequest | null }>(() => ({ request: null }));
 export function openGroupEditor(ids: string[], group?: ProjectGroup, onCreated?: () => void) {
   useGroupEditor.setState({ request: { ids, group, onCreated } });
+}
+
+export function newGroupThread(key: string) {
+  const group = readFolders().find((f) => f.key === key);
+  if (!group || !inlineGroups()) return startNewThreadFromContext(key);
+  const members = new Set(group.ids);
+  const projects = new Map<string, SessionSummary[]>();
+  for (const t of useApp.getState().sessions) {
+    if (!members.has(t.id) || !t.cwd || t.workspaceUnknown) continue;
+    const location = JSON.stringify([splitThreadKey(t.id).host, t.worktree?.repo || t.cwd]);
+    const rows = projects.get(location) ?? [];
+    rows.push(t);
+    projects.set(location, rows);
+  }
+  if (projects.size < 2) return startNewThreadFromContext(key);
+  useGroupEditor.setState({
+    request: { ids: [], group: { ...group, items: [] }, destinations: [...projects.values()] },
+  });
 }
 
 const GroupEditor = lazy(() => import("./GroupEditor"));
@@ -25,22 +53,47 @@ export function GroupDialog() {
   );
 }
 
+export function ThreadHeadings({
+  section,
+  toolbar,
+  ...props
+}: React.ComponentProps<typeof FolderHeading> & {
+  section: Pick<ProjectGroup, "items" | "hidden"> & { projects?: ProjectGroup[] };
+  toolbar: boolean;
+}) {
+  const controls = <FolderHeading {...props} />;
+  if (props.inline) return <ThreadsHeading group={section} controls={controls} />;
+  return (
+    <>
+      {toolbar && controls}
+      {!section.projects && <ThreadsHeading group={section} />}
+    </>
+  );
+}
+
 export function FolderHeading({
+  inline,
   hasEmpty,
   showEmpty,
   setShowEmpty,
 }: {
+  inline?: boolean;
   hasEmpty?: boolean;
   showEmpty?: boolean;
   setShowEmpty?: (value: boolean) => void;
 }) {
-  const label = showEmpty ? "Hide empty folders" : "Show empty folders";
+  const label = (showEmpty ? "Hide empty " : "Show empty ") + (inline ? "groups" : "folders");
+  const create = inline ? "New group" : "New folder";
   return (
     <div
-      data-drag-part
-      className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub"
+      data-drag-part={inline ? undefined : ""}
+      className={
+        inline
+          ? "contents"
+          : "flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub"
+      }
     >
-      <span className="flex-1">Folders</span>
+      {!inline && <span className="flex-1">Folders</span>}
       {hasEmpty && (
         <Tooltip label={label}>
           <button
@@ -53,14 +106,14 @@ export function FolderHeading({
           </button>
         </Tooltip>
       )}
-      <Tooltip label="New folder">
+      <Tooltip label={create}>
         <button
           type="button"
-          aria-label="New folder"
+          aria-label={create}
           className={TOOL_BUTTON}
           onClick={() => openGroupEditor([], undefined, () => setShowEmpty?.(true))}
         >
-          <FolderPlus size={16} />
+          {inline ? <Layers size={16} /> : <FolderPlus size={16} />}
         </button>
       </Tooltip>
     </div>
@@ -70,10 +123,12 @@ export function FolderHeading({
 export function LooseThreads({
   group,
   children,
+  inline,
   mixed,
 }: {
   group: ProjectGroup;
   children: React.ReactNode;
+  inline?: boolean;
   mixed: boolean;
 }) {
   const { key: id } = group;
@@ -84,7 +139,7 @@ export function LooseThreads({
       data-drop-label="Loose"
       className="min-h-8 rounded-lg data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40"
     >
-      {(active || (mixed && group.items.length > 0)) && (
+      {!inline && (active || (mixed && group.items.length > 0)) && (
         <ThreadsHeading group={group} create={active} mixed={mixed} />
       )}
       {children}

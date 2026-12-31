@@ -1,5 +1,9 @@
 import { expect, test } from "./fixtures";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("rustcode.sidebar.projectFolders", "true"));
+});
+
 test("carries the open group past a neighbor by its leading edge", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem(
