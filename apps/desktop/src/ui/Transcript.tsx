@@ -164,7 +164,6 @@ export type Row = {
     failed?: number;
     stepKey: string;
     tools?: number;
-    compact?: "single" | "split";
     expanded: boolean;
     done?: boolean;
     elapsedMs?: number;
@@ -497,19 +496,13 @@ function TranscriptInner({
         : { count: 0, failed: 0, header: liveHeaderIndex(out, running ? liveActivityStart(out, at) : at) };
       const steps = running && !searching && detail === "hidden" ? compactLiveSteps(out, header) : [];
       if (expanded && steps.length) out.splice(header, 0, { key: "live-steps", activity: steps });
-      const tools = compact ? liveToolCount(visible) : 0;
-      const split = count > 0 || tools > 0;
-      if (split)
-        live.push({
-          key: stepKey,
-          working: { stepKey, expanded, steps: count, failed, tools },
-        });
       const status: Row = {
         key: running ? "working" : stepKey,
         working: {
-          steps: steps.length,
+          steps: compact ? count : steps.length,
           stepKey,
-          compact: split ? "split" : compact ? "single" : undefined,
+          tools: compact ? liveToolCount(visible) : undefined,
+          failed,
           expanded,
           done: !running,
           elapsedMs: settleEnd?.elapsedMs,
@@ -1309,8 +1302,7 @@ function TranscriptInner({
                           startedAt={thread.turn?.startedAt ?? thread.enginePhase?.startedAt}
                           now={now}
                           tools={row.working.tools}
-                          compact={row.working.compact}
-                          activity={row.working.compact ? thread.items.at(-1) : undefined}
+                          activity={row.working.tools !== undefined ? thread.items.at(-1) : undefined}
                           steps={row.working.steps}
                           failed={row.working.failed}
                           expanded={row.working.expanded}

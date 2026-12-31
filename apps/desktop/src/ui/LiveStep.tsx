@@ -4,20 +4,19 @@ import {
   animateStateChange,
   chatArrivals,
   diffArrivals,
-  FEEDBACK_MS,
   isFreshTimestamp,
 } from "../lib/chatMotion";
 import { displayCommand, stripLeadingCd } from "../lib/command";
 import { revealKeyboardFocus } from "../lib/followEnd";
 import { motionAllowed } from "../lib/sendFlight";
 import { commandOf } from "../lib/toolBody";
-import { turnFlavor, workingLabel } from "../lib/workingMotion";
+import { workingLabel } from "../lib/workingMotion";
 import { inferToolKind, type LiveActivity } from "../state/fold";
 import { formatDuration } from "../state/thread";
 import { thoughtPreview } from "../state/threadFormat";
 import { displayTool, orchestrationTool } from "../state/toolNames";
 import { databaseCommandLabel } from "../state/toolRowFormat";
-import { Check, CircleCheck, CircleX, Clock, Sparkles } from "./icons";
+import { Check, CircleCheck, CircleX, Sparkles } from "./icons";
 import { Brain, SquareStop } from "./iconsExtra";
 import { Markdown } from "./Markdown";
 import { cx, Tooltip } from "./primitives";
@@ -271,7 +270,6 @@ export const ActivityList = memo(function ActivityList({
  */
 export function WorkingRow({
   tools,
-  compact,
   activity,
   steps,
   failed,
@@ -289,7 +287,6 @@ export function WorkingRow({
   awaitingAnswer,
 }: {
   tools?: number;
-  compact?: "single" | "split";
   activity?: import("../state/thread").TranscriptItem;
   steps?: number;
   failed?: number;
@@ -321,61 +318,47 @@ export function WorkingRow({
       : awaitingApproval
         ? "approval"
         : "working";
-  const header = tools !== undefined;
-  const working = !header && phase === "working";
+  const compact = tools !== undefined;
+  const working = phase === "working";
   useWorkingPosition(rowRef, working);
 
   const elapsed = elapsedMs ?? (startedAt ? Math.max(0, now - startedAt) : undefined);
-  const footer = compact === "split";
-  const action = compact ? workingAction(activity) : workingLabel(activity);
-  const label = footer ? turnFlavor(startedAt).word : action;
-  const detail = footer ? action : undefined;
-  const generic = label === "Working…";
-  const status = working ? (detail ?? label) : phase;
+  const label = compact ? workingAction(activity) : workingLabel(activity);
+  const status = working ? label : phase;
   const prevPhase = useRef(status);
 
   useLayoutEffect(() => {
-    if (!header && !done && isFreshTimestamp(startedAt) && chatArrivals.claim(`working:${startedAt}`)) {
+    if (!done && isFreshTimestamp(startedAt) && chatArrivals.claim(`working:${startedAt}`)) {
       animateArrival(rowRef.current);
     }
-  }, [done, header, startedAt]);
+  }, [done, startedAt]);
 
   useLayoutEffect(() => {
     if (prevPhase.current !== status) {
       prevPhase.current = status;
-      if (!footer) animateStateChange(labelRef.current);
+      animateStateChange(labelRef.current);
     }
-  }, [status, footer]);
+  }, [status]);
 
-  const time = !header && elapsed !== undefined ? formatDuration(elapsed) : undefined;
-  const duration = generic || footer ? "for" : "·";
+  const time = elapsed !== undefined ? formatDuration(elapsed) : undefined;
+
   const Icon = stopped ? SquareStop : failedTurn ? CircleX : done ? CircleCheck : Sparkles;
   const content = (
     <>
-      {header ? (
-        <RowMark>
-          <Clock size={16} />
-        </RowMark>
-      ) : working ? (
+      {working ? (
         <DotMatrix pattern="ring" cycle className="mx-1" />
       ) : (
         <RowMark tone={done ? "neutral" : "warning"}>
           <Icon size={16} className={failedTurn ? "text-danger" : undefined} />
         </RowMark>
       )}
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span className={cx("flex min-w-0 flex-wrap items-baseline", compact ? "gap-x-1" : "gap-x-2")}>
         <span
           ref={labelRef}
-          role={!header && !steps && !done ? "status" : undefined}
-          aria-live={done || header ? undefined : "polite"}
+          role={(compact || !steps) && !done ? "status" : undefined}
+          aria-live={done ? undefined : "polite"}
         >
-          {header ? (
-            steps ? (
-              "View activity"
-            ) : (
-              "Activity"
-            )
-          ) : done ? (
+          {done ? (
             stopped ? (
               "Stopped by you"
             ) : failedTurn ? (
@@ -391,41 +374,29 @@ export function WorkingRow({
             <>
               <span aria-hidden>
                 <WaveText
-                  className="rc-wave-line tabular"
-                  text={time ? `${label.replace(/…$/, "")} ${duration} ${time}` : label}
+                  className={cx("rc-wave-line tabular", compact && "whitespace-normal!")}
+                  text={time && !compact ? `${label.replace(/…$/, "")} for ${time}` : label}
                 />
               </span>
               <span className="sr-only">{time ? label.replace(/…$/, "") : label}</span>
-              {detail && <ActionLabel text={detail} />}
             </>
           )}
         </span>
         <span className="flex flex-wrap items-center gap-x-2 text-sub font-normal tabular">
           {time && done && <span className="sr-only">{stopped || failedTurn ? " after " : " for "}</span>}
           {time && (
-            <span className={working ? "sr-only" : "text-fg-faint"}>
-              {working && (generic ? "for " : "elapsed ")}
+            <span className={working && !compact ? "sr-only" : "text-fg-faint whitespace-nowrap"}>
+              {compact || working ? "for " : null}
               {time}
             </span>
           )}
-          {tools ? (
-            <span className="inline-flex items-center gap-1.5 rounded-chip bg-fill-subtle px-1.5 font-medium">
-              {tools} {tools === 1 ? "tool call" : "tool calls"}
-              {!!failed && (
-                <span className="size-1.5 rounded-full bg-danger opacity-70">
-                  <span className="sr-only">{failed} failed</span>
-                </span>
-              )}
+          {!compact && !!steps && (
+            <span className={done || working ? "sr-only" : undefined}>
+              {time && "· "}
+              {steps} {steps === 1 ? "step" : "steps"}
             </span>
-          ) : (
-            !!steps && (
-              <span className={done || working ? "sr-only" : undefined}>
-                {time && "· "}
-                {steps} {steps === 1 ? "step" : "steps"}
-              </span>
-            )
           )}
-          {!header && !!failed && <span className="text-danger">{failed} failed</span>}
+          {!compact && !!failed && <span className="text-danger">{failed} failed</span>}
         </span>
         {(summary || timestamp) && (
           <span className="flex min-w-0 items-center gap-2 font-normal">
@@ -434,10 +405,46 @@ export function WorkingRow({
           </span>
         )}
       </span>
-      {!working && !!steps && <RowChevron end open={!!expanded} />}
+      {!compact && !working && !!steps && <RowChevron end open={!!expanded} />}
     </>
   );
   const style = "min-h-7 font-medium text-fg-muted";
+  if (compact) {
+    const count = tools || steps;
+    const unit = tools ? (tools === 1 ? "tool call" : "tool calls") : steps === 1 ? "step" : "steps";
+    const action = expanded ? "Hide activity" : "View activity";
+    const title = `${action}, ${count} ${unit}${failed ? `, ${failed} failed` : ""}`;
+    return (
+      <div
+        ref={rowRef as React.RefObject<HTMLDivElement | null>}
+        className={cx(
+          style,
+          "relative flex min-w-0 items-center gap-2 text-callout leading-chat-sub",
+          !!steps && "-mx-1.5 rounded-chip px-1.5 hover:bg-fill-subtle focus-within:bg-fill-subtle",
+        )}
+      >
+        {content}
+        {!!steps && (
+          <Tooltip label={title}>
+            <button
+              type="button"
+              className={cx(
+                "group ml-auto flex min-h-7 shrink-0 items-center gap-1 rounded-chip text-sub font-normal tabular after:absolute after:inset-0 hover:text-fg",
+                expanded && "text-fg",
+              )}
+              aria-label={title}
+              aria-expanded={expanded}
+              onClick={onToggle}
+            >
+              {count}
+              {!!failed && <span className="size-1.5 rounded-full bg-danger opacity-70" />}
+              <RowChevron open={!!expanded} />
+            </button>
+          </Tooltip>
+        )}
+      </div>
+    );
+  }
   const title = working
     ? [steps && `${steps} ${steps === 1 ? "step" : "steps"}`, failed && `${failed} failed`]
         .filter(Boolean)
@@ -477,37 +484,4 @@ function workingAction(item: import("../state/thread").TranscriptItem | undefine
     return "Reviewing results";
   }
   return "Processing request";
-}
-
-function ActionLabel({ text }: { text: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const last = useRef(text);
-  useLayoutEffect(() => {
-    const node = ref.current;
-    const previous = last.current;
-    last.current = text;
-    if (!node || previous === text || !motionAllowed()) return;
-    const old = document.createElement("span");
-    old.className = "absolute left-0 top-0 whitespace-nowrap";
-    old.setAttribute("aria-hidden", "true");
-    old.textContent = previous;
-    node.parentElement?.append(old);
-    const exit = old.animate([{ opacity: 1 }, { opacity: 0 }], FEEDBACK_MS);
-    const enter = node.animate([{ opacity: 0 }, { opacity: 1 }], FEEDBACK_MS);
-    exit.onfinish = () => old.remove();
-    return () => {
-      exit.cancel();
-      enter.cancel();
-      old.remove();
-    };
-  }, [text]);
-  return (
-    <span className="text-fg-faint text-sub font-normal">
-      {" "}
-      ·{" "}
-      <span className="relative inline-block">
-        <span ref={ref}>{text}</span>
-      </span>
-    </span>
-  );
 }

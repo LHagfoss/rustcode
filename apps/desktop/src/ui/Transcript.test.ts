@@ -87,31 +87,32 @@ test("the live timer rounds elapsed time like the thread total", () => {
   expect(header).toContain("rc-wave-line");
 });
 
-test("compact activity labels tool calls and keeps elapsed time on the live status", () => {
-  const props = { startedAt: 1000, now: 375800 };
-  const header = renderToStaticMarkup(
-    createElement(WorkingRow, { ...props, tools: 1, steps: 2, failed: 1, expanded: false }),
-  );
-  expect(header).toContain('aria-expanded="false"');
-  expect(header).not.toContain("6m 15s");
-  expect(header).toContain("View activity");
-  expect(header).toContain("1 tool call");
-  expect(header).toContain("bg-danger");
-  expect(header).toContain("1 failed");
-  expect(header).not.toContain("text-danger");
-  expect(header).not.toContain("rc-wave-line");
-  const single = renderToStaticMarkup(createElement(WorkingRow, { ...props, compact: "single" }));
-  expect(single).toContain("Processing request · 6m 15s");
-  expect(single).toContain("rc-wave-line");
-  expect(single).not.toContain("tool calls");
-  const thoughts = renderToStaticMarkup(createElement(WorkingRow, { ...props, tools: 0, steps: 2 }));
+test("compact activity keeps one live status beside a stable disclosure", () => {
+  const props = { startedAt: 1000, now: 375800, tools: 0 };
+  const initial = renderToStaticMarkup(createElement(WorkingRow, props));
+  expect(initial).toContain("Processing request");
+  expect(initial).toContain("for 6m 15s");
+  expect(initial).not.toContain("<button");
+  const thoughts = renderToStaticMarkup(createElement(WorkingRow, { ...props, steps: 2 }));
   expect(thoughts).toContain("2 steps");
   expect(thoughts).not.toContain("tool calls");
-  const footer = renderToStaticMarkup(createElement(WorkingRow, { ...props, compact: "split" }));
-  expect(footer).toContain("rc-wave-line");
-  expect(footer).toContain("Processing request");
-  expect(footer).toContain("for 6m 15s");
-  expect(footer).not.toContain("<button");
+  const active = { ...props, tools: 1, steps: 2, failed: 1, expanded: false };
+  const html = renderToStaticMarkup(createElement(WorkingRow, active));
+  const [status, button] = html.split("<button");
+  expect(status).toContain('role="status"');
+  expect(status).toContain("rc-wave-line");
+  expect(status).toContain("for 6m 15s");
+  expect(button).toContain('aria-expanded="false"');
+  expect(button).toContain('aria-label="View activity, 1 tool call, 1 failed"');
+  expect(button?.replace(/^[^>]*>|<[^>]*>/g, "")).toBe("1");
+  expect(button).toContain("bg-danger");
+  expect(button).not.toContain("6m 15s");
+  const waiting = renderToStaticMarkup(
+    createElement(WorkingRow, { ...active, awaitingApproval: true, expanded: true }),
+  );
+  expect(waiting).toContain("Waiting for approval");
+  expect(waiting).toContain('aria-expanded="true"');
+  expect(waiting).toContain("Hide activity");
 });
 
 test("working stays expandable without a chevron", () => {
@@ -341,7 +342,11 @@ test("compact activity follows a progress report when work resumes after it", ()
   expect(rows[4]?.activity?.map((item) => item.id)).toEqual(["first", "next"]);
 });
 
-test("compact mode keeps the latest thought stable while calls run", () => {
+test("compact mode keeps the latest thought inside activity while calls run", () => {
+  const onlyThought = [user("start"), thought("t", "Checking", false)];
+  expect(compactTurn(onlyThought, 1, false)).toEqual({ count: 1, failed: 0, header: 1 });
+  expect(onlyThought.map((row) => row.key)).toEqual(["start"]);
+
   const runningTool: Row = {
     key: "live",
     item: { kind: "tool", id: "live", title: "bash", status: "in_progress", diffs: [] },
@@ -355,15 +360,14 @@ test("compact mode keeps the latest thought stable while calls run", () => {
     runningTool,
   ];
   const closed = [...rows];
-  expect(compactTurn(closed, 1, false)).toEqual({ count: 4, failed: 0, header: 2 });
-  expect(closed.map((row) => row.key)).toEqual(["start", "t2"]);
-  expect(closed[1]?.liveThought).toBe(true);
+  expect(compactTurn(closed, 1, false)).toEqual({ count: 5, failed: 0, header: 1 });
+  expect(closed.map((row) => row.key)).toEqual(["start"]);
   const finished = [...rows.slice(0, -1), tool("live")];
   compactTurn(finished, 1, false);
   expect(finished).toEqual(closed);
 
   const expanded = [...rows];
-  expect(compactTurn(expanded, 1, true)).toEqual({ count: 4, failed: 0, header: 4 });
+  expect(compactTurn(expanded, 1, true)).toEqual({ count: 5, failed: 0, header: 4 });
   expect(expanded.map((row) => row.key)).toEqual(["start", "live-steps", "t2", "live-steps-done-after"]);
   expect(expanded[1]?.activity?.map((item) => item.id)).toEqual(["t1", "read"]);
   expect(expanded[2]?.liveThought).toBe(true);
@@ -562,10 +566,9 @@ describe("a notice queued behind a running turn (issue 3709)", () => {
       user("start"),
       { key: "steer", item: { kind: "user", id: "s", text: "also", steered: true } } as Row,
     ];
-    const live = { key: "working", working: { steps: 0, stepKey: "start", expanded: false } };
-    const summary = { key: "activity", working: { ...live.working, tools: 1, steps: 1 } };
-    rows.push(...queueRows(thread([{ id: "q", text: "next" }]), [], summary, live));
-    expect(rows.map((row) => row.key)).toEqual(["start", "steer", "queued-q", "activity", "working"]);
+    const live = { key: "working", working: { steps: 1, tools: 1, stepKey: "start", expanded: false } };
+    rows.push(...queueRows(thread([{ id: "q", text: "next" }]), [], live));
+    expect(rows.map((row) => row.key)).toEqual(["start", "steer", "queued-q", "working"]);
   });
 
   test("a pull request notice is a divider row, never a bubble, and shows no marker", () => {

@@ -173,61 +173,6 @@ export function cyclePatterns(first: PatternName): Pattern {
   };
 }
 
-/** The words a working turn picks from: one word each, said while the model works. */
-export const WORKING_WORDS = [
-  "Churning",
-  "Pondering",
-  "Brewing",
-  "Mulling",
-  "Tinkering",
-  "Conjuring",
-  "Percolating",
-  "Simmering",
-  "Musing",
-  "Cogitating",
-  "Whirring",
-  "Crafting",
-  "Puzzling",
-  "Weaving",
-  "Untangling",
-  "Distilling",
-  "Forging",
-  "Noodling",
-  "Wrangling",
-  "Scheming",
-  "Assembling",
-  "Blending",
-  "Connecting",
-  "Considering",
-  "Crunching",
-  "Decoding",
-  "Digging",
-  "Exploring",
-  "Gathering",
-  "Honing",
-  "Iterating",
-  "Mapping",
-  "Mixing",
-  "Organizing",
-  "Planning",
-  "Polishing",
-  "Processing",
-  "Refining",
-  "Shaping",
-  "Sifting",
-  "Sketching",
-  "Sorting",
-  "Stitching",
-  "Studying",
-  "Thinking",
-  "Tracing",
-  "Tuning",
-  "Unpacking",
-  "Unraveling",
-  "Wondering",
-  "Working",
-] as const;
-
 export function workingLabel(item?: import("../state/thread").TranscriptItem): string {
   if (item?.kind !== "tool" || (item.status !== "in_progress" && item.status !== "pending"))
     return "Working…";
@@ -245,13 +190,4 @@ export function workingLabel(item?: import("../state/thread").TranscriptItem): s
     default:
       return "Working…";
   }
-}
-
-/** The turn's own word and grid pattern, fixed by its start time so a re-render never reshuffles them. */
-export function turnFlavor(seed: number | undefined): { word: string; pattern: PatternName } {
-  const s = seed ?? 0;
-  return {
-    word: WORKING_WORDS[Math.floor(hash(s) * WORKING_WORDS.length)]!,
-    pattern: PATTERN_NAMES[Math.floor(hash(s + 1) * PATTERN_NAMES.length)]!,
-  };
 }
