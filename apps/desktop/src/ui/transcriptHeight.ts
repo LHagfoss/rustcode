@@ -131,7 +131,6 @@ export function rowGap(rows: readonly Row[], index: number): number {
   if (isWakeRow(rows[index]) && (isWakeRow(rows[index - 1]) || rows[index - 1]?.item?.kind === "turnEnd"))
     return FLOW_GAP;
   if (rows[index]?.item?.kind === "turnEnd" && isWakeRow(rows[index + 1])) return FLOW_GAP;
-  if (rows[index]?.working && rows[index - 1]?.working) return FLOW_GAP;
   if (rows[index]?.working && (rows[index - 1]?.activity || rows[index - 1]?.liveThought)) return FLOW_GAP;
   if ((rows[index]?.activity || rows[index]?.liveThought) && rows[index - 1]?.working) return FLOW_GAP;
   if (rows[index]?.inFold && (rows[index - 1]?.fold || rows[index - 1]?.inFold)) return FLOW_GAP;

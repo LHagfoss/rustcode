@@ -77,7 +77,8 @@ export function compactTurn(rows: Row[], start: number, expanded: boolean) {
     } else if (i === latestThought && item?.kind === "thought") {
       if (!anchored) leading = conversation.length;
       steps = undefined;
-      trailing.push({ ...row, liveThought: true });
+      count++;
+      if (expanded) trailing.push({ ...row, liveThought: true });
     } else if (item && isActivity(item, i !== latest, false)) {
       if (!anchored) leading = conversation.length;
       count++;

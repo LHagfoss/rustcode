@@ -1271,15 +1271,15 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Each entry can open its thread or stop running work when available. A launch
   without a target opens its details. Status checks stay under Worked.
 - **Turn fold:** Compact starts with one animated status line showing
-  the current action and elapsed time, for example `Processing request · 3s`.
-  Once there are steps to inspect, **View activity** and a tool count
-  appear just above the animated status. Before the first tool call the
-  count shows steps. Both controls follow the conversation, including
-  steers and queued messages. The status shows total turn time, for
-  example `Brewing for 12s · Editing files`. Open the toggle to follow up
+  the current action and elapsed time, for example `Reviewing results for 1m 18s`.
+  The line follows the conversation, including steers and queued messages.
+  Once there are steps to inspect, a tool count and chevron appear at the
+  right of the same line. Before the first tool call the count shows steps.
+  Show only the number beside the chevron. Hover for the full label.
+  Thoughts stay inside activity. Select the row to follow up
   to ten recent steps at a glance without cramped scrolling; progress replies
   remain readable as text and thoughts stay separate from tool groups. Select a step to read its details directly beneath it. The list grows
-  and pauses automatic scrolling while details are open. Press the header to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
+  and pauses automatic scrolling while details are open. Select the row again to collapse the list. Failed calls carry a red cross in the list. Automatic approvals appear there too.
   Opening the live list at the end of chat keeps it
   above the composer. If the list is open when the turn ends, Worked
   stays open and inherits focus from the live controls. A command

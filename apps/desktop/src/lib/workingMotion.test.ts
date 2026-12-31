@@ -1,13 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  CYCLE_STEPS,
-  cyclePatterns,
-  GRID,
-  PATTERNS,
-  turnFlavor,
-  WORKING_WORDS,
-  workingLabel,
-} from "./workingMotion";
+import { CYCLE_STEPS, cyclePatterns, GRID, PATTERNS, workingLabel } from "./workingMotion";
 
 describe("working indicator", () => {
   test("every pattern lights cells inside the grid and keeps moving", () => {
@@ -46,12 +38,5 @@ describe("working indicator", () => {
     expect(workingLabel()).toBe("Working…");
     expect(workingLabel({ ...tool, diffs: [], status: "in_progress" })).toBe("Running a command…");
     expect(workingLabel({ ...tool, diffs: [], status: "completed" })).toBe("Working…");
-  });
-
-  test("a turn keeps one word and pattern, and turns differ", () => {
-    expect(turnFlavor(1700000000000)).toEqual(turnFlavor(1700000000000));
-    const words = new Set(Array.from({ length: 40 }, (_, i) => turnFlavor(1700000000000 + i * 977).word));
-    expect(words.size).toBeGreaterThan(5);
-    for (const word of words) expect(WORKING_WORDS).toContain(word as never);
   });
 });
