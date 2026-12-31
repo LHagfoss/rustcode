@@ -417,6 +417,7 @@ function hasSettled(s: ReturnType<typeof useApp.getState>, now: number): boolean
 export function sidebarActions(now = Date.now()): PaletteAction[] {
   const s = useApp.getState();
   const working = readPref(PREF.workingSection, true);
+  const projectFolders = readPref(PREF.projectFolders, false);
   const only = readPref(PREF.onlyProject, false);
   const compact = sidebarDensity(readPref(PREF.density, "detailed")) === "compact";
   const toolbar = readPref(PREF.toolbar, true);
@@ -510,6 +511,14 @@ export function sidebarActions(now = Date.now()): PaletteAction[] {
       icon: BarChart3,
       words: "stats cost tokens charts",
       run: () => openSettings("statistics"),
+    },
+    {
+      id: "sidebar-project-folders",
+      label: "Sidebar: Project folders",
+      detail: state(projectFolders),
+      icon: Layers,
+      words: "view automatic filing inline thread groups",
+      run: () => writePref(PREF.projectFolders, !projectFolders),
     },
     {
       id: "sidebar-group",

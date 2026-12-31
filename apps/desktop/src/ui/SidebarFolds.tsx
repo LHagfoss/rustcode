@@ -2,7 +2,7 @@ import { type ComponentType, Fragment, type ReactNode, type RefObject, useCallba
 import type { SessionSummary } from "../acp/types";
 import { type BranchRow, branchRails } from "../state/branches";
 import type { HiddenCounts } from "../state/sidebarRows";
-import { ChevronDown } from "./icons";
+import { ChevronDown, Star } from "./icons";
 import { HiddenStatusPills } from "./ProjectHeader";
 import { cx } from "./primitives";
 import {
@@ -128,9 +128,19 @@ const TITLE_MIDDLE = ROW_PAD + 10;
  * The lines beside one nested row: a hook from its parent's rail into the row, ending where the
  * row's fill starts, and the rails that go on below it.
  */
-function BranchRails({ depth, continues }: { depth: number; continues: boolean[] }) {
+function BranchRails({
+  depth,
+  continues,
+  middle = TITLE_MIDDLE,
+  group = false,
+}: {
+  depth: number;
+  continues: boolean[];
+  middle?: number;
+  group?: boolean;
+}) {
   return continues.map((on, level) => {
-    const left = railX(level);
+    const left = group ? 14 : railX(level);
     if (level < depth - 1) {
       return (
         on && (
@@ -150,9 +160,10 @@ function BranchRails({ depth, continues }: { depth: number; continues: boolean[]
           className="pointer-events-none absolute z-1 border-fg/15 border-b border-l"
           style={{
             left,
-            top: -ROW_GAP,
-            height: ROW_GAP + TITLE_MIDDLE,
-            width: nestInset(depth) - left,
+            borderColor: group ? "var(--group-rail)" : undefined,
+            top: group ? 0 : -ROW_GAP,
+            height: (group ? 0 : ROW_GAP) + middle,
+            width: (group ? 20 : nestInset(depth)) - left,
             borderBottomLeftRadius: HOOK_RADIUS,
           }}
         />
@@ -160,12 +171,45 @@ function BranchRails({ depth, continues }: { depth: number; continues: boolean[]
           <span
             aria-hidden
             className={cx(SIDEBAR_RAIL, "bottom-0 z-1")}
-            style={{ left, top: TITLE_MIDDLE - HOOK_RADIUS + 2 }}
+            style={{
+              left,
+              top: middle - HOOK_RADIUS + 2,
+              background: group ? "var(--group-rail)" : undefined,
+            }}
           />
         )}
       </Fragment>
     );
   });
+}
+
+export function GroupRow({
+  children,
+  compact,
+  main,
+  last,
+}: {
+  children: ReactNode;
+  compact: boolean;
+  main: boolean;
+  last: boolean;
+}) {
+  return (
+    <div className="relative flex flex-col pl-5" style={{ gap: ROW_GAP }}>
+      <BranchRails depth={1} continues={[!last]} group middle={compact ? TITLE_MIDDLE : ROW_PAD + 31} />
+      {main && (
+        <span
+          role="img"
+          aria-label="Main thread"
+          className="pointer-events-none absolute z-1"
+          style={{ left: 8, top: (compact ? TITLE_MIDDLE : ROW_PAD + 31) - 6, color: "var(--group-color)" }}
+        >
+          <Star size={12} fill="currentColor" />
+        </span>
+      )}
+      {children}
+    </div>
+  );
 }
 
 /**

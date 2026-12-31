@@ -87,9 +87,10 @@ import {
   automaticFolder,
   awaitFolderMatch,
   fileThreads,
-  projectFoldersForThreads,
+  inlineGroups,
   readFolders,
   saveFolders,
+  sidebarFolders,
 } from "./threadFolders";
 import { LOCAL_HOST, splitThreadKey, threadKey } from "./threadKeys";
 import { patchKeptUnlisted } from "./threadListGuards";
@@ -207,9 +208,9 @@ export function startNewThreadFromContext(folderKey?: string) {
   const { selectedId, sessions, newThreadHost, pendingSetup } = s;
   const folders = readFolders();
   if (folderKey) {
-    const folder = projectFoldersForThreads(folders, sessions).find((f) => f.key === folderKey);
+    const folder = sidebarFolders(folders, sessions).find((f) => f.key === folderKey);
     const ids = new Set(folder?.ids);
-    const cwd = folder?.defaultCwd;
+    const cwd = inlineGroups() && ids.size ? undefined : folder?.defaultCwd;
     const candidates = cwd ? sessions : sessions.filter((t) => ids.has(t.id) && !t.workspaceUnknown && t.cwd);
     if (cwd || candidates.length) return startFromLatest(candidates, cwd, folderKey);
     if (folder) return startNewThread(HOME_FOLDER, newThreadHost, folderKey);
@@ -1228,7 +1229,7 @@ export async function createThread(
     folderKey: s.pendingSetup?.folderKey ?? s.newThreadFolderKey,
     automaticFolderKey:
       s.pendingSetup?.automaticFolderKey ??
-      (s.newThreadFolderKey ? undefined : automaticFolder(readFolders(), s)?.key),
+      (s.newThreadFolderKey || inlineGroups() ? undefined : automaticFolder(readFolders(), s)?.key),
     text: firstMessage,
     extras: carriesExtras(extras) ? extras : undefined,
     title: titleFrom(firstMessage, 80) || (hasExtras(extras) ? "Image" : "New thread"),
@@ -1346,8 +1347,8 @@ async function startSetup(setup: PendingSetup, s = get()): Promise<string | null
     return null;
   }
   const folderKey = setup.folderKey ?? setup.automaticFolderKey;
-  if (folderKey) saveFolders(fileThreads(readFolders(), folderKey, [id]));
-  else awaitFolderMatch(id, setup.title, setup.worktree?.repo || setup.cwd);
+  if (folderKey) saveFolders(fileThreads(readFolders(), folderKey, [id], inlineGroups() ? Infinity : 0));
+  else if (!inlineGroups()) awaitFolderMatch(id, setup.title, setup.worktree?.repo || setup.cwd);
   const pendingMode = s.newThreadPermissionMode;
   if (pendingMode) {
     setPermissionMode(id, pendingMode);

@@ -1,3 +1,4 @@
+import { groupRelatedThread } from "./threadFolders";
 // Orchestration calls that start threads: one (start_session) or several at once (fan_out), the
 // harness, account and model each runs on, and waiting on them and reading their activity. Split out
 // of state/hostManage.ts.
@@ -288,7 +289,8 @@ export const ownMode = (project: string): PermissionMode => defaultModeFor(useAp
  * The first message of a standalone thread: the prompt as the user's own, with
  * no "From thread" header and no delegate report to end with (issue 3443).
  */
-export function deliverOwn(target: string, text: string) {
+export function deliverOwn(target: string, text: string, source: RuleThread) {
+  groupRelatedThread(source, target);
   // The thread was created a moment ago, so it is not running: the prompt is
   // its first turn, as if the user had typed it.
   void runPrompt(target, text);
@@ -406,7 +408,7 @@ async function startNow(caller: RuleThread, call: StartCall): Promise<JsonObject
     return failureJson(failure("failed", `the thread could not start: ${errorText(error)}`));
   }
   if (standalone) {
-    deliverOwn(id, call.prompt);
+    deliverOwn(id, call.prompt, caller);
     return {
       session_id: id,
       receipt: "started",
@@ -528,7 +530,7 @@ async function fanOutNow(caller: RuleThread, call: FanOutCall): Promise<JsonObje
         chosen: call.access !== undefined,
       });
       if (standalone) {
-        deliverOwn(id, call.prompt);
+        deliverOwn(id, call.prompt, caller);
         out.push({ session_id: id, harness: h.harness.id, access: accessOf(id), ...ranWith(id) });
         continue;
       }
