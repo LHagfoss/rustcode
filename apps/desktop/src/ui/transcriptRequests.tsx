@@ -73,7 +73,7 @@ export function insertThreadStatus(rows: Row[], items?: readonly TranscriptItem[
       anchor = i;
   }
   if (peek) return;
-  const live = rows.findIndex((row) => (row.working && row.working.tools === undefined) || row.waiting);
+  const live = rows.findIndex((row) => row.working || row.waiting);
   rows.splice(anchor >= 0 ? anchor + 1 : live >= 0 ? live : rows.length, 0, {
     key: "linked",
     linked: { shownTargets: targets, shownRuns: runs },
