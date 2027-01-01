@@ -6,7 +6,16 @@
 // clock. A click opens a linked thread. Escape or an elastic left pull past 48px (or a flick) dismisses; at 160px the
 // pull tears the card off before the release. A drag never selects text anywhere.
 
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { isImeEvent } from "../lib/ime";
 import { observeSize } from "../lib/resize";
@@ -320,7 +329,7 @@ export function Toaster({
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
-  const overlay = contained && !mobile && narrow;
+  const overlay = contained && !mobile && (narrow || reserveChat);
   const queued = useApp((s) => s.toasts);
   const toasts = coveredToastIds ? queued.filter((toast) => !coveredToastIds.has(toast.id)) : queued;
   const [preference] = useToastPosition();
@@ -338,24 +347,42 @@ export function Toaster({
   const connection = useRef<HTMLDivElement>(null);
   const inboxButton = useRef<HTMLButtonElement>(null);
   const inboxId = useId();
+  const [besideComposer, setBesideComposer] = useState(false);
   const [room, setRoom] = useState(Infinity);
   const [connectionHeight, setConnectionHeight] = useState(0);
   const [inboxOpen, setInboxOpen] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const request = connection.current;
     if (!plane || !request) return;
+    const cards = request.parentElement;
+    const stack = document.querySelector(".rc-chat-column .rc-lane-stack");
     const measure = () => {
+      if (cards && stack) {
+        const notice = cards.getBoundingClientRect();
+        const lane = stack.getBoundingClientRect();
+        setBesideComposer(
+          position === "bottom-left" ? notice.right + 16 <= lane.left : notice.left >= lane.right + 16,
+        );
+      } else {
+        setBesideComposer(false);
+      }
       setRoom(plane.clientHeight);
       setConnectionHeight(request.offsetHeight);
     };
     measure();
+    const stopCards = cards && observeSize(cards, measure);
+    const stopStack = stack && observeSize(stack, measure);
+    stack?.addEventListener("transitionend", measure);
     const stopPlane = observeSize(plane, measure);
     const stopConnection = observeSize(request, measure);
     return () => {
+      stopCards?.();
+      stopStack?.();
+      stack?.removeEventListener("transitionend", measure);
       stopPlane();
       stopConnection();
     };
-  }, [plane]);
+  }, [plane, position]);
   // The stack holds only the front card in flow; the cards behind it are absolute and need the
   // front card's height, and their own, to fan out below it without overlapping.
   const [heights, setHeights] = useState<Record<string, number>>({});
@@ -446,7 +473,7 @@ export function Toaster({
   const placement = compact
     ? {
         ...style,
-        top: fromTop ? 0 : "calc(3.5rem - var(--rc-chat-notice-below, 3.5rem))",
+        top: fromTop || besideComposer ? 0 : "calc(3.5rem - var(--rc-chat-notice-below, 3.5rem))",
         bottom: undefined,
         maxHeight: "max(100%, 5rem)",
       }
@@ -563,8 +590,12 @@ export function Toaster({
           overlay ? "fixed" : "absolute",
         )}
         style={{
-          top: fromTop ? undefined : "var(--rc-chat-notice-below, 3.5rem)",
-          bottom: fromTop ? aboveComposer : `var(--rc-chat-notice-foot, ${aboveComposer})`,
+          top: fromTop || besideComposer ? undefined : "var(--rc-chat-notice-below, 3.5rem)",
+          bottom: besideComposer
+            ? "max(16px, var(--rc-chat-drawer-bottom, 0px))"
+            : fromTop
+              ? aboveComposer
+              : `var(--rc-chat-notice-foot, ${aboveComposer})`,
         }}
       >
         {cards}
