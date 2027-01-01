@@ -185,11 +185,16 @@ explicitly if a page needs them. This is a browser request policy, not an OS
 network sandbox: hosts are matched by name, so a listed name that resolves to a
 private address is still reached.
 
-## Using Ardia on request
+## Using Ardia in background tabs
 
 Ask “Use Ardia to read example.com in a temporary tab and close it.”
 The built-in `ardia-browser` skill describes [Ardia’s Command Line plugin](https://ardia.dev/docs/cli).
-External harnesses also receive the Ardia exception in the computer-use instructions.
+For signed-in web tasks, you can also turn on **Prefer Ardia for signed-in browsing**
+in Settings → Voice & computer use → Desktop control on the computer running
+Ardia. It starts off. When enabled, `computer_windows` tells Full access threads
+to use a named Ardia session on that computer, including paired requests.
+Turn it off there to stop recommending Ardia. This is guidance for the agent.
+It does not redirect `computer_open`, install a plugin, or grant shell permissions.
 The CLI needs to be available on the requested computer. A fresh `ardia browse`
 session keeps its tabs, refs and captures separate and leaves the active tab
 alone. It shares the browser’s signed-in profile. The CLI runs under shell and
@@ -337,7 +342,7 @@ sensitive_apps = ["com.example.Vault"]  # bundle ids (macOS) or executable names
 keep_screenshots = false            # save each computer_screenshot in the thread's folder
 ```
 
-**Never take my cursor** (`background_only`) defaults to on. Change it in
+**Background only** (formerly **Never take my cursor**) (`background_only`) defaults to on. Change it in
 **Settings → Voice & computer use → Desktop control** on the computer being
 controlled. It blocks foreground clicks, keys, typing, scrolling and drags
 before any approval prompt, including paired requests, existing grants and
@@ -511,7 +516,11 @@ machine asks for are not kept on the computer that took them.
    is unsupported, or noting when an element vanished mid-press so a closed
    sheet is not clicked twice). On Mac, `computer_type` first tries to insert at
    the referenced field's selection through `AXSelectedText` without asking it
-   to focus. This reports `target` instead of `focus`. When a key follows in the
+   to focus. It checks the raw field value after the write. Only a field that
+   started empty and stayed empty qualifies for a keyboard retry. RustCode
+   confirms the same field still has focus and is empty before sending keys.
+   An ambiguous edit stops the action. Check the field when `verified` is false.
+   A direct edit reports `target` instead of `focus`. When a key follows in the
    call or more steps follow in a batch, it keeps the keyboard path so subsequent
    input reaches that field. If direct insertion is unavailable and the field's
    `AXFocused` attribute does not take in Chromium or Electron, RustCode clicks the
@@ -523,7 +532,8 @@ machine asks for are not kept on the computer that took them.
    Electron apps (Discord, Slack, Chrome, VS Code) take it as a real gesture.
    `computer_type` and `computer_key` also accept an optional `window_id` to
    keep focus and the `after` capture on that window. If the target brings
-   itself to the front anyway, the app the user was in goes back in front.
+   itself to the front anyway, RustCode tries to restore the previous app or
+   its covered window unless hardware input suggests the user switched apps.
    This is Cua Driver's recipe (MIT) on private interfaces; when they are
    missing the public per-process post is used. Only when the switch allows it and an app still ignores
    the input does the agent pass `foreground: true`, which brings the app to
@@ -651,8 +661,9 @@ drawn by RustCode in a click-through window that screen captures leave out.
 - `computer_batch` asks like one action, and the card lists its steps. Each
   step counts toward the action cap: a batch that does not fit in what is
   left is refused whole. The apps that ask on every action refuse it.
-- `computer_open` asks every time, naming the page or app; there is no
-  **for this thread** choice. Its record names the app but not the page.
+- Full access covers validated HTTPS links in `computer_open`. HTTP links,
+  app launches and all opens below Full access ask every time. Approving an
+  open never saves a grant. Its record names the app but not the page.
 - `computer_type` refuses password fields: hand those to the user.
 - One thread drives an app at a time; another thread gets `app_busy` until
   the controlling thread's turn ends, or for two minutes after its last
@@ -711,7 +722,7 @@ there:
   open on that computer.
 - The approval dialog opens on the controlled computer, names the remote
   machine and thread, redacts typed text, and still appears for permitted foreground requests,
-  launches and sensitive apps. For ordinary background actions the controlled
+  app launches, HTTP links and sensitive apps. For HTTPS links and ordinary background actions the controlled
   app checks the calling thread’s explicit Full access setting on each request.
   A global default alone does not qualify.
 - Remote `computer_screenshot` results that exceed 600 KiB as PNG are

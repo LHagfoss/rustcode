@@ -41,6 +41,7 @@ use tokio_util::sync::CancellationToken;
 pub struct DesktopSettings {
     pub enabled: bool,
     pub background_only: bool,
+    pub prefer_ardia: bool,
     /// How many `computer_*` calls on an app one turn may make; the user's
     /// next message starts the count again.
     pub max_actions_per_turn: u32,
@@ -56,6 +57,7 @@ impl Default for DesktopSettings {
         Self {
             enabled: true,
             background_only: true,
+            prefer_ardia: false,
             max_actions_per_turn: DEFAULT_MAX_ACTIONS,
             sensitive_apps: Vec::new(),
             keep_screenshots: false,
@@ -70,9 +72,26 @@ impl DesktopSettings {
         }
         if self.background_only && approval.is_some_and(|app| app.key.ends_with(FOREGROUND_SUFFIX))
         {
-            return Err("foreground_disabled: Never take my cursor is on for this computer. Use background input only. If that failed, stop and tell the user. Do not retry through a shell.".into());
+            return Err("foreground_disabled: Background only is on for this computer. Use background input only. If that failed, stop and tell the user. Do not retry through a shell.".into());
         }
         Ok(())
+    }
+
+    fn window_preferences(&self, result: &mut Value, full_access: bool) {
+        result["background_only"] = json!(self.background_only);
+        if self.enabled
+            && self.prefer_ardia
+            && full_access
+            && !self
+                .sensitive_apps
+                .iter()
+                .any(|id| id.to_ascii_lowercase().contains("ardia"))
+        {
+            result["preferred_browser"] = json!("ardia");
+            result["browser_note"] = json!(
+                "For requested signed-in web tasks on this machine, use ardia browse in a fresh named background session. Keep the active tab untouched, verify edits and close only that session. Never pass secrets in arguments. If unavailable, report it."
+            );
+        }
     }
 
     fn is_sensitive(&self, key: &str) -> bool {
@@ -194,7 +213,7 @@ pub fn all_tools() -> Vec<Value> {
     );
     let foreground = property(
         "boolean",
-        "Never take my cursor blocks foreground input by default. If blocked, stop and report it. On Hyprland omit this. Host input is restricted to accessibility refs and computer_open uses a private cursor. Elsewhere set true to bring the app to the front and use real input. Retry once only after verifying the background action failed and repeating it is safe: background input reaches most apps, Chromium and Electron ones included, behind the user's windows. Open and save panels, sheets and other modal panels need it from the start, as background input can hide them. Takes the user's pointer and focus; asks the user first",
+        "Background only blocks foreground input by default. If blocked, stop and report it. On Hyprland omit this. Host input is restricted to accessibility refs and computer_open uses a private cursor. Elsewhere set true to bring the app to the front and use real input. Retry once only after verifying the background action failed and repeating it is safe: background input reaches most apps, Chromium and Electron ones included, behind the user's windows. Check modal panels with a fresh snapshot first. Takes the user's pointer and focus; asks the user first",
     );
     let target_window = property(
         "integer",
@@ -256,7 +275,7 @@ pub fn all_tools() -> Vec<Value> {
             "computer_windows",
             json!({"machine": machine}),
             json!([]),
-            "List app windows on this computer or a paired machine with window_id, pid, app, title and bounds. On Hyprland, desktop=agent marks this thread's private windows. Other windows allow reads and accessibility clicks or editable field refs only. Start here and pick the app's main window rather than small untitled helper overlays or popups.",
+            "List app windows on this computer or a paired machine with window_id, pid, app, title and bounds. On Hyprland, desktop=agent marks this thread's private windows. Other windows allow reads and accessibility clicks or editable field refs only. For requested signed-in browsing, check preferred_browser here first. If it is ardia, use ardia browse in a fresh named session on this machine. When background_only is true never request foreground input. Start here and pick the app's main window rather than small untitled helper overlays or popups.",
         ),
         (
             "computer_snapshot",
@@ -286,7 +305,7 @@ pub fn all_tools() -> Vec<Value> {
             "computer_type",
             json!({"pid": pid, "ref": reference, "window_id": target_window, "text": property("string", "The text to insert"), "key": property("string", "A key or combo to press right after typing, such as return to submit; one call instead of computer_type then computer_key"), "foreground": foreground, "after": after, "purpose": purpose, "machine": machine}),
             json!(["pid", "text"]),
-            "Prefer a field ref for background typing. On Mac this tries direct insertion without focusing the field unless a key follows. Without a ref, type into the focused field. Refuses password fields: hand those to the user. For sensitive screens set after: false. Typing a likely numeric code suppresses the automatic screenshot even in a batch. The answer reports the target or focused element when available and includes a screenshot of the window afterwards (`after`); check both to verify the text landed where expected. Pass `key` (such as return) to press it right after typing. Check the field or sent state before retrying. Never resend on an unclear result.",
+            "Prefer a field ref for background typing. On Mac this tries direct insertion without focusing the field unless a key follows. If verified is false or the outcome is uncertain, inspect the field before continuing. Never escalate an uncertain edit to foreground input. Without a ref, type into the focused field. Refuses password fields: hand those to the user. For sensitive screens set after: false. Typing a likely numeric code suppresses the automatic screenshot even in a batch. The answer reports the target or focused element when available and includes a screenshot of the window afterwards (`after`); check both to verify the text landed where expected. Pass `key` (such as return) to press it right after typing. Check the field or sent state before retrying. Never resend on an unclear result.",
         ),
         (
             "computer_key",
@@ -322,7 +341,7 @@ pub fn all_tools() -> Vec<Value> {
             open::TOOL,
             json!({"url": property("string", "An http or https page to open in the user's default browser"), "app": property("string", "An installed app: its name or bundle id on macOS (Notes, com.apple.Notes), its Start menu name on Windows (Google Chrome), its name or executable on Linux (firefox)"), "purpose": purpose, "machine": machine}),
             json!([]),
-            "Open a web page (`url`) or an installed app (`app`). On Hyprland this opens a fresh profile on the thread's private desktop with its own pointer and keyboard. Use its desktop=agent windows for pixel clicks, scrolling, typing, shortcuts and drags. Do not assume the user's sign-ins are available. Use it instead of typing into an address bar, or when the app you need has no window in computer_windows. Not for files or commands. Asks the user every time. The answer lists the windows on screen afterwards, like computer_windows. To test a page yourself, prefer browser_open when you have it.",
+            "Open a web page (`url`) or an installed app (`app`). On Hyprland this opens a fresh profile on the thread's private desktop with its own pointer and keyboard. Use its desktop=agent windows for pixel clicks, scrolling, typing, shortcuts and drags. Do not assume the user's sign-ins are available. Use it instead of typing into an address bar, or when the app you need has no window in computer_windows. Not for files or commands. Full access covers HTTPS pages. HTTP pages and apps ask every time. The answer lists the windows on screen afterwards, like computer_windows. To test a page yourself, prefer browser_open when you have it.",
         ),
     ];
     entries
@@ -556,7 +575,11 @@ struct App {
 
 impl App {
     fn covered_by_full_access(&self, op: &Op) -> bool {
-        !self.sensitive && !op.foreground() && !matches!(op, Op::Open(_))
+        if let Op::Open(request) = op {
+            return self.key.starts_with(open::KEY_PREFIX)
+                && matches!(request.target(), Ok(computer_worker::open::Target::Url(url)) if url.starts_with("https://"));
+        }
+        !self.sensitive && !op.foreground()
     }
 
     /// What the user approves for `op`. Foreground input takes their pointer
@@ -995,7 +1018,8 @@ async fn bridge_scoped(call: BridgeCall, cancel: &CancellationToken) -> Result<V
     )?;
     let op = plan.op.clone();
     let Some(subject) = drag::subject(&op, &call.session_id, &settings, cancel).await? else {
-        let listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
+        let mut listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
+        settings.window_preferences(&mut listed, call.full_access);
         return Ok(json!({ "status": "ok", "result": listed }));
     };
     plan.check(&subject)?;
@@ -1127,8 +1151,13 @@ async fn run(
         computer_worker::drag::BackgroundPlatform::current(),
     )?;
     let op = plan.op.clone();
+    let full_access = || {
+        !request.outside
+            && crate::sessions::load_session_access(&request.session_id).as_deref() == Some("full")
+    };
     let Some(subject) = drag::subject(&op, &request.session_id, &settings, cancel).await? else {
         let mut listed = super::desktop_worker::call(op, ACTION_LIMIT, cancel).await?;
+        settings.window_preferences(&mut listed, full_access());
         attach_budget(
             &mut listed,
             &request.session_id,
@@ -1140,9 +1169,7 @@ async fn run(
     let app = subject.app();
     if let Some(approval) = subject.approval.as_ref()
         && !has_grant(&request.session_id, approval)
-        && !(approval.covered_by_full_access(&op)
-            && !request.outside
-            && crate::sessions::load_session_access(&request.session_id).as_deref() == Some("full"))
+        && !(approval.covered_by_full_access(&op) && full_access())
     {
         let asker = asker.ok_or("No approval channel is attached; nothing was run")?;
         ask(request, asker, approval, cancel).await?;
@@ -1225,6 +1252,7 @@ pub(crate) fn settings_value() -> Value {
     let mut value = computer_worker::permissions(false);
     value["enabled"] = json!(settings.enabled);
     value["background_only"] = json!(settings.background_only);
+    value["prefer_ardia"] = json!(settings.prefer_ardia);
     value["max_actions_per_turn"] = json!(settings.max_actions_per_turn);
     value["sensitive_apps"] = json!(settings.sensitive_apps);
     value["built_in_sensitive_apps"] = json!(SENSITIVE);
@@ -1291,7 +1319,7 @@ fn with_settings(text: &str, value: &Value) -> Result<String, String> {
             toml::Value::Integer(cap as i64),
         );
     }
-    for key in ["background_only", "keep_screenshots"] {
+    for key in ["background_only", "prefer_ardia", "keep_screenshots"] {
         if let Some(field) = value.get(key).filter(|v| !v.is_null()) {
             let on = field
                 .as_bool()
@@ -1346,6 +1374,28 @@ mod tests {
         assert_eq!(file["desktop_control"]["enabled"].as_bool(), Some(false));
         assert!(with_settings("desktop_control = 1\n", &json!({"enabled": true})).is_err());
         assert!(with_settings("", &json!({})).is_err());
+    }
+
+    #[test]
+    fn only_full_access_gets_the_controlled_machines_browser_preference() {
+        let saved = with_settings("", &json!({"enabled":true, "prefer_ardia":true})).unwrap();
+        let file: toml::Table = toml::from_str(&saved).unwrap();
+        let mut settings: DesktopSettings = file["desktop_control"].clone().try_into().unwrap();
+        let list = |settings: &DesktopSettings, full| {
+            let mut answer = json!({"windows":[]});
+            settings.window_preferences(&mut answer, full);
+            answer
+        };
+        assert_eq!(list(&settings, true)["preferred_browser"], "ardia");
+        assert_eq!(list(&settings, true)["background_only"], true);
+        assert!(list(&settings, false).get("preferred_browser").is_none());
+        assert!(
+            list(&DesktopSettings::default(), true)
+                .get("preferred_browser")
+                .is_none()
+        );
+        settings.sensitive_apps.push("dev.Ardia".into());
+        assert!(list(&settings, true).get("preferred_browser").is_none());
     }
 
     #[test]

@@ -195,6 +195,19 @@ describe("cross-machine desktop control", () => {
     expect(useApp.getState().grant).toBeFalsy();
   });
 
+  test("passes the thread's Full access to the controlled Mac for HTTPS links", async () => {
+    const url = "https://example.com/settings";
+    const transport = await bootLocal(() => ({ status: "ok", result: { opened: url } }));
+    const answer = await answerOrchestration(
+      { sessionId: REMOTE_SESSION, tool: "computer_open", args: { url, machine: "local" } },
+      VPS,
+    );
+    expect(answer.opened).toBe(url);
+    expect(transport.desktopCalls).toHaveLength(1);
+    expect(transport.desktopCalls[0]?.fullAccess).toBe(true);
+    expect(useApp.getState().grant).toBeFalsy();
+  });
+
   test("asks on the controlled Mac when the engine requires approval", async () => {
     const transport = await bootLocal((params): JsonObject => {
       if (!params.approval) {

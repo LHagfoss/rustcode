@@ -31,6 +31,8 @@ pub fn hyprland_session() -> bool {
 mod macos;
 pub mod open;
 mod region;
+#[cfg(any(test, target_os = "macos"))]
+mod text_edit;
 #[cfg(windows)]
 mod win;
 

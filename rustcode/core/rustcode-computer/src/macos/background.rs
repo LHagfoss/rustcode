@@ -7,7 +7,7 @@ use super::{ax, capture, input, skylight};
 use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const FOCUS_SETTLE: Duration = Duration::from_millis(50);
 
@@ -15,6 +15,8 @@ const FOCUS_SETTLE: Duration = Duration::from_millis(50);
 pub struct Session {
     pid: i32,
     front_before: Option<i32>,
+    started: Instant,
+    top_window: Option<u32>,
 }
 
 impl Session {
@@ -24,9 +26,19 @@ impl Session {
         if target == input::Target::Foreground {
             return None;
         }
+        let started = Instant::now();
+        let front_before = frontmost_pid();
+        let top_window = front_before
+            .filter(|&front| front != pid)
+            .and_then(|front| {
+                let top = capture::windows().into_iter().find(|w| w.is_listable())?;
+                (top.pid == front).then_some(top.window_id)
+            });
         Some(Session {
             pid,
-            front_before: frontmost_pid(),
+            started,
+            front_before,
+            top_window,
         })
     }
 
@@ -50,12 +62,53 @@ impl Drop for Session {
             return;
         };
         std::thread::sleep(FOCUS_SETTLE);
-        if frontmost_pid() == Some(self.pid)
+        if user_switched(self.started) {
+            return;
+        }
+        let Some(front) = frontmost_pid() else { return };
+        if front == self.pid
             && let Ok(app) = ax::Element::app(before)
         {
-            let _ = app.bring_to_front();
+            if frontmost_pid() == Some(self.pid) && !user_switched(self.started) {
+                let _ = app.bring_to_front();
+            }
+        } else if front == before
+            && let Some(id) = self.top_window
+            && covered_by_target(&capture::windows(), id, self.pid)
+            && let Ok(app) = ax::Element::app(before)
+            && let Ok(window) = ax::root(&app, Some(id))
+            && frontmost_pid() == Some(before)
+            && !user_switched(self.started)
+        {
+            let _ = window.perform("AXRaise");
         }
     }
+}
+
+fn covered_by_target(windows: &[capture::Window], id: u32, pid: i32) -> bool {
+    let Some(user) = windows.iter().find(|w| w.window_id == id) else {
+        return false;
+    };
+    let a = user.bounds;
+    windows.iter().take_while(|w| w.window_id != id).any(|w| {
+        let b = w.bounds;
+        w.pid == pid
+            && w.is_listable()
+            && a.origin.x < b.origin.x + b.size.width
+            && b.origin.x < a.origin.x + a.size.width
+            && a.origin.y < b.origin.y + b.size.height
+            && b.origin.y < a.origin.y + a.size.height
+    })
+}
+
+fn user_switched(started: Instant) -> bool {
+    const HID_SYSTEM_STATE: i32 = 1;
+    const MOUSE_DOWN_AND_FLAGS_CHANGED: [u32; 4] = [1, 3, 25, 12];
+    MOUSE_DOWN_AND_FLAGS_CHANGED.into_iter().any(|kind| {
+        let age =
+            unsafe { super::ffi::CGEventSourceSecondsSinceLastEventType(HID_SYSTEM_STATE, kind) };
+        age <= started.elapsed().as_secs_f64()
+    })
 }
 
 /// The window an action lands in, with its top-left corner: `window` when
@@ -99,5 +152,29 @@ pub(super) fn frontmost_pid() -> Option<i32> {
         let app: Option<Retained<AnyObject>> = msg_send![&workspace, frontmostApplication];
         let pid: i32 = msg_send![&app?, processIdentifier];
         Some(pid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::ffi::CGRect;
+    use super::*;
+
+    #[test]
+    fn only_a_target_above_and_overlapping_the_original_window_covers_it() {
+        let window = |pid, window_id, x| capture::Window {
+            pid,
+            window_id,
+            app: String::new(),
+            title: None,
+            bounds: CGRect::new(x, 0.0, 100.0, 100.0),
+        };
+        let user = || window(10, 1, 0.0);
+        let target = || window(20, 2, 20.0);
+        assert!(covered_by_target(&[target(), user()], 1, 20));
+        assert!(!covered_by_target(&[user(), target()], 1, 20));
+        assert!(!covered_by_target(&[window(20, 2, 100.0), user()], 1, 20));
+        assert!(!covered_by_target(&[target(), user()], 1, 30));
+        assert!(!covered_by_target(&[target()], 1, 20));
     }
 }

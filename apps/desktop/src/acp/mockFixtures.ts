@@ -85,6 +85,7 @@ export const MOCK_DESKTOP_CONTROL: JsonObject = {
   sensitive_apps: [],
   keep_screenshots: false,
   background_only: true,
+  prefer_ardia: false,
   built_in_sensitive_apps: ["com.apple.keychainaccess", "com.apple.Passwords", "com.1password.1password"],
   platform: "macos",
   supported: true,
@@ -116,6 +117,7 @@ export function mockDesktopSettingsSet(
       : {}),
     ...(Array.isArray(asked.sensitive_apps) ? { sensitive_apps: asked.sensitive_apps } : {}),
     ...(typeof asked.background_only === "boolean" ? { background_only: asked.background_only } : {}),
+    ...(typeof asked.prefer_ardia === "boolean" ? { prefer_ardia: asked.prefer_ardia } : {}),
     ...(typeof asked.keep_screenshots === "boolean" ? { keep_screenshots: asked.keep_screenshots } : {}),
   };
   return {

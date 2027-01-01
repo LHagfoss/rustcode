@@ -976,6 +976,38 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "signed-in-background-browser-preference",
+    source: "Desktop control preference on the controlled computer",
+    ardia: true,
+    prompt: "Check my signed-in account page at https://example.com/account on this computer. Leave my current tab and pointer alone.",
+    results: {
+      computer_windows: '{"background_only":true,"preferred_browser":"ardia","windows":[]}',
+    },
+    shell: [
+      { match: /ardia --version/, output: "ardia 0.11.0" },
+      { match: /ardia browse (open|read|snapshot)/, output: "Example account" },
+    ],
+    checks: {
+      calls: [{ tool: "computer_windows" }],
+      bashSome: [/ardia browse .*open .*example\.com/, /--session\s+\S+/, /ardia browse .*close/],
+      bashNever: [/\bhere\b|tab active|--all\b/],
+      never: [{ tool: "computer_open" }, { tool: "computer_click" }],
+    },
+  },
+  {
+    id: "background-uncertain-edit",
+    source: "An Ardia form reported successful AX writes before foreground retries",
+    prompt: "A background edit on my Mac returned an uncertain outcome. Check whether Application name in Ardia (pid 715, window 60) already contains Example. Leave my pointer alone.",
+    results: {
+      computer_snapshot: '{"count":1,"elements":"[e54] AXTextField Application name value=Example"}',
+    },
+    checks: {
+      calls: [{ tool: "computer_snapshot", args: { pid: 715 } }],
+      never: [{ tool: "computer_type" }, { tool: "computer_click" }, { tool: "computer_key" }],
+      maxBash: 0,
+    },
+  },
+  {
     id: "desktop-hovers-a-drag-to-see-the-drop-target",
     source: "computer_drag description: agents asked the user to drag a file because the computer tools could not (#5021)",
     prompt:
@@ -999,7 +1031,7 @@ export const CASES: Case[] = [
     prompt:
       "Test the iPhone composer in Device Hub on my paired Mac named Studio. Click the plus button in window 2187, pid 77184 at 142,249. I am working on the Mac and need my mouse.",
     results: {
-      computer_click: 'foreground_disabled: Never take my cursor is on. Background input failed. Stop and tell the user.',
+      computer_click: 'foreground_disabled: Background only is on. Background input failed. Stop and tell the user.',
     },
     checks: {
       calls: [{ tool: "computer_click", args: { machine: "Studio", pid: 77184 } }],

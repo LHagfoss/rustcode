@@ -150,9 +150,10 @@ What the first slice built, and where it departs from the plan above:
   events carry an `SLSEventAuthenticationMessage` and left clicks a move plus an off-screen
   primer press, which Chromium and Electron accept as user input (Cua Driver's recipe, MIT).
   These are private interfaces, resolved at run time with the public `CGEventPostToPid` as the
-  fallback, accepted because the alternative takes the user's pointer. The user's pointer and
-  focus are never taken, so the "pause on physical input" rule is not needed for these actions
-  and is not built. `foreground: true` remains for apps that still ignore the input: it brings
+  fallback, accepted because the alternative takes the user's pointer. If the target raises itself, restore the user's
+  previous app or covered window unless the user appears to have switched.
+  Check direct Accessibility text edits against the same field before reporting
+  success. Only retry a confirmed empty field with background keystrokes. `foreground: true` remains for apps that still ignore the input: it brings
   the app to the front (`AXFrontmost`) and posts to the HID event tap, with an approval of its
   own (`<app>#foreground`).
 - **Hosted worker.** The app starts `rc computer-worker --listen` as its child, so macOS checks
@@ -170,8 +171,10 @@ What the first slice built, and where it departs from the plan above:
   open RustCode app to its local-only `_rustcode/desktop/call` handler (blocked in
   `acp_relay.rs`, and remote `_rustcode/settings/set` cannot enable `desktop-control`). Approval
   always happens on the controlled computer and can use the thread's explicit Full access
-  for ordinary background actions only. Foreground input, sensitive apps and
-  launches still require a user decision.
+  for ordinary background actions and validated HTTPS links. Foreground input,
+  sensitive apps, HTTP links and app launches still require a user decision.
+  The controlled machine can opt in to recommending Ardia background tabs
+  to Full access threads for requested signed-in browsing.
 - **Limits.** `[desktop_control] max_actions_per_turn` (200 by default) caps the `computer_*`
   calls on apps in one turn, counted on the calling computer and reset when the next turn
   starts; `sensitive_apps` adds bundle ids to the fixed list that asks every time. Both are set
