@@ -1,3 +1,4 @@
+import { DropdownMenu } from "radix-ui";
 import { lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
@@ -8,7 +9,7 @@ import { inlineGroups, readFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { Eye, EyeOff, FolderPlus, Layers } from "./icons";
-import { Tooltip } from "./primitives";
+import { menuItem, Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 
@@ -58,15 +59,15 @@ export function ThreadHeadings({
   toolbar,
   ...props
 }: React.ComponentProps<typeof FolderHeading> & {
-  section: Pick<ProjectGroup, "items" | "hidden"> & { projects?: ProjectGroup[] };
+  section: { projects?: ProjectGroup[] };
   toolbar: boolean;
 }) {
   const controls = <FolderHeading {...props} />;
-  if (props.inline) return <ThreadsHeading group={section} controls={controls} />;
+  if (props.inline) return <ThreadsHeading controls={controls} />;
   return (
     <>
       {toolbar && controls}
-      {!section.projects && <ThreadsHeading group={section} />}
+      {!section.projects && <ThreadsHeading />}
     </>
   );
 }
@@ -84,16 +85,30 @@ export function FolderHeading({
 }) {
   const label = (showEmpty ? "Hide empty " : "Show empty ") + (inline ? "groups" : "folders");
   const create = inline ? "New group" : "New folder";
+  if (inline)
+    return (
+      <>
+        <DropdownMenu.Item
+          className={menuItem}
+          onSelect={() => openGroupEditor([], undefined, () => setShowEmpty?.(true))}
+        >
+          <Layers size={16} />
+          {create}
+        </DropdownMenu.Item>
+        {hasEmpty && (
+          <DropdownMenu.Item className={menuItem} onSelect={() => setShowEmpty?.(!showEmpty)}>
+            {showEmpty ? <EyeOff size={16} /> : <Eye size={16} />}
+            {label}
+          </DropdownMenu.Item>
+        )}
+      </>
+    );
   return (
     <div
-      data-drag-part={inline ? undefined : ""}
-      className={
-        inline
-          ? "contents"
-          : "flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub"
-      }
+      data-drag-part=""
+      className="flex min-h-8 items-center justify-between pl-2 font-medium text-fg-muted text-sub"
     >
-      {!inline && <span className="flex-1">Folders</span>}
+      <span className="flex-1">Folders</span>
       {hasEmpty && (
         <Tooltip label={label}>
           <button
@@ -113,7 +128,7 @@ export function FolderHeading({
           className={TOOL_BUTTON}
           onClick={() => openGroupEditor([], undefined, () => setShowEmpty?.(true))}
         >
-          {inline ? <Layers size={16} /> : <FolderPlus size={16} />}
+          <FolderPlus size={16} />
         </button>
       </Tooltip>
     </div>
@@ -140,7 +155,7 @@ export function LooseThreads({
       className="min-h-8 rounded-lg data-[drop-into]:bg-surface data-[drop-into]:ring-1 data-[drop-into]:ring-inset data-[drop-into]:ring-accent/40"
     >
       {!inline && (active || (mixed && group.items.length > 0)) && (
-        <ThreadsHeading group={group} create={active} mixed={mixed} />
+        <ThreadsHeading create={active} mixed={mixed} />
       )}
       {children}
     </div>

@@ -196,13 +196,13 @@ export function GroupRow({
 }) {
   return (
     <div className="relative flex flex-col pl-5" style={{ gap: ROW_GAP }}>
-      <BranchRails depth={1} continues={[!last]} group middle={compact ? TITLE_MIDDLE : ROW_PAD + 31} />
+      <BranchRails depth={1} continues={[!last]} group middle={compact ? TITLE_MIDDLE : ROW_PAD + 19} />
       {main && (
         <span
           role="img"
           aria-label="Main thread"
           className="pointer-events-none absolute z-1"
-          style={{ left: 8, top: (compact ? TITLE_MIDDLE : ROW_PAD + 31) - 6, color: "var(--group-color)" }}
+          style={{ left: 8, top: (compact ? TITLE_MIDDLE : ROW_PAD + 19) - 6, color: "var(--group-color)" }}
         >
           <Star size={12} fill="currentColor" />
         </span>
