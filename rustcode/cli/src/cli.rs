@@ -41,6 +41,11 @@ fn plugin_arguments(input: &str) -> Result<serde_json::Value, String> {
 
 #[derive(clap::Subcommand, Debug)]
 pub enum Commands {
+    #[command(about = "Sign in and manage RustCode Connect machine discovery")]
+    Connect {
+        #[command(subcommand)]
+        command: crate::connect_command::Command,
+    },
     /// Create a project-local .rustcode/config.toml from global defaults
     Init,
 
