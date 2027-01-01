@@ -51,8 +51,12 @@ test.describe("legacy project headings", () => {
     await expect(page.getByRole("menuitemcheckbox", { name: "Group by project" })).toHaveCount(0);
     await page.getByRole("menuitem", { name: "Repository visibility" }).hover();
     const repo = page.getByRole("menuitemcheckbox", { name: "rustcode", exact: true });
+    const menu = page.getByRole("menu", { name: "Thread options", exact: true });
+    const width = await menu.evaluate((element) => element.getBoundingClientRect().width);
     await repo.click();
     await expect(repo).not.toBeChecked();
+    await expect(menu.getByText(/Show hidden on this computer \(\d+\)/)).toBeVisible();
+    expect(await menu.evaluate((element) => element.getBoundingClientRect().width)).toBe(width);
     await repo.click();
     await expect(repo).toBeChecked();
   });
@@ -95,6 +99,7 @@ test("keeps full cards in imported folders and files them independently of sort 
   await row.dragTo(folder.locator("[data-project-handle]"));
   await expect(folder.getByText(title)).toBeVisible();
   await page.getByRole("button", { name: "Thread options" }).click();
+  await page.getByRole("menuitem", { name: "Sort threads" }).hover();
   await page.getByRole("menuitemradio", { name: "Title" }).click();
   await expect(folder.getByText("rustcode", { exact: true })).toBeVisible();
   await page.reload();

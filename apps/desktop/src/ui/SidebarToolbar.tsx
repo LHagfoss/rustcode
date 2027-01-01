@@ -12,8 +12,8 @@ import {
 } from "../state/sidebarPrefs";
 import { toast, useApp } from "../state/store";
 import { importRepositoryFolders } from "../state/threadFolders";
-import { ArrowDownUp, Check, Ellipsis, ListFilter, X } from "./icons";
-import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./primitives";
+import { ArrowDownUp, Check, ChevronRight, Ellipsis, ListFilter, X } from "./icons";
+import { cx, MenuContent, menuItem, menuLabel, menuSeparator, menuSurface, Tooltip } from "./primitives";
 
 const HiddenThreadItems = lazy(() => import("./SidebarMachineFilter"));
 
@@ -48,7 +48,6 @@ function SortItems() {
   const [sort] = useSidebarSort();
   return (
     <>
-      {" "}
       <DropdownMenu.Label className={menuLabel}>Sort by</DropdownMenu.Label>
       <DropdownMenu.RadioGroup value={sort}>
         {SIDEBAR_SORTS.map((option) => (
@@ -134,11 +133,20 @@ export function FilterMenu({
   return (
     <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
       {trigger}
-      <MenuContent align="end" className="min-w-[220px]">
+      <MenuContent align="end" className={sidebar ? "w-68" : "min-w-[220px]"}>
         {controls}
         {sidebar && (
           <>
-            <SortItems />
+            <DropdownMenu.Sub>
+              <DropdownMenu.SubTrigger className={menuItem}>
+                Sort threads <ChevronRight size={12} className="ms-auto text-fg-muted" />
+              </DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.SubContent className={menuSurface} sideOffset={4}>
+                  <SortItems />
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
             <DropdownMenu.Separator className={menuSeparator} />
           </>
         )}
