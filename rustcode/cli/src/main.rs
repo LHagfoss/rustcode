@@ -1,5 +1,6 @@
 mod agent_command;
 mod cli;
+mod connect_command;
 mod feedback_command;
 mod hub_command;
 mod hub_member;
