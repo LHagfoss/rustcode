@@ -43,7 +43,7 @@ Deploy the checked-in config only to the account that owns rustcode.download.
 Set the Worker variable `HOST_KEYS` as a JSON object mapping 32-character
 lowercase hex gateway IDs to base64url Ed25519 public keys. Keep the mapping
 out of git and preserve it on later deployments with `wrangler deploy --keep-vars`.
-Missing or empty mappings refuse every connection. No workers.dev or preview
+Without account enrollment, missing or empty mappings refuse every connection. No workers.dev or preview
 URL is needed. To roll back, remove this Worker's custom domain and disable
 the Worker. Direct routes and self-hosted relays work independently.
 
@@ -57,3 +57,41 @@ Cloudflare free quotas are account-wide and can be exhausted. A public
 rollout requires enrollment, abuse controls and a capacity review. See
 [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
 and [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+
+## Optional account enrollment
+
+Keep the v2 SQLite migration and both Durable Object bindings even for
+pilot-only deployments. Accounts are off by default. To opt in, register a
+dedicated GitHub OAuth App with Device Flow enabled. Set Worker variables
+`GITHUB_CLIENT_ID` to its public client ID and `ACCOUNTS_ENABLED` to the
+string `true`. Preserve existing `HOST_KEYS`. Pilot IDs take precedence.
+Use separate IDs for account enrollment. Never configure a client secret.
+Check the migration and bindings with the dry run above before rollout.
+
+Native clients send HTTPS JSON POSTs under `/v2/` without query strings or
+browser origin headers. Start with `login` and an empty object, then poll
+`token` with the returned opaque device_code at the advertised interval.
+Enter only a code from your own client at https://github.com/login/device.
+Never approve a code sent by another person. The Worker requests no scopes
+and uses the GitHub access token only to read the numeric account ID and
+login. Pending provider codes expire within 30 minutes. Expired records
+are purged on subsequent requests. Keep request bodies, authorization
+headers and provider responses out of logs.
+
+Use the returned RustCode bearer token for `machines`, `publish`,
+`unpublish` and `logout`. Sessions expire after 30 days and are stored
+as hashes. Logout revokes just that session. GitHub account changes do
+not revoke existing sessions. Enrollment persists independently, keyed
+by numeric GitHub ID. The directory stores gateway IDs, public keys and
+names. Online means a host proved its key. Discovery grants no access.
+Pair devices explicitly as before. Unpublish before leaving or rotating
+a host key. Retry unpublish after a service error to finish closing sockets.
+Removing a listing does not revoke direct pairings.
+
+The single directory is for limited rollout. Each account can list 16
+machines. Per minute it accepts 120 requests per IP and 1,200 total,
+including up to five login starts per IP and 30 total. Apply edge rate
+limits before wider exposure. Set ACCOUNTS_ENABLED to false to stop new
+account requests and dynamic registrations. Existing sockets may remain
+open, so unpublish hosts before planned shutdown. Disabling preserves
+stored records and unexpired sessions.

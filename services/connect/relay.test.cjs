@@ -9,14 +9,23 @@ function identity() {
   return { key: publicKey.export({ format: "jwk" }).x, privateKey };
 }
 
-function fixture(t) {
+function fixture(t, outboundService) {
   const owner = identity();
   const machine = randomBytes(16).toString("hex");
   const runtime = new Miniflare(convertV4MiniflareOptions({
-    modules: true, scriptPath: __dirname + "/worker.mjs",
+    modules: ["worker.mjs", "accounts.mjs"].map(file => ({
+      type: "ESModule", path: __dirname + "/" + file,
+      contents: file === "accounts.mjs" && outboundService
+        ? "let tick = 0; const Date = { now: () => tick += 6000 };\n" +
+          require("node:fs").readFileSync(__dirname + "/" + file, "utf8")
+        : undefined
+    })),
+    outboundService,
     compatibilityDate: "2026-06-01",
-    durableObjects: { RELAYS: { className: "MachineRelay", useSQLite: true } },
-    bindings: { HOST_KEYS: { [machine]: owner.key } }
+    durableObjects: { ACCOUNTS: { className: "Accounts", useSQLite: true }, RELAYS: { className: "MachineRelay", useSQLite: true } },
+    bindings: outboundService
+      ? { ACCOUNTS_ENABLED: "true", GITHUB_CLIENT_ID: "testclientid" }
+      : { HOST_KEYS: { [machine]: owner.key } }
   }));
   t.after(() => runtime.dispose());
   async function dial(role, value, id = machine) {
@@ -37,7 +46,7 @@ function fixture(t) {
     ws.send(JSON.stringify({ type: "prove", signature }));
     return ws;
   }
-  return { dial, prove, owner };
+  return { dial, prove, owner, runtime, machine };
 }
 
 async function receive(ws) {
@@ -192,4 +201,77 @@ test("the inner TLS session verifies its gateway and carries application data", 
   const delivered = once(server, "data");
   connection.write(payload);
   assert.deepEqual((await delivered)[0], payload);
+});
+
+test("GitHub enrollment controls host registration independently of pairing", async t => {
+  let id = 1;
+  let polls = 0;
+  const relay = fixture(t, async request => {
+    if (request.url === "https://api.github.com/user") {
+      assert.equal(request.headers.get("Authorization"), "Bearer provider-secret");
+      return Response.json({ id, login: "same-login" });
+    }
+    const form = new URLSearchParams(await request.text());
+    assert.equal(form.get("client_id"), "testclientid");
+    assert.equal(form.has("scope"), false);
+    if (request.url === "https://github.com/login/device/code") {
+      return Response.json({ device_code: "private", user_code: "ABCD-EFGH",
+        verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 });
+    }
+    assert.equal(request.url, "https://github.com/login/oauth/access_token");
+    assert.equal(form.get("device_code"), "private");
+    return Response.json(++polls === 1 ? { error: "authorization_pending" } : { access_token: "provider-secret" });
+  });
+  async function post(action, body = {}, token, status = 200, headers = {}) {
+    const response = await relay.runtime.dispatchFetch("https://connect.example/v2/" + action, {
+      method: "POST", body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", ...(token && { Authorization: "Bearer " + token }), ...headers }
+    });
+    const data = await response.json();
+    assert.equal(response.status, status, JSON.stringify(data));
+    if (status !== 200) assert.equal(typeof data.error, "string");
+    assert.doesNotMatch(JSON.stringify(data), /provider-secret|private/);
+    return data;
+  }
+  await post("login", {}, null, 400, { Origin: "https://example.com" });
+  await post("token", { device_code: "private" }, null, 400);
+  const { device_code } = await post("login");
+  assert.deepEqual(await post("token", { device_code }), { pending: true, interval: 5 });
+  const { token } = await post("token", { device_code });
+  await post("token", { device_code }, null, 401);
+  const machine = { gateway_id: relay.machine, public_key: relay.owner.key, name: "Home" };
+  assert.equal((await relay.dial("member", relay.owner.key)).status, 403);
+  assert.deepEqual((await post("publish", machine, token)).machines, [{ ...machine, online: false }]);
+  await post("publish", { ...machine, public_key: identity().key }, token, 409);
+  assert.equal((await relay.dial("member", identity().key)).status, 403);
+  const host = await register(relay, []);
+  assert.equal((await relay.dial("client", identity().key)).status, 403);
+  assert.equal((await post("machines", {}, token)).machines[0].online, true);
+  id++;
+  const other = (await post("token", { device_code: (await post("login")).device_code })).token;
+  assert.deepEqual((await post("machines", {}, other)).machines, []);
+  await post("publish", machine, other, 409);
+  const ref = { gateway_id: relay.machine };
+  await post("unpublish", ref, other, 409);
+  const closed = once(host, "close");
+  assert.deepEqual((await post("unpublish", ref, token)).machines, []);
+  assert.equal((await closed)[0].code, 1008);
+  assert.equal((await relay.dial("member", relay.owner.key)).status, 403);
+  await post("logout", {}, token);
+  await post("machines", {}, token, 401);
+});
+
+test("accounts require operator opt-in and bound login attempts", async t => {
+  const pilot = fixture(t);
+  const login = relay => relay.runtime.dispatchFetch("https://connect.example/v2/login", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+  });
+  assert.equal((await login(pilot)).status, 404);
+  const relay = fixture(t, () => Response.json({ error: "provider-secret" }, { status: 500 }));
+  for (let i = 0; i < 5; i++) {
+    const response = await login(relay);
+    assert.equal(response.status, 503);
+    assert.doesNotMatch(await response.text(), /provider-secret/);
+  }
+  assert.equal((await login(relay)).status, 429);
 });
