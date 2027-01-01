@@ -705,11 +705,15 @@ example a headless Linux server—can control your Mac's desktop while the
 RustCode desktop app is open on the Mac and Desktop control is switched on
 there:
 
-- On machines where desktop control is off or unsupported locally, the ten
+- On machines where desktop control is off or unsupported locally, the
   `computer_*` tools are still listed to every harness (Claude Code, Codex
   and the others) whenever an app supporting orchestration version 23 or
   newer is attached; a harness given the short deferred list finds them with
-  `tool_search` (`computer`). The MCP instructions tell the agent to use them
+  `tool_search` (`computer` or `computer_use`). Search by name to load specific
+  tools together, such as `computer_snapshot computer_wait computer_batch`.
+  Use a targeted wait for a control that is still loading. When the click
+  and expected control are known, a batch ending in a wait returns fresh
+  refs in one call. The MCP instructions tell the agent to use desktop tools
   for any request to work in the user's apps, with `machine` when the user's
   computer is not the one the thread runs on, even when its harness has no
   computer-use tools of its own.
