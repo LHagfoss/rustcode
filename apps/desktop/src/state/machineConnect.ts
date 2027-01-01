@@ -135,10 +135,14 @@ export async function connectWithCode(
     toast(`Connected to ${machine.name}.`, "success");
     await refreshMachines();
     useMachines.setState({ connect: { status: "idle" } });
-    void import("./machineAccess").then(({ afterPaired }) => afterPaired(machine));
     return true;
   } catch (error) {
-    useMachines.setState({ connect: { status: "failed", error: errorText(error) } });
+    const reason = errorText(error);
+    const safe =
+      reason.includes(typed) || /rustcode:\/\/connect\//i.test(reason)
+        ? "Could not redeem the code or link."
+        : reason;
+    useMachines.setState({ connect: { status: "failed", error: safe } });
     return false;
   }
 }
@@ -268,7 +272,9 @@ async function pairBack(target: string): Promise<string | null> {
     return null;
   } catch (error) {
     if (link) await request(RemoteMethod.connectCode, { cancel: true }, 15_000).catch(() => {});
-    return errorText(error);
+    return link
+      ? "Could not grant access over SSH. Try again under Machine settings › Access."
+      : errorText(error);
   }
 }
 

@@ -233,10 +233,11 @@ export function machineChoices(
 
 // ---------------------------------------------------------------- the Add machine dialog
 
-export type AddMethod = "code" | "ssh" | "address";
+export type AddMethod = "nearby" | "code" | "ssh" | "address";
 
 export const ADD_METHODS: { value: AddMethod; label: string }[] = [
-  { value: "code", label: "Connect code" },
+  { value: "nearby", label: "Nearby" },
+  { value: "code", label: "Code or link" },
   { value: "ssh", label: "SSH" },
   { value: "address", label: "Address" },
 ];
@@ -336,6 +337,7 @@ export function addFailure(method: AddMethod, raw: string): AddFailure {
         detail,
         hint: "Check that `ssh` reaches the host from a terminal without a password prompt: a key with a passphrase must be in the agent (ssh-add).",
       };
+    case "nearby":
     case "address":
       return {
         title: "Could not reach that address",
