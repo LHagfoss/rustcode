@@ -419,7 +419,7 @@ export function WorkingRow({
         ref={rowRef as React.RefObject<HTMLDivElement | null>}
         className={cx(
           style,
-          "relative flex min-w-0 items-center gap-2 text-callout leading-chat-sub",
+          "relative flex w-fit min-w-0 max-w-full items-center gap-2 text-callout leading-chat-sub",
           !!steps && "-mx-1.5 rounded-chip px-1.5 hover:bg-fill-subtle focus-within:bg-fill-subtle",
         )}
       >
@@ -429,7 +429,7 @@ export function WorkingRow({
             <button
               type="button"
               className={cx(
-                "group ml-auto flex min-h-7 shrink-0 items-center gap-1 rounded-chip text-sub font-normal tabular after:absolute after:inset-0 hover:text-fg",
+                "group flex min-h-6 shrink-0 items-center gap-0.5 rounded-chip bg-fill-subtle pr-1 pl-2 text-sub font-normal tabular after:absolute after:inset-0 hover:text-fg",
                 expanded && "text-fg",
               )}
               aria-label={title}
@@ -437,7 +437,6 @@ export function WorkingRow({
               onClick={onToggle}
             >
               {count}
-              {!!failed && <span className="size-1.5 rounded-full bg-danger opacity-70" />}
               <RowChevron open={!!expanded} />
             </button>
           </Tooltip>

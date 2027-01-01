@@ -105,7 +105,7 @@ test("compact activity keeps one live status beside a stable disclosure", () => 
   expect(button).toContain('aria-expanded="false"');
   expect(button).toContain('aria-label="View activity, 1 tool call, 1 failed"');
   expect(button?.replace(/^[^>]*>|<[^>]*>/g, "")).toBe("1");
-  expect(button).toContain("bg-danger");
+  expect(button).not.toContain("bg-danger");
   expect(button).not.toContain("6m 15s");
   const waiting = renderToStaticMarkup(
     createElement(WorkingRow, { ...active, awaitingApproval: true, expanded: true }),
