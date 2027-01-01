@@ -275,3 +275,22 @@ test("accounts require operator opt-in and bound login attempts", async t => {
   }
   assert.equal((await login(relay)).status, 429);
 });
+
+test("expired device codes are rejected and login limits reset at expiry", async t => {
+  let calls = 0;
+  const relay = fixture(t, () => {
+    calls++;
+    return Response.json({ device_code: "private", user_code: "ABCD-EFGH",
+      verification_uri: "https://github.com/login/device", expires_in: 6, interval: 5 });
+  });
+  const post = (action, data = {}) => relay.runtime.dispatchFetch("https://connect.example/v2/" + action, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
+  });
+  const { device_code } = await (await post("login")).json();
+  assert.equal((await post("token", { device_code })).status, 401);
+  assert.equal(calls, 1);
+  for (let i = 0; i < 4; i++) assert.equal((await post("login")).status, 200);
+  for (let i = 0; i < 4; i++) assert.equal((await post("login")).status, 429);
+  assert.equal((await post("login")).status, 200);
+  assert.equal(calls, 6);
+});

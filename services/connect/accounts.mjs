@@ -78,6 +78,8 @@ export class Accounts extends DurableObject {
       CREATE TABLE IF NOT EXISTS machines(gateway_id TEXT PRIMARY KEY, uid INTEGER, public_key TEXT UNIQUE, name TEXT, removing INTEGER DEFAULT 0);
       CREATE INDEX IF NOT EXISTS by_owner ON machines(uid);
       CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);
+      CREATE INDEX IF NOT EXISTS device_expiry ON devices(expires);
+      CREATE INDEX IF NOT EXISTS limit_expiry ON limits(expires);
     `);
   }
 
