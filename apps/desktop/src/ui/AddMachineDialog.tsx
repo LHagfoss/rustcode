@@ -10,7 +10,8 @@
 
 import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { setBothWays, useMachineAccess } from "../state/machineAccess";
+import { machineAccess } from "../state/deviceRows";
+import { allowMachineBack, useMachineAccess } from "../state/machineAccess";
 import {
   askMachine,
   type ConnectOffer,
@@ -35,10 +36,11 @@ import {
   platformName,
   routeName,
   type SshVia,
+  selfName,
   useMachines,
   versionSkew,
 } from "../state/machines";
-import { toast } from "../state/store";
+import { startNewThread, toast, useApp } from "../state/store";
 import { Check, Minus, X } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import {
@@ -72,10 +74,15 @@ export function AddMachineDialog({
 }) {
   const machines = useMachines((s) => s.machines);
   const incomingCode = useMachines((s) => s.incomingConnectCode);
+  const pane = useMachines((s) => s.addPane);
+  const [method, setMethod] = useState<AddMethod | "invite">(incomingCode ? "code" : (pane ?? "nearby"));
+  const invite = method === "invite";
   useEffect(() => {
-    if (open && incomingCode) setMethod("code");
+    if (open && incomingCode) {
+      setAdded(null);
+      setMethod("code");
+    }
   }, [open, incomingCode]);
-  const [method, setMethod] = useState<AddMethod>("code");
   // The machines there were when the dialog opened: the one that is not among them is the new one.
   const before = useRef<Set<string>>(new Set());
   const [added, setAdded] = useState<Machine | null>(null);
@@ -90,15 +97,18 @@ export function AddMachineDialog({
     // Reopened on a request already running (or Pair again): land where it is.
     const state = useMachines.getState();
     if (state.incomingConnectCode) setMethod("code");
+    else if (pane) setMethod(pane);
     else if (state.pairing.data) setMethod("address");
     else if (state.ssh.status === "running") setMethod("ssh");
-  }, [open]);
+    else if (state.connect.status === "running") setMethod("code");
+    else setMethod("nearby");
+  }, [open, pane]);
 
   useEffect(() => {
-    if (!open || added) return;
+    if (!open || added || invite) return;
     const fresh = newMachine(machines, before.current);
     if (fresh) setAdded(fresh);
-  }, [machines, open, added]);
+  }, [machines, open, added, invite]);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -111,12 +121,16 @@ export function AddMachineDialog({
           >
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
-                <Dialog.Title className="font-semibold text-title3 text-fg">Add machine</Dialog.Title>
+                <Dialog.Title className="font-semibold text-title3 text-fg">
+                  {invite ? "Invite computer" : "Add machine"}
+                </Dialog.Title>
                 <Dialog.Description
                   id="add-machine-description"
                   className="m-0 pt-1 text-callout text-fg-muted"
                 >
-                  Another computer running RustCode.
+                  {invite
+                    ? `Anyone with this code can see and run threads on ${selfName()}. Share it only with a computer you trust.`
+                    : `Connect from ${selfName()} to see and run threads on another computer.`}
                 </Dialog.Description>
               </div>
               <Dialog.Close asChild>
@@ -126,8 +140,19 @@ export function AddMachineDialog({
               </Dialog.Close>
             </div>
 
-            {added ? (
-              <Added machine={added} onDone={() => onOpenChange(false)} />
+            {invite ? (
+              <InvitePane
+                onBack={() => {
+                  clearConnectError();
+                  setMethod("nearby");
+                }}
+              />
+            ) : added ? (
+              <Added
+                ssh={method === "ssh"}
+                machine={machines.find((m) => m.id === added.id) ?? added}
+                onDone={() => onOpenChange(false)}
+              />
             ) : (
               <>
                 <div className="flex">
@@ -135,8 +160,20 @@ export function AddMachineDialog({
                 </div>
                 {method === "code" && <CodePane />}
                 {method === "ssh" && <SshPane />}
-                {method === "address" && <AddressPane local={local} />}
-                {method !== "ssh" && <SharedAccessChoice />}
+                {(method === "nearby" || method === "address") && (
+                  <AddressPane nearby={method === "nearby"} local={local} />
+                )}
+                <div className="border-border border-t pt-3">
+                  <Action
+                    quiet
+                    onClick={() => {
+                      clearConnectError();
+                      setMethod("invite");
+                    }}
+                  >
+                    Invite computer
+                  </Action>
+                </div>
               </>
             )}
           </Dialog.Content>
@@ -146,14 +183,13 @@ export function AddMachineDialog({
   );
 }
 
-/** Who reaches whom for a pairing by code or address; the SSH pane shows its own, by host name. */
-function SharedAccessChoice() {
-  const mutual = useMachineAccess((s) => s.bothWays);
-  return <AccessChoice mutual={mutual} host="the other computer" onChange={setBothWays} />;
-}
-
-/** The machine is saved: say so, and what it can do now. */
-function Added({ machine, onDone }: { machine: Machine; onDone: () => void }) {
+function Added({ machine, ssh, onDone }: { machine: Machine; ssh: boolean; onDone: () => void }) {
+  const name = machineName(machine);
+  const back = useMachineAccess((s) => s.byMachine[machine.id]);
+  const devices = useApp((s) => s.remote?.devices);
+  const [allowed, setAllowed] = useState(false);
+  const notice = useMachines((s) => s.ssh.data?.notice);
+  const online = machine.state === "connected" && !machine.paused;
   return (
     <div className="flex flex-col gap-3" data-testid="machine-added">
       <div className="flex items-center gap-3 rounded-xl bg-surface px-4 py-3">
@@ -166,9 +202,40 @@ function Added({ machine, onDone }: { machine: Machine; onDone: () => void }) {
         </div>
         <Chip tone="ok">{machine.state === "connected" ? "Online" : "Saved"}</Chip>
       </div>
-      <div className="flex justify-end">
-        <Action prominent onClick={onDone}>
-          Done
+      {ssh && notice && <Callout tone="warning">{notice}</Callout>}
+      {!ssh &&
+        (allowed || machineAccess(machine, devices ?? []).inbound ? (
+          <p className="text-callout">
+            {name} can see and run threads on {selfName()}.
+          </p>
+        ) : (
+          <div className="flex flex-col items-start gap-2 text-callout">
+            <span>
+              Also let {name} see and run threads on {selfName()}? You can revoke access in Machine settings.
+            </span>
+            <Action
+              disabled={back?.busy}
+              onClick={async () => {
+                const error = await allowMachineBack(machine);
+                if (!error) setAllowed(true);
+              }}
+            >
+              {back?.busy ? "Allowing…" : `Allow ${name}`}
+            </Action>
+            {back?.error && <span className="text-warning">{back.error}</span>}
+          </div>
+        ))}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Action onClick={onDone}>Done</Action>
+        <Action
+          prominent
+          disabled={!online}
+          onClick={() => {
+            onDone();
+            startNewThread(undefined, machine.id);
+          }}
+        >
+          New thread on {name}
         </Action>
       </div>
     </div>
@@ -259,12 +326,7 @@ function Field({ title, hint, children }: { title: string; hint?: string; childr
 
 // ---------------------------------------------------------------- connect code
 
-/**
- * Pair two computers by carrying one string: paste one created there, or create one here for
- * the other. No request to accept; the code carries the address when it can.
- */
 function CodePane() {
-  const offer = useMachines((s) => s.connectOffer);
   const busy = useMachines((s) => s.connect.status === "running");
   const error = useMachines((s) => (s.connect.status === "failed" ? s.connect.error : null));
   const incoming = useMachines((s) => s.incomingConnectCode);
@@ -278,6 +340,71 @@ function CodePane() {
   const [address, setAddress] = useState("");
   // The address is for a short code that carries none, so it is asked for only on request.
   const [withAddress, setWithAddress] = useState(false);
+  const connect = () => {
+    if (busy || !code.trim()) return;
+    void connectWithCode(code, address).then((paired) => {
+      if (!paired) return;
+      setCode("");
+      setAddress("");
+      setWithAddress(false);
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Field
+        title="Paste a code or link"
+        hint="On the other computer, choose Invite computer and create a code."
+      >
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <input
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") connect();
+            }}
+            placeholder="Code or link"
+            aria-label="Connect code"
+            disabled={busy}
+            {...noTextHelpers}
+            className={cx(fieldClass, "min-w-0 flex-1 font-mono")}
+          />
+          {withAddress || address ? (
+            <input
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") connect();
+              }}
+              placeholder="Address"
+              aria-label="Address of the other computer"
+              disabled={busy}
+              {...noTextHelpers}
+              className={cx(fieldClass, "w-40 min-w-0 font-mono")}
+            />
+          ) : (
+            <Action quiet disabled={busy} onClick={() => setWithAddress(true)}>
+              Add address
+            </Action>
+          )}
+          <Action prominent disabled={busy || !code.trim()} onClick={connect}>
+            {busy ? <Spinner /> : null}
+            Connect
+          </Action>
+        </div>
+        {busy && <ProgressSteps steps={codeSteps(true, false)} label="Connect code progress" />}
+        {error && !busy && (
+          <Failure method="code" error={error} onRetry={connect} onClose={clearConnectError} />
+        )}
+      </Field>
+    </div>
+  );
+}
+
+function InvitePane({ onBack }: { onBack: () => void }) {
+  const offer = useMachines((s) => s.connectOffer);
+  const busy = useMachines((s) => s.connect.status === "running");
+  const failed = useMachines((s) => s.connect.status === "failed");
   const [now, setNow] = useState(() => Date.now());
   const open = offer !== null && !offer.pairedWith && !offer.usedUp && offer.expiresAt > now;
 
@@ -291,76 +418,31 @@ function CodePane() {
     return () => clearInterval(timer);
   }, [open]);
 
-  const connect = () => {
-    if (busy || !code.trim()) return;
-    void connectWithCode(code, address).then((paired) => {
-      if (!paired) return;
-      setCode("");
-      setAddress("");
-      setWithAddress(false);
-    });
-  };
-  const connecting = busy && !offer;
   return (
-    <div className="flex flex-col gap-4">
-      <Field title="I have a code" hint="Created on the other computer.">
-        <div className="flex w-full flex-wrap items-center gap-2">
-          <input
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") connect();
-            }}
-            placeholder="Code or link"
-            aria-label="Connect code"
-            disabled={connecting}
-            {...noTextHelpers}
-            className={cx(fieldClass, "min-w-0 flex-1 font-mono")}
-          />
-          {withAddress || address ? (
-            <input
-              value={address}
-              onChange={(event) => setAddress(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") connect();
-              }}
-              placeholder="Address"
-              aria-label="Address of the other computer"
-              disabled={connecting}
-              {...noTextHelpers}
-              className={cx(fieldClass, "w-40 min-w-0 font-mono")}
-            />
-          ) : (
-            <Action quiet disabled={connecting} onClick={() => setWithAddress(true)}>
-              Add address
+    <>
+      {offer ? (
+        <OfferView offer={offer} now={now} />
+      ) : (
+        <Field
+          title="One-time code"
+          hint="Creating a code turns on remote access. The code expires in ten minutes."
+        >
+          <div>
+            <Action prominent disabled={busy} onClick={() => void createConnectCode()}>
+              {busy && <Spinner />}Create code
             </Action>
-          )}
-          <Action prominent disabled={busy || !code.trim()} onClick={connect}>
-            {connecting ? <Spinner /> : null}
-            Connect
-          </Action>
-        </div>
-        {connecting && <ProgressSteps steps={codeSteps(true, false)} label="Connect code progress" />}
-        {error && !busy && (
-          <Failure method="code" error={error} onRetry={connect} onClose={clearConnectError} />
-        )}
-      </Field>
-
-      <div className="border-border border-t pt-4">
-        <Field title="Let another computer in" hint="Shows a code that works once, for ten minutes.">
-          {offer ? (
-            <OfferView offer={offer} now={now} />
-          ) : (
-            <div>
-              <Action disabled={busy} onClick={() => void createConnectCode()}>
-                {busy ? <Spinner /> : null}
-                Create connect code
-              </Action>
-            </div>
-          )}
+          </div>
         </Field>
+      )}
+      {failed && (
+        <Callout tone="warning">Could not create a code. Check Remote access and try again.</Callout>
+      )}
+      <div>
+        <Action quiet disabled={busy} onClick={onBack}>
+          Back to Add machine
+        </Action>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -401,9 +483,11 @@ function OfferView({ offer, now }: { offer: ConnectOffer; now: number }) {
       </div>
     );
   }
-  const where = offer.addressInCode
-    ? `It carries ${offer.address}; the link carries every address this computer answers on.`
-    : `It carries no address: type ${offer.address} next to it on the other computer, or paste the link instead.`;
+  const where = !offer.address
+    ? "Copy the link to include connection details."
+    : offer.addressInCode
+      ? `It carries ${offer.address}; the link includes connection details.`
+      : `It carries no address: type ${offer.address} next to it on the other computer, or paste the link instead.`;
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-surface px-4 py-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -416,12 +500,12 @@ function OfferView({ offer, now }: { offer: ConnectOffer; now: number }) {
         </Action>
       </div>
       <p className="m-0 text-callout text-fg-muted leading-normal">
-        On the other computer: Add machine › Connect code, or{" "}
+        On the other computer: Add machine › Code or link, or{" "}
         <code className="font-mono">rc machines connect {offer.code}</code>. {where}
       </p>
       {offer.loopbackOnly && (
         <p className="m-0 text-callout text-warning leading-normal">
-          Remote access listens on this computer only, so no other computer can reach it.
+          The gateway listens locally. Copy the link to include all available routes.
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3 text-callout text-fg-muted">
@@ -449,7 +533,11 @@ function SshPane() {
   const notice = useMachines((s) => s.ssh.data?.notice);
   const [target, setTarget] = useState("");
   const [allowInstall, setAllowInstall] = useState(true);
-  const mutual = useMachineAccess((s) => s.bothWays);
+  const [mutual, setMutual] = useState(false);
+  const editTarget = (value: string) => {
+    setTarget(value);
+    setMutual(false);
+  };
   const [via, setVia] = useState<SshVia>("auto");
   const running = useMachines((s) => s.ssh.status === "running");
 
@@ -459,7 +547,7 @@ function SshPane() {
     const trimmed = destination.trim();
     if (running || !trimmed) return;
     setTarget(trimmed);
-    void connectOverSsh(trimmed, allowInstall, mutual, via).then((paired) => {
+    void connectOverSsh(trimmed, allowInstall, mutual && trimmed === target.trim(), via).then((paired) => {
       if (paired) setTarget("");
     });
   };
@@ -472,7 +560,7 @@ function SshPane() {
         <div className="flex w-full flex-wrap items-center gap-2">
           <input
             value={target}
-            onChange={(event) => setTarget(event.target.value)}
+            onChange={(event) => editTarget(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") connect();
             }}
@@ -488,7 +576,7 @@ function SshPane() {
           </Action>
         </div>
         {!running && (
-          <SshHostRows value={target} taken={taken} action="Connect" onPick={setTarget} onChoose={connect} />
+          <SshHostRows value={target} taken={taken} action="Connect" onPick={editTarget} onChoose={connect} />
         )}
         <label className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2 text-callout text-fg-muted">
           <input
@@ -501,7 +589,12 @@ function SshPane() {
         </label>
       </Field>
       <ViaChoice via={via} disabled={running} host={sshHost(target)} onChange={setVia} />
-      <AccessChoice mutual={mutual} disabled={running} host={sshHost(target)} onChange={setBothWays} />
+      <AccessChoice
+        mutual={mutual}
+        disabled={running || !target.trim()}
+        host={sshHost(target)}
+        onChange={setMutual}
+      />
       {run && (
         <ProgressSteps steps={sshProgress(run.steps, running, mutual)} label="Connect over SSH progress" />
       )}
@@ -603,14 +696,12 @@ export function AccessChoice({
 }) {
   return (
     <fieldset className="m-0 flex flex-col gap-2 border-0 p-0" disabled={disabled}>
-      <legend className="p-0 pb-1 text-callout font-medium text-fg">Who can reach whom</legend>
-      <RadioCard name="machine-access" checked={mutual} onChange={() => onChange(true)}>
-        <b className="font-medium text-fg">Both ways</b> (recommended): each computer can see and run threads
-        on the other. Either side can be turned off later in the machine's settings.
-      </RadioCard>
+      <legend className="p-0 pb-1 text-callout font-medium text-fg">Thread access</legend>
       <RadioCard name="machine-access" checked={!mutual} onChange={() => onChange(false)}>
-        <b className="font-medium text-fg">One way:</b> this computer reaches {host}; {host} cannot reach this
-        computer.
+        One way · {selfName()} can see and run threads on {host}.
+      </RadioCard>
+      <RadioCard name="machine-access" checked={mutual} onChange={() => onChange(true)}>
+        Both ways · Also allow {host} to see and run threads on {selfName()}.
       </RadioCard>
     </fieldset>
   );
@@ -623,7 +714,7 @@ export function AccessChoice({
  * addresses saved machines reported) or typed. Asking puts a request on that computer; its
  * owner accepts and the code it then shows is typed here.
  */
-function AddressPane({ local }: { local: string | null }) {
+function AddressPane({ local, nearby }: { nearby: boolean; local: string | null }) {
   const pairing = useMachines((s) => s.pairing.data ?? null);
   const pairingError = useMachines((s) => (s.pairing.status === "failed" ? s.pairing.error : null));
   const discovered = useMachines((s) => s.discovered);
@@ -635,8 +726,8 @@ function AddressPane({ local }: { local: string | null }) {
   const discover = useCallback(() => void discoverMachines(), []);
 
   useEffect(() => {
-    if (discovered === null) void discoverMachines();
-  }, [discovered]);
+    if (nearby && discovered === null) void discoverMachines();
+  }, [nearby, discovered]);
 
   const ask = (target: string, name?: string) => {
     const typed = target.trim();
@@ -660,62 +751,64 @@ function AddressPane({ local }: { local: string | null }) {
           onRetry={() => asked && ask(asked.address, asked.name)}
         />
       )}
-      <Field
-        title="Found on this network"
-        hint="Bonjour finds a computer on this network; a saved machine's NetBird, Tailscale or ZeroTier address appears once it has been paired. Both computers need RustCode running with remote access on."
-      >
-        <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-surface">
-          {(discovered ?? []).map((found) => (
-            <FoundRow
-              key={found.gatewayId ?? found.name}
-              found={found}
-              local={local}
-              onAsk={() => found.address && ask(found.address, found.name)}
+      {nearby ? (
+        <Field
+          title="Found on this network"
+          hint="Run RustCode with remote access on and ask the other computer to approve your request."
+        >
+          <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-surface">
+            {(discovered ?? []).map((found) => (
+              <FoundRow
+                key={found.gatewayId ?? found.name}
+                found={found}
+                local={local}
+                onAsk={() => found.address && ask(found.address, found.name)}
+              />
+            ))}
+            {discovered?.length === 0 && !discovering && (
+              <div className="px-4 py-3 text-callout text-fg-muted leading-normal">
+                Nothing found yet. Try a code or link, SSH, or enter an address.
+              </div>
+            )}
+            {!discovered?.length && discovering && (
+              <div className="flex items-center gap-2 px-4 py-3 text-callout text-fg-muted">
+                <Spinner /> Looking…
+              </div>
+            )}
+            {discoverError && (
+              <div className="px-4 py-3 text-callout text-warning leading-normal">{discoverError}</div>
+            )}
+          </div>
+          <div>
+            <Action quiet disabled={discovering} onClick={discover}>
+              {discovering ? <Spinner /> : null}
+              {discovering ? "Looking…" : "Look again"}
+            </Action>
+          </div>
+        </Field>
+      ) : (
+        <Field
+          title="Enter an address"
+          hint="The address this computer reaches it on: an IP address or name, with the gateway's port when it is not 17879. An address on the public internet is refused: the gateway does not encrypt, so the pairing code and the token would travel in the clear."
+        >
+          <div className="flex w-full items-center gap-2">
+            <input
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") ask(address);
+              }}
+              placeholder="192.168.1.20 or studio.local:17879"
+              aria-label="Machine address"
+              {...noTextHelpers}
+              className={cx(fieldClass, "min-w-0 flex-1 font-mono")}
             />
-          ))}
-          {discovered?.length === 0 && !discovering && (
-            <div className="px-4 py-3 text-callout text-fg-muted leading-normal">
-              Nothing found yet. A computer on another network appears here after it has been paired once, or
-              by entering its address below.
-            </div>
-          )}
-          {!discovered?.length && discovering && (
-            <div className="flex items-center gap-2 px-4 py-3 text-callout text-fg-muted">
-              <Spinner /> Looking…
-            </div>
-          )}
-          {discoverError && (
-            <div className="px-4 py-3 text-callout text-warning leading-normal">{discoverError}</div>
-          )}
-        </div>
-        <div>
-          <Action quiet disabled={discovering} onClick={discover}>
-            {discovering ? <Spinner /> : null}
-            {discovering ? "Looking…" : "Look again"}
-          </Action>
-        </div>
-      </Field>
-      <Field
-        title="Enter an address"
-        hint="The address this computer reaches it on: an IP address or name, with the gateway's port when it is not 17879. An address on the public internet is refused: the gateway does not encrypt, so the pairing code and the token would travel in the clear."
-      >
-        <div className="flex w-full items-center gap-2">
-          <input
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") ask(address);
-            }}
-            placeholder="192.168.1.20 or studio.local:17879"
-            aria-label="Machine address"
-            {...noTextHelpers}
-            className={cx(fieldClass, "min-w-0 flex-1 font-mono")}
-          />
-          <Action prominent disabled={!address.trim()} onClick={() => ask(address)}>
-            Ask to connect
-          </Action>
-        </div>
-      </Field>
+            <Action prominent disabled={!address.trim()} onClick={() => ask(address)}>
+              Ask to connect
+            </Action>
+          </div>
+        </Field>
+      )}
     </div>
   );
 }
