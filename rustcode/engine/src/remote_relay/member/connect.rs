@@ -51,6 +51,8 @@ pub(super) async fn serve<H: Host>(
     );
     host.set_route(Some(ROUTE.to_owned()));
     let mut pipes = JoinSet::new();
+    let keys_changed = host.keys_changed();
+    let mut delivering_pairing = false;
     let mut refresh = tokio::time::interval(REFRESH);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(30));
     let mut heard = tokio::time::Instant::now();
@@ -59,10 +61,20 @@ pub(super) async fn serve<H: Host>(
             _ = stop.cancelled() => return Ok(()),
             _ = pipes.join_next(), if !pipes.is_empty() => {},
             _ = heartbeat.tick() => control.ping().await?,
+            _ = wait_notify(keys_changed.as_deref()), if !delivering_pairing => refresh.reset_immediately(),
             _ = refresh.tick() => {
                 if RelayLink::load(config_dir)?.as_ref() != Some(saved) { return Ok(()); }
                 ensure!(heard.elapsed() <= SILENCE, "Connect relay went quiet");
                 let keys = host.allowed_keys();
+                if !delivering_pairing && !pipes.is_empty()
+                    && allowed.iter().any(|key| !keys.contains(key))
+                    && keys.iter().any(|key| !allowed.contains(key))
+                {
+                    delivering_pairing = true;
+                    refresh.reset_after(Duration::from_secs(1));
+                    continue;
+                }
+                delivering_pairing = false;
                 if keys != allowed {
                     allowed = keys;
                     control.send(&Request::AllowedKeys { keys: allowed.clone() }).await?;

@@ -805,6 +805,7 @@ impl Shared {
         let profile = request
             .and_then(|id| state.connect.get(id))
             .map_or(profile, |request| request.profile.clone());
+        self.devices_changed.notify_one();
         state
             .pairing
             .redeem_as(Instant::now(), request, method, secret)
@@ -1352,6 +1353,8 @@ impl Shared {
         let now = Instant::now();
         let mut state = self.state();
         let secrets = state.pairing.issue_machine(now);
+        let connect_invite = relay_link::machine_invite(&routes, &mut state.pairing);
+        self.devices_changed.notify_one();
         let locked_for_secs = state.pairing.lockout(now).map(|left| left.as_secs().max(1));
         drop(state);
         let address = connect_code::short_address(&routes);
@@ -1363,6 +1366,7 @@ impl Shared {
             host_name: self.host_name.clone(),
             routes: routes.clone(),
             credential: secrets.credential,
+            connect_invite,
             tls_fingerprint: Some(self.tls.fingerprint().to_owned()),
         };
         MachineOfferDetails {
@@ -1386,7 +1390,9 @@ impl Shared {
 
     /// Withdraw the open connect code. True when one was open.
     fn cancel_machine_offer(&self) -> bool {
-        self.state().pairing.withdraw_machine(Instant::now())
+        let withdrawn = self.state().pairing.withdraw_machine(Instant::now());
+        self.devices_changed.notify_one();
+        withdrawn
     }
 
     fn issue_pairing(&self) -> OfferDetails {
@@ -1415,6 +1421,7 @@ impl Shared {
             ),
             &mut state.pairing,
         ));
+        self.devices_changed.notify_one();
         details.challenge = state.pairing.last_serial();
         details.locked_for_secs = state.pairing.lockout(now).map(|left| left.as_secs().max(1));
         details

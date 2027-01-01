@@ -1072,46 +1072,26 @@ impl Connector {
         code: &ConnectCode,
         address: Option<&str>,
     ) -> Result<(Paired, Route)> {
-        let routes: Vec<Route> = match address.map(str::trim).filter(|a| !a.is_empty()) {
-            Some(address) => vec![Route::new(address)],
-            None => code
-                .routes()
-                .iter()
-                .map(|route| {
-                    Route::reported(
-                        route.address.clone(),
-                        &route.kind,
-                        route.provider.as_deref(),
-                    )
-                })
-                .collect(),
-        };
-        ensure!(
-            !routes.is_empty(),
-            "that connect code carries no address; give the address shown next to it"
-        );
-        let usable: Vec<Route> = routes
-            .iter()
-            .filter(|route| code.permits_address(&route.address))
-            .cloned()
-            .collect();
-        if usable.is_empty() {
-            ensure!(
-                !routes.iter().any(Route::is_tls),
-                "a pinned connect code needs a direct gateway address, not a tunnel URL"
-            );
-            return Err(plain_ws_refusal(&routes[0].address));
+        let mut usable = code.pairing_routes(address)?;
+        if !self.offer_key {
+            usable.retain(|route| route.address != crate::connect::ROUTE);
+            ensure!(!usable.is_empty(), "Connect requires a device key");
         }
-        let usable =
-            crate::routes::ordered_for_this_computer(&usable, &crate::routes::local_addresses());
         let expected = code.gateway_id();
         let outcome = race(&usable, &RaceSettings::default(), |route| async move {
             // A code that carries the certificate's fingerprint vouches for
             // it: the secret goes only over TLS pinned to it.
+            let bridge = code
+                .bridge(&route.address)
+                .await
+                .map_err(|error| DialFailure::unreachable(error.to_string()))?;
+            let address = bridge
+                .as_ref()
+                .map_or(route.address.as_str(), crate::relay::Bridge::address);
             let described = tokio::time::timeout(
                 self.route_timeout,
                 self.open_described(
-                    &route.address,
+                    address,
                     code.tls_fingerprint().map(|fingerprint| Pin {
                         fingerprint,
                         source: PinSource::Code,
@@ -1174,6 +1154,11 @@ impl Connector {
                 }));
             }
         };
+        let public_key = if code.invite().is_some() && self.offer_key {
+            Some(DeviceKey::pairing_public_key(&self.config_dir, self.timeout).await?)
+        } else {
+            None
+        };
         let request = HandshakeRequest::Pair {
             protocol_version: HANDSHAKE_PROTOCOL_VERSION,
             method: PairingMethod::Machine,
@@ -1185,18 +1170,26 @@ impl Connector {
             platform: Some(platform().to_owned()),
             host_id: Some(self.identity.host_id.clone()),
             capabilities: Some(vec![CAPABILITY_TOKEN_ROTATION.to_owned()]),
-            public_key: None,
+            public_key,
         };
         connection.send_handshake(&request).await?;
         let answer = connection
             .next_handshake(crate::transport::CONNECT_TIMEOUT)
             .await?;
         if let Some(expected) = expected
-            && let HandshakeResponse::Paired { gateway_id, .. } = &answer
+            && let HandshakeResponse::Paired {
+                gateway_id,
+                key_registered,
+                ..
+            } = &answer
         {
             ensure!(
                 gateway_id == expected,
                 "the machine that answered is not the one the code was made on; nothing was saved"
+            );
+            ensure!(
+                route.address != crate::connect::ROUTE || *key_registered,
+                "the gateway did not register this device for Connect; pair again"
             );
         }
         if let HandshakeResponse::Error {
@@ -1533,14 +1526,19 @@ fn paired_from(connection: Connection, answer: HandshakeResponse) -> Result<Pair
                 version,
                 platform,
                 routes,
+                key_registered,
                 ..
             } => {
                 // A gateway that takes the capability sends a refresh token;
                 // an older one ignores it and sends the static token, which is
                 // presented as the refresh token from then on.
-                let secret = refresh_token.or(token).context(
-                    "the machine accepted the pairing but sent no device token; pair again",
-                )?;
+                let secret = if key_registered {
+                    Secret::new(crate::tokens::SIGNS_WITH_KEY)
+                } else {
+                    refresh_token.or(token).context(
+                        "the machine accepted the pairing but sent no device token; pair again",
+                    )?
+                };
                 let access = access_token
                     .zip(parse_expiry(access_expires_at.as_deref()))
                     .map(|(token, expires_at)| Access::new(token, expires_at));
