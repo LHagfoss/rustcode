@@ -22,9 +22,13 @@ describe("reverse pairing failures", () => {
     expect(message).toContain("server");
   });
 
-  test("keeps route details and suggests checking connectivity", () => {
-    const message = connectFailure("VPS", "Error: could not reach laptop: address timed out");
-    expect(message).toContain("address timed out");
+  test("hides command output and suggests checking connectivity", () => {
+    const message = connectFailure(
+      "VPS",
+      "Error: could not reach laptop: address timed out rustcode://connect/secret",
+    );
+    expect(message).not.toContain("secret");
+    expect(connectFailure("VPS", "rc machines connect secret")).not.toContain("secret");
     expect(message).toContain("network");
   });
 

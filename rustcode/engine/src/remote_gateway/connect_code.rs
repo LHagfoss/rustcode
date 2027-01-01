@@ -52,6 +52,8 @@ pub struct ConnectLink {
     /// Every address the gateway answers on, best first.
     pub routes: Vec<HostRoute>,
     pub credential: Secret,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connect_invite: Option<Secret>,
     /// The gateway's certificate fingerprint ([`super::tls`]): the device
     /// dials TLS pinned to it, so the code's secret never goes out in the
     /// clear and the certificate is vouched for by the code itself.
@@ -165,6 +167,7 @@ mod tests {
             host_name: Some("Studio".into()),
             routes: vec![route("192.168.1.20:17879", HostRouteKind::Lan)],
             credential: Secret::new("cred"),
+            connect_invite: None,
             tls_fingerprint: None,
         };
         let code = long_code(&link);

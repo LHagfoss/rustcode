@@ -10,6 +10,7 @@
 //! the traffic. It sees which device reaches which machine, when, and how
 //! many bytes.
 
+pub mod account;
 pub mod member;
 pub mod pin;
 pub mod protocol;

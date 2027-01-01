@@ -169,6 +169,7 @@ struct Challenge {
 }
 
 struct MachineOffer {
+    connect_key: Option<String>,
     serial: u64,
     short_digest: [u8; 32],
     credential_digest: [u8; 32],
@@ -227,12 +228,25 @@ impl PairingState {
     }
 
     pub(super) fn connect_invite(&mut self) -> Option<String> {
-        use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
         let challenge = self.challenge.as_mut().filter(|c| c.bound_to.is_none())?;
+        Self::invite(&mut challenge.connect_key)
+    }
+
+    pub(super) fn machine_invite(&mut self) -> Option<Secret> {
+        Self::invite(&mut self.machine.as_mut()?.connect_key).map(Secret::new)
+    }
+
+    pub(super) fn machine_key(&self, now: Instant) -> Option<&str> {
+        self.open_machine(now)?;
+        self.machine.as_ref()?.connect_key.as_deref()
+    }
+
+    fn invite(public: &mut Option<String>) -> Option<String> {
+        use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
         let seed: [u8; 32] = rand::random();
         let key = Ed25519KeyPair::from_seed_unchecked(&seed).ok()?;
         let encoding = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-        challenge.connect_key = Some(encoding.encode(key.public_key().as_ref()));
+        *public = Some(encoding.encode(key.public_key().as_ref()));
         Some(encoding.encode(seed))
     }
 
@@ -310,6 +324,7 @@ impl PairingState {
         let credential = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
         self.machine_issued += 1;
         self.machine = Some(MachineOffer {
+            connect_key: None,
             serial: self.machine_issued,
             short_digest: digest(short.as_bytes()),
             credential_digest: digest(credential.as_bytes()),

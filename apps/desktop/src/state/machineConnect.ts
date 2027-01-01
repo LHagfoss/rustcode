@@ -4,9 +4,6 @@ import { shellCall, shellCallWithin } from "../lib/shell";
 import { type Machine, PAIR_DEADLINE_MS, refreshMachines, type SshVia, useMachines } from "./machines";
 import { errorText, request, toast } from "./store";
 
-/** One toast tells of a pairing, from "Connected" to whether it works both ways. */
-export const connectedToast = (machineId: string) => `connected:${machineId}`;
-
 // ---------------------------------------------------------------- connect codes
 
 /**
@@ -114,7 +111,11 @@ export async function followConnectCode(): Promise<void> {
  * Pair with a connect code created on another computer. `address` is where to reach it when the
  * code carries none.
  */
-export async function connectWithCode(code: string, address?: string): Promise<boolean> {
+export async function connectWithCode(
+  code: string,
+  address?: string,
+  expectedGateway?: string,
+): Promise<boolean> {
   const typed = code.trim();
   if (!typed) {
     useMachines.setState({ connect: { status: "failed", error: "Paste or type the connect code first." } });
@@ -124,19 +125,24 @@ export async function connectWithCode(code: string, address?: string): Promise<b
   try {
     const machine = await shellCallWithin<Machine>(PAIR_DEADLINE_MS, "machines_connect_code", {
       code: typed,
+      ...(expectedGateway ? { expectedGateway } : {}),
       address: address?.trim() || null,
       name: null,
     });
     useMachines.setState((state) => ({
       machines: [...state.machines.filter((saved) => saved.id !== machine.id), machine],
     }));
-    toast(`Connected to ${machine.name}.`, "success", { id: connectedToast(machine.id) });
+    toast(`Connected to ${machine.name}.`, "success");
     await refreshMachines();
     useMachines.setState({ connect: { status: "idle" } });
-    void import("./machineAccess").then(({ afterPaired }) => afterPaired(machine));
     return true;
   } catch (error) {
-    useMachines.setState({ connect: { status: "failed", error: errorText(error) } });
+    const reason = errorText(error);
+    const safe =
+      reason.includes(typed) || /rustcode:\/\/connect\//i.test(reason)
+        ? "Could not redeem the code or link."
+        : reason;
+    useMachines.setState({ connect: { status: "failed", error: safe } });
     return false;
   }
 }
@@ -266,7 +272,9 @@ async function pairBack(target: string): Promise<string | null> {
     return null;
   } catch (error) {
     if (link) await request(RemoteMethod.connectCode, { cancel: true }, 15_000).catch(() => {});
-    return errorText(error);
+    return link
+      ? "Could not grant access over SSH. Try again under Machine settings › Access."
+      : errorText(error);
   }
 }
 

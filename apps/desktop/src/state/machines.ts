@@ -227,6 +227,7 @@ interface MachinesStore {
   /** The Add machine dialog is open (Settings › Machines, or the new-thread selector asked). */
   incomingConnectCode?: string;
   addOpen: boolean;
+  addPane?: "invite" | "code";
 }
 
 export const useMachines = create<MachinesStore>(() => ({
@@ -806,6 +807,7 @@ export function resetMachinesForTests(): void {
     serverLink: { status: "idle" },
     probe: { status: "idle" },
     addOpen: false,
+    addPane: undefined,
   });
 }
 
@@ -1337,7 +1339,6 @@ export async function pairMachine(code: string): Promise<void> {
     }));
     toast(`Connected to ${machine.name}.`, "success");
     await refreshMachines();
-    void import("./machineAccess").then(({ afterPaired }) => afterPaired(machine));
   } catch (error) {
     // The request is spent either way; asking again is what recovers it.
     useMachines.setState({ pairing: { status: "failed", error: errorText(error) } });
@@ -1437,7 +1438,7 @@ export async function setMachinePaused(machine: Pick<Machine, "id">, paused: boo
 
 /** Open or close the Add machine dialog, which lives on Settings › Machines. */
 export function setAddMachineOpen(open: boolean): void {
-  useMachines.setState({ addOpen: open });
+  useMachines.setState({ addOpen: open, addPane: undefined });
 }
 
 /** Clear what the last attempt to connect with a code said, so the dialog starts clean. */
