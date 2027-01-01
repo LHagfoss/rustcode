@@ -55,15 +55,23 @@ export function mockCreate(params: JsonObject): JsonObject {
 
 export class MockFolders {
   private rows: JsonObject = {};
+  private groups: JsonObject = {};
   private revision = 0;
 
   sync(params: JsonObject): JsonObject {
-    for (const [key, value] of Object.entries(obj(params.rows) ?? {})) {
-      if ((str(obj(value)?.stamp) ?? "") <= (str(obj(this.rows[key])?.stamp) ?? "")) continue;
-      this.rows[key] = value;
-      this.revision++;
+    for (const [kept, sent] of [
+      [this.rows, obj(params.rows)],
+      [this.groups, obj(params.groups)],
+    ] as const) {
+      for (const [key, value] of Object.entries(sent ?? {})) {
+        if ((str(obj(value)?.stamp) ?? "") <= (str(obj(kept[key])?.stamp) ?? "")) continue;
+        kept[key] = value;
+        this.revision++;
+      }
     }
     const revision = String(this.revision);
-    return params.revision === revision ? { revision } : { revision, rows: { ...this.rows } };
+    return params.revision === revision
+      ? { revision }
+      : { revision, rows: { ...this.rows }, groups: { ...this.groups } };
   }
 }

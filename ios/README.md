@@ -76,7 +76,7 @@ action. Pull down to refresh threads or tap Retry in Machines.
 Drag from the left edge of a conversation or tap the sidebar button to show
 Threads. Tap the exposed chat or swipe left to return without leaving the
 thread. Needs You stays above the collapsible projects. The filter menu
-switches between Folders (default), Projects and Recent. Filter by machine or
+switches between Groups (default), Project folders, Projects and Recent. Filter by machine or
 the current project, choose Compact rows, or put working threads at the top.
 Manual honors saved folder positions. Activity prioritizes running threads.
 Title and Last updated sort by name and newest activity respectively.

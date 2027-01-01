@@ -286,12 +286,14 @@ The contract is in [orchestrator.md](orchestrator.md); the requests are:
   thread's to-dos; an empty list clears them. Clients get the new list as a
   `plan` update (threads access).
 - `_rustcode/folders/sync` (Full access over the relay) merges optional
-  `rows` into the engine's private `sidebar/folders.json`. Send an empty
+  `rows` and `groups` into the engine's private `sidebar/folders.json`. Send an empty
   object to read. A reply contains `revision` and the merged rows, omitting
   rows when the caller supplied that revision and nothing changed. Each
   folder ID maps to a label and optional repository name. Each
   `host/thread` key maps to a folder ID or `unassigned`, with `loose` for
-  deliberate removals. Each `order:section` holds manually ordered `ids`.
+  deliberate removals. `groups` holds the independent manual groups in the
+  same row format. Older peers ignore it and keep syncing `rows`.
+  Each `order:section` holds manually ordered `ids`.
   Every row has an integer `rank` and a `stamp` (14 decimal digits of
   logical milliseconds followed by a UUID). Greater stamps win per key.
   A row without its former label or assignment retains a deletion. Desktop

@@ -4,6 +4,7 @@ import { appPlatform } from "../lib/platform";
 import { useFleet } from "./fleet";
 import {
   type FolderRows,
+  groupRows,
   layoutRows,
   localKey,
   mergeRows,
@@ -38,7 +39,7 @@ function validRows(value: unknown): value is FolderRows {
       if (/^order:(pinned|threads|working|settled|snoozed)$/.test(key))
         return Array.isArray(row.ids) && row.ids.every((id) => typeof id === "string" && id.includes("/"));
       if (row.ids !== undefined) return false;
-      if (/^(group:)?folder-[a-zA-Z0-9-]+$/.test(key))
+      if (/^folder-[a-zA-Z0-9-]+$/.test(key))
         return (
           row.folder === undefined &&
           (row.label === undefined || typeof row.label === "string") &&
@@ -65,13 +66,19 @@ export function folderExchange() {
     const answer = obj(
       await connection.request<Json>(
         V2Method.folderSync,
-        { revision: before?.revision ?? null, rows: updates },
+        {
+          revision: before?.revision ?? null,
+          rows: layoutRows(updates, false),
+          groups: layoutRows(updates, true),
+        },
         10_000,
       ),
     );
     const revision = str(answer?.revision);
-    const received = answer?.rows;
-    if (received !== undefined && !validRows(received)) return;
+    const rowsReceived = answer?.rows;
+    const groupsReceived = answer?.groups ?? {};
+    if (rowsReceived !== undefined && !(validRows(rowsReceived) && validRows(groupsReceived))) return;
+    const received = rowsReceived && { ...rowsReceived, ...groupRows(groupsReceived as FolderRows) };
     if (revision === undefined || (!received && before?.revision !== revision)) return;
     if (received) known.set(connection, { revision, rows: received });
     if (!before && received && mergeRows(received, rows) !== received) {
@@ -162,7 +169,7 @@ export function startFolderSync() {
     writePref(storage, recordOrder(replica(self), self, section, ids));
     soon();
   });
-  onFoldersSaved((_before, folders, manual) => {
+  onFoldersSaved((folders, manual) => {
     const self = readPref<string>(PREF.selfHost, "");
     if (!self) return;
     const rows = readPref<FolderRows | null>(storage, null) ?? seedLayouts(self);

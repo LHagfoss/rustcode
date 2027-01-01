@@ -2251,6 +2251,15 @@ describe("a message sent from the new-thread screen", () => {
       saveFolders(fileThreads(readFolders(), "unassigned", [manual]));
       await name(manual, "Web");
       expect(readFolders().map((f) => f.ids)).toEqual([[hit], [], [manual]]);
+      const switched = await create("prepare the changelog");
+      writePref(PREF.projectFolders, false);
+      const groups = readFolders();
+      saveFolders([{ key: "folder-group", label: "Release Notes", ids: [] }]);
+      await name(switched, "Draft release notes");
+      expect(readFolders()[0]?.ids).toEqual([]);
+      saveFolders(groups);
+      writePref(PREF.projectFolders, true);
+      expect(readFolders()[0]?.ids).toEqual([switched, hit]);
     } finally {
       writePref(PREF.projectFolders, previous);
       saveFolders(original);

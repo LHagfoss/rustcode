@@ -149,3 +149,25 @@ test("one thread can belong to a folder and an independent manual group", () => 
   expect(layoutRows(recordLayout(both, [], "here", true), false)).toEqual(legacy);
   expect(layoutRows(recordLayout(both, [], "here", false), true)).toEqual(layoutRows(both, true));
 });
+
+test("manual groups reach a current peer without stopping folder sync with an older one", async () => {
+  const manual = [{ key: "folder-new", label: "Task", ids: ["work"] }];
+  const both = recordLayout(recordFolders({}, layout, "here"), manual, "here", true);
+  const server = new MockFolders();
+  const peer = { request: async (_: string, params: JsonObject) => server.sync(params) };
+  expect(await folderExchange()(peer as unknown as AcpConnection, both)).toEqual(both);
+  const other = await folderExchange()(peer as unknown as AcpConnection, {});
+  expect(projectFolders(layoutRows(other!, true), [], "other")[0]?.ids).toEqual(["here/work"]);
+
+  const oldServer = new MockFolders();
+  const oldPeer = {
+    request: async (_: string, { revision, rows }: JsonObject) => {
+      expect(Object.keys(rows as JsonObject).filter((key) => key.startsWith("group:"))).toEqual([]);
+      const { groups: _groups, ...answer } = oldServer.sync({ revision: revision!, rows: rows! });
+      return answer;
+    },
+  };
+  const received = await folderExchange()(oldPeer as unknown as AcpConnection, both);
+  expect(received).toEqual(layoutRows(both, false));
+  expect(mergeRows(both, received!)).toBe(both);
+});

@@ -104,14 +104,14 @@ export function fileThreads(folders: Folder[], key: string, ids: string[], index
     return { ...f, ids: rest, looseIds: [...loose] };
   });
 }
-let saved: ((before: Folder[], folders: Folder[], manual: boolean) => void) | undefined;
+let saved: ((folders: Folder[], manual: boolean) => void) | undefined;
 
 export function onFoldersSaved(listener: typeof saved) {
   saved = listener;
 }
 
 export function saveFolders(folders: Folder[], manual = inlineGroups()) {
-  saved?.(readLayout(manual), folders, manual);
+  saved?.(folders, manual);
   applyFolders(folders, manual);
 }
 
