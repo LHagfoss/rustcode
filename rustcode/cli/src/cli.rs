@@ -533,6 +533,7 @@ const HELP_GROUPS: &[(&str, &[&str])] = &[
         &[
             "up",
             "machines",
+            "connect",
             "remote",
             "outside",
             "serve",
