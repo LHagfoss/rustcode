@@ -521,7 +521,10 @@ export async function runPrompt(
   settleStop(id, "ended", outcome);
   const endingThread = useApp.getState().threads[id];
   const pendingPermissions = (endingThread?.permissions ?? []).filter(
-    (request) => outcome !== "completed" || !endingThread?.waiting || request.asyncFollowUp,
+    (request) =>
+      outcome !== "completed" ||
+      (!endingThread?.waiting && !request.secret?.receipt) ||
+      request.asyncFollowUp,
   );
   if (pendingPermissions.length) {
     const activeConn = connectionForThread(id);

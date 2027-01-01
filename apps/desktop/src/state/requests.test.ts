@@ -1,4 +1,4 @@
-import { isLoaded } from "./thread";
+import { beginTurn, emptyThread, finishTurn, isLoaded } from "./thread";
 import { readFolders } from "./threadFolders";
 // The v10 tools: answering what a thread waits on (`answer_request`) and
 // organizing several at once (`organize_threads`), plus the files
@@ -14,7 +14,7 @@ import type { JsonObject } from "../acp/jsonrpc";
 import { MockTransport } from "../acp/mock";
 import { permissionSelected, questionTextAnswer, webLink } from "../acp/types";
 import { cleanSecret, linkHost } from "../ui/SecretCard";
-import { RESOLVED_APPROVAL_MS } from "./approvals";
+import { RESOLVED_APPROVAL_MS, receiveSecretResult } from "./approvals";
 import { answerOrchestration, resolveGrant } from "./host";
 import { emptyBook, type Link } from "./orchestration";
 import { PREF, readPref, writePref } from "./sidebarPrefs";
@@ -655,6 +655,46 @@ describe("message_session attachments", () => {
 });
 
 describe("private secret replies", () => {
+  test("a private save survives completion and resumes once on its receipt", async () => {
+    const { child } = await staged();
+    const request = {
+      ...ask(child, 805),
+      toolCallId: "secret:805",
+      secret: { name: "KEY", reason: "Deploy", env: false, receipt: true },
+    };
+    const running = {
+      ...beginTurn(emptyThread(child, "/p"), "deploy", 1),
+      permissions: [request, ask(child, 806)],
+    };
+    expect(finishTurn(running, "cancelled", 2).permissions).toEqual([]);
+    const done = finishTurn(running, "completed", 2);
+    expect(done.permissions).toEqual([request]);
+    updateThread(child, (t) => ({ ...t, permissions: done.permissions, queueHeld: true }));
+    expect(answerSecret(request, "dummy-canary")).toBe(true);
+    expect(answerSecret(request, "dummy-canary")).toBe(false);
+    expect(useApp.getState().resolvedApprovals[child]?.text).not.toContain("saved");
+    for (const id of ["other", request.toolCallId, request.toolCallId])
+      receiveSecretResult(child, { id, status: "saved" });
+    const thread = useApp.getState().threads[child]!;
+    expect(thread.queue).toHaveLength(1);
+    expect(thread.queue[0]?.text).toContain("Secret saved");
+    expect(JSON.stringify(thread)).not.toContain("dummy-canary");
+  });
+  test("an active turn gets a failure notice without another turn", async () => {
+    const { child } = await staged();
+    const request = {
+      ...ask(child, 807),
+      toolCallId: "secret:807",
+      secret: { name: "KEY", reason: "Deploy", env: false, receipt: true },
+    };
+    updateThread(child, (t) => ({ ...beginTurn(t, "deploy", 1), permissions: [request] }));
+    expect(answerSecret(request, "dummy-canary")).toBe(true);
+    receiveSecretResult(child, { id: request.toolCallId, status: "failed" });
+    const thread = useApp.getState().threads[child]!;
+    expect(thread.queue).toHaveLength(0);
+    expect(thread.items.at(-1)).toMatchObject({ kind: "notice", text: "Could not save the secret." });
+  });
+
   test("never records the value in thread state and refuses cross-thread answers", async () => {
     const { parent, child, sent } = await staged();
     const request = {

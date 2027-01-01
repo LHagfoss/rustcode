@@ -347,7 +347,7 @@ impl ClientSink for AcpClientSink {
             .unwrap_or_else(|error| error.into_inner())
             .take();
         if self.background.load(std::sync::atomic::Ordering::Acquire) == 0 {
-            self.clients.cancel_approvals();
+            self.clients.cancel_turn_approvals();
         }
     }
 
@@ -364,7 +364,7 @@ impl ClientSink for AcpClientSink {
                 .unwrap_or_else(|error| error.into_inner())
                 .is_none()
         {
-            self.clients.cancel_approvals();
+            self.clients.cancel_turn_approvals();
         }
         let _ = self.clients.activity(activity.state, activity.background);
     }
@@ -1210,6 +1210,13 @@ mod tests {
                 multiple: false,
             },
         );
+        let mut private = request.clone();
+        private.meta = Some(serde_json::Map::from_iter([(
+            "rustcode".into(),
+            serde_json::json!({"kind":"secret","secretReceipt":true}),
+        )]));
+        let mut secret = sink.request_permission(private);
+        assert!(futures_util::poll!(&mut secret).is_pending());
         let mut asked = sink.request_permission(request);
         std::future::poll_fn(|cx| {
             assert!(std::future::Future::poll(asked.as_mut(), cx).is_pending());
@@ -1222,6 +1229,9 @@ mod tests {
         );
         sink.turn_ended();
         let response = asked.await;
+        assert!(futures_util::poll!(&mut secret).is_pending());
+        clients.cancel_approvals(id);
+        assert_eq!(secret.await.outcome, RequestPermissionOutcome::Cancelled);
         assert_eq!(response.outcome, RequestPermissionOutcome::Cancelled);
         assert_eq!(
             crate::threads::status::current(id),

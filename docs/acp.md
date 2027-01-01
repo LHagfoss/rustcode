@@ -84,6 +84,14 @@ the user changes it during a turn, and the engine answers the approvals the
 access covers without sending `session/request_permission`. Without it every
 approval goes to the client. Questions, secrets and plan reviews always do.
 
+External private requests with `_meta.rustcode.secretReceipt: true` stay live
+across normal turn completion until the caller disconnects, the thread stops,
+or the user answers. An empty agent message chunk carries
+`_meta.rustcode.secretResult` with the tool call `id` and a `status` of
+`saved`, `failed`, `declined` or `cancelled`. Only the submitting desktop
+queues a follow-up for an idle thread on save success or failure. A receipt
+contains no value or path. Older requests keep their turn lifetime.
+
 ## Questions
 
 ACP v1 has no method for asking the user a question, so a pending

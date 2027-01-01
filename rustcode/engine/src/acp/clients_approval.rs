@@ -17,12 +17,14 @@ use super::{ClientId, Registry, SessionClients, send_untyped_request};
 pub(super) struct CancelSlot {
     id: u64,
     token: CancellationToken,
+    turn: CancellationToken,
     active: usize,
 }
 
 impl CancelSlot {
     pub(super) fn cancel(self) {
         self.token.cancel();
+        self.turn.cancel();
     }
 }
 
@@ -48,7 +50,7 @@ impl Drop for ApprovalGuard<'_> {
     }
 }
 
-fn register_approval(session: &SessionClients) -> Option<ApprovalGuard<'_>> {
+fn register_approval(session: &SessionClients, session_scoped: bool) -> Option<ApprovalGuard<'_>> {
     let mut registry = session.clients.registry();
     if registry.shutting_down {
         return None;
@@ -60,13 +62,18 @@ fn register_approval(session: &SessionClients) -> Option<ApprovalGuard<'_>> {
         .or_insert_with(|| CancelSlot {
             id: next_id,
             token: CancellationToken::new(),
+            turn: CancellationToken::new(),
             active: 0,
         });
     slot.active += 1;
     Some(ApprovalGuard {
         session,
         slot_id: slot.id,
-        token: slot.token.clone(),
+        token: if session_scoped {
+            slot.token.clone()
+        } else {
+            slot.turn.clone()
+        },
     })
 }
 
@@ -113,9 +120,15 @@ fn is_connection_drop(
 }
 
 impl SessionClients {
-    /// Cancel every approval currently waiting on a client for this session.
-    pub(crate) fn cancel_approvals(&self) {
-        self.clients.cancel_approvals(&self.session_id);
+    pub(crate) fn cancel_turn_approvals(&self) {
+        if let Some(slot) = self
+            .clients
+            .registry()
+            .approval_cancels
+            .get_mut(&self.session_id)
+        {
+            std::mem::replace(&mut slot.turn, CancellationToken::new()).cancel();
+        }
     }
 }
 
@@ -124,8 +137,9 @@ impl SessionClients {
 pub(super) async fn request(
     session: &SessionClients,
     request: UntypedMessage,
+    session_scoped: bool,
 ) -> Result<serde_json::Value, agent_client_protocol::Error> {
-    let Some(guard) = register_approval(session) else {
+    let Some(guard) = register_approval(session, session_scoped) else {
         return Err(approval_cancelled(&session.session_id));
     };
     let cancel = guard.token.clone();
