@@ -518,12 +518,12 @@ that change use `tabular`.
   to React state, which is committed once the pointer is up. Animate only
   `transform`, `opacity` and those two; never `filter` or `box-shadow` on
   something that moves every frame.
-- Toasts rise in with `rc-toast-in` (220ms, from 10px below) and drop away
-  in 140ms `ease-in` (at a top position `rc-toast-in-top` and `rc-toast-out-top`, from and to
-  above); a drag slides it toward its edge only (other ways rubber-band at
-  a sixth) and it snaps back or flies off that edge in 160ms, and a card shown meanwhile takes the top of the stack. At rest only
-  the front card is in flow, the ones behind peeking 6px above it; hovering or
-  focusing the stack fans them out 8px apart (`transform` only).
+- Toasts rise in with `rc-toast-in` (220ms, from 10px below; at a top position
+  `rc-toast-in-top`, from above) and fade in 140ms when closed or timed out. A
+  drag moves the card with the pointer towards its edge and gives at most 14px
+  any other way. Let go, it springs back in 280ms or is thrown off that edge in
+  120–220ms, at the speed of the hand. Cards change place on `--ease-spring` in
+  260ms. Under Reduce motion cards only fade; a card still follows the pointer.
 - A new transcript row rises in with `rc-row-in` (260ms, fade + 6px), once:
   rows there when the thread opened, or remounted by the virtualizer, do not.
   A status dot that appears pops in (`rc-dot-in`); a segmented control's
@@ -802,35 +802,34 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Pickers, long command names and destructive actions stay as ordinary rows.
   **Popover:** `popoverSurface` (`elevated p-3`).
 - **Dialog:** `elevated rounded-xl p-5` over a `bg-bg/60` scrim.
-- **Toast:** `.rc-toast` (opaque `surface-2` with a 1px theme border, elevation shadow, and `rounded-xl` 20px corners),
-  content-hugging between `min-w-48` and `max-w-96`, `py-3 px-4 text-callout` (`pr-2` with an action). A 16px icon
-  aligned with the first line (info `text-accent`, success `text-success`, error
-  `text-danger`, a spinner while it has progress) pops in on entry and nudges on hover. The card includes text in `text-fg` (up to 3
-  lines), and at most one action as a prominent `Pill` (no close `×` button: click, swipe, or Escape dismisses). The card is as tall as its text. Progress is a 2px accent bar along its foot.
-  A card that names something — a thread's finish, failure, limit or a wait — puts the name on
-  one line in `text-fg` and what became of it on the next in `text-fg-muted` (`detail`, one line
-  each), the words `state/notify.ts` `NOTIFY_BODY` gives its system notification, so a long title
-  is cut short instead of wrapping around a status quoted after it.
+- **Toast:** `.rc-toast` (opaque `surface-2` with a 1px theme border, elevation shadow and
+  `rounded-xl` corners), as small as its text and at most 384px wide, `text-callout`. No icon says
+  info or success: the words do. A 6px dot with a soft halo marks what needs the user, red for an
+  error and amber for an approval or a question, and a 14px ring shows progress. Then the text
+  (4 lines, all of it while the stack is open), at most one neutral `Pill` action, and a × that is
+  always there (28px, named `Dismiss <text>`).
+  A card that names something — a thread's finish, failure, limit or a wait, or what was just
+  settled — puts the name or the verb on one line in `text-fg` and the rest on the next in
+  `text-fg-muted` (`detail`, one line each), so a long title is cut short instead of wrapping
+  around a status.
   `Toaster` shows at most three (`state/toasts.ts` enforces the queue), newest in front: at rest
-  only the front card is fully shown, the others taking its height with their text hidden and
-  peeking 6px past it, and hovering or focusing the stack fans them out 8px apart, away from the
-  panel edge. On desktop `Toaster` anchors inside the main panel so `top-center` stays centered
-  over the workspace and `bottom-left` clears the sidebar's footer. Settings › Appearance › Toast
-  position puts the stack 16px in from the bottom-right corner, the bottom-left, the top-right or
-  the top center (the default, 56px down, 8px under the header); at the top it stacks and enters
-  downward. No timer line: a card's clock is not drawn. A card replaced in place from spinner to
-  check settles onto the check. The same message again refreshes its card and restarts its time
-  instead of stacking; past three, the oldest is dropped.
-  Info and success leave after 2.5s, errors after 5s. The pointer or focus on
-  the stack, a drag, and a window in the background stop every clock, which
-  resumes with what was left. A click opens a linked thread or dismisses the card. ×, Escape (after a
-  draft or an open overlay has taken it), or a drag toward the card's edge (left
-  in the bottom-left corner, right elsewhere) past 48px or a quick flick that way
-  dismisses; the card slides that way only, rubber-bands any other way, snaps back in 160ms, and never selects text. Use a
-  toast for what is not tied to a message (copied, engine events, errors of an
-  action), not to repeat what the screen already shows (no pin, archive,
-  theme, harness-switch or steering notice); an error about a thread's turn
-  stays an error card over the composer. No banners.
+  the others peek 5px past the front card with their text hidden, and hovering or focusing the
+  stack opens it, 6px apart. When a fourth arrives, a passing notice goes before an error, an
+  action or a request, and a running step goes last. The same message again refreshes its card.
+  Settings › Appearance › Toast position puts the stack 16px in from the bottom-right corner (the
+  default) or the bottom-left, or 56px down at the top right or top center. Beside the composer a
+  card wraps to the space there instead of moving above it.
+  Drag or two-finger swipe a card towards its edge (up at the top center) to throw it away: about
+  a third of its width, or a flick. A click on a card opens what it names, or dismisses a plain
+  notice; a card with a button waits for the button. Escape dismisses the front card once a draft
+  or an open overlay has taken it. Dismissing with the keyboard moves focus to the next card's ×,
+  then the composer. The pointer or focus on the stack, a drag, and a window in the background
+  stop every clock.
+  Use a toast for what the user cannot see: a failure, a request, an undo, the end of work
+  elsewhere. Not for what the screen already shows (no pin, archive, theme, harness-switch or
+  steering notice, none for a copy button that turns to a check, none for a thread whose sidebar
+  row is in view, none for a server that came back by itself). Threads that finish share one
+  card. An error about a thread's turn stays an error card over the composer. No banners.
 - **Title row** — The sidebar shows Search, Settings and the sidebar toggle
   on one line (48px on macOS, 36px elsewhere). On macOS the row starts 8px down
   to align with the main header and leaves room for the traffic lights.

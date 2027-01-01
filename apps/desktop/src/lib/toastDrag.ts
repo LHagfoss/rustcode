@@ -1,44 +1,77 @@
-/** How far a drag must travel to dismiss the toast. */
-export const TOAST_DISMISS_PX = 48;
-/** A flick faster than this, in px/ms over the whole drag, dismisses short of 48px. */
-export const TOAST_FLICK_SPEED = 0.5;
-/** ...but only once it has gone this far, so a fast twitch is not a dismissal. */
-export const TOAST_FLICK_PX = 12;
+/** The side a toast leaves by: the window edge nearest its corner. */
+export type ToastEdge = "left" | "right" | "top";
+
 /** Less travel than this, end to end, is a click on the card rather than a drag. */
 export const TOAST_CLICK_PX = 10;
-export const TOAST_DRAG_MS = 200;
-/** The farthest a left pull can carry the card: it resists more the farther it goes. */
-export const TOAST_PULL_MAX = 120;
-/** Pulled this far, the toast tears off and leaves without waiting for the release. */
-export const TOAST_TEAR_PX = 160;
-/** A pull to the right only gives this much, then springs back. */
-export const TOAST_RIGHT_GIVE = 16;
+/** How far a release is carried on by its own speed when deciding whether the card leaves. */
+export const TOAST_CARRY_MS = 140;
+/** The card leaves once its carried distance passes this share of its size, within these bounds. */
+export const TOAST_LEAVE_SHARE = 0.36;
+export const TOAST_LEAVE_MIN = 28;
+export const TOAST_LEAVE_MAX = 96;
+/** Moving back this fast at the release, in px/ms, keeps the card however far out it is. */
+export const TOAST_RETURN_SPEED = 0.1;
+/** A pull away from the edge only gives this much. */
+export const TOAST_GIVE = 14;
+/** The release speed is read from the last stretch of the drag. */
+export const TOAST_SPEED_WINDOW_MS = 80;
 
-/** Where the card sits for a pull of `pull` px: elastic, never past its limit either way. */
-export function stretch(pull: number): number {
-  if (pull < 0) return -TOAST_PULL_MAX * (1 - Math.exp(pull / TOAST_PULL_MAX));
-  return TOAST_RIGHT_GIVE * (1 - Math.exp(-pull / TOAST_RIGHT_GIVE));
+export function toastEdge(position: string): ToastEdge {
+  return position.endsWith("left") ? "left" : position.endsWith("right") ? "right" : "top";
 }
 
-/** The pull that puts the card at `offset`, so a press mid-spring-back picks up where it is. */
-export function unstretch(offset: number): number {
-  if (offset < 0) return TOAST_PULL_MAX * Math.log(1 + Math.max(offset, 1 - TOAST_PULL_MAX) / TOAST_PULL_MAX);
-  return -TOAST_RIGHT_GIVE * Math.log(1 - Math.min(offset, TOAST_RIGHT_GIVE - 1) / TOAST_RIGHT_GIVE);
+/** How far a movement goes towards the edge; negative is away from it. */
+export function towardsEdge(edge: ToastEdge, dx: number, dy: number): number {
+  return edge === "right" ? dx : edge === "left" ? -dx : -dy;
 }
 
-export function dragState(pull: number, ms = Number.POSITIVE_INFINITY) {
-  const away = Math.max(0, -pull);
-  const flick = away >= TOAST_FLICK_PX && away / Math.max(ms, 1) > TOAST_FLICK_SPEED;
-  const tornOff = away >= TOAST_TEAR_PX;
-  return { dx: stretch(pull), away, dismiss: away > TOAST_DISMISS_PX || flick || tornOff, tornOff };
+/** The CSS `translate` that puts a card `out` px towards its edge. */
+export function edgeTranslate(edge: ToastEdge, out: number): string {
+  return edge === "right" ? `${out}px 0px` : edge === "left" ? `${-out}px 0px` : `0px ${-out}px`;
 }
 
-/** Opacity while dragging: it fades as it is pulled, to 0.2 where it tears off. */
-export function dragOpacity(away: number): number {
-  return Math.max(0.2, 1 - (0.8 * away) / TOAST_TEAR_PX);
+/** Where the card sits for a pull: under the pointer towards the edge, rubber-banded away from it. */
+export function follow(pull: number): number {
+  return pull >= 0 ? pull : -TOAST_GIVE * (1 - Math.exp(pull / TOAST_GIVE));
 }
 
-/** A press and release this close together is a click on the card: it dismisses. */
+/** The pull that puts the card at `out`, so a press mid spring-back picks it up where it is. */
+export function unfollow(out: number): number {
+  return out >= 0 ? out : TOAST_GIVE * Math.log(1 + Math.max(out, 1 - TOAST_GIVE) / TOAST_GIVE);
+}
+
+export interface PullSample {
+  at: number;
+  pull: number;
+}
+
+/** The speed towards the edge, in px/ms, over the last stretch before `now`. */
+export function releaseSpeed(samples: readonly PullSample[], now: number): number {
+  const recent = samples.filter((sample) => now - sample.at <= TOAST_SPEED_WINDOW_MS);
+  const first = recent[0];
+  const last = recent[recent.length - 1];
+  if (!first || !last || last === first) return 0;
+  return (last.pull - first.pull) / Math.max(1, now - first.at);
+}
+
+/** Whether a release lets the card go: where its speed would carry it, unless it was coming back. */
+export function leaves(pull: number, speed: number, size: number): boolean {
+  if (pull <= 0 || speed < -TOAST_RETURN_SPEED) return false;
+  const enough = Math.min(TOAST_LEAVE_MAX, Math.max(TOAST_LEAVE_MIN, size * TOAST_LEAVE_SHARE));
+  return pull + speed * TOAST_CARRY_MS > enough;
+}
+
+/** How long the rest of the way out takes, so the card keeps the speed it was let go at. */
+export function throwMs(distance: number, speed: number): number {
+  return Math.round(Math.min(220, Math.max(120, distance / Math.max(speed, 0.1))));
+}
+
+/** The card thins out as it goes, without ever vanishing under the pointer. */
+export function dragOpacity(pull: number, size: number): number {
+  return 1 - 0.6 * Math.min(1, Math.max(0, pull) / Math.max(1, size));
+}
+
+/** A press and release this close together is a click on the card. */
 export function isClick(dx: number, dy: number): boolean {
   return Math.hypot(dx, dy) < TOAST_CLICK_PX;
 }

@@ -176,8 +176,8 @@ export function dismissInbox(items: readonly InboxItem[]): void {
   const next = dismissRows(get().inboxDismissed, items);
   set({ inboxDismissed: next });
   store(STORAGE.inboxDismissed, JSON.stringify(next));
-  const title = items.length === 1 ? items[0]!.title : "";
-  toast(items.length === 1 ? `Dismissed "${title}"` : `Dismissed ${items.length} items`, "info", {
+  toast(items.length === 1 ? "Dismissed" : `Dismissed ${items.length} items`, "info", {
+    detail: items.length === 1 ? items[0]!.title : undefined,
     id: items.length === 1 ? `inbox-dismiss:${keys[0]}` : "inbox-dismiss",
     action: { label: "Undo", run: () => restoreInbox(keys) },
   });

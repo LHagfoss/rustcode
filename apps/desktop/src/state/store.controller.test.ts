@@ -123,6 +123,7 @@ import {
 } from "./store";
 import { DelayedRemoteStatusTransport, selected, setStaleSteer, testStorage, until } from "./store.testkit";
 import { emptyThread, isLoaded, isRunning, turnCompletion } from "./thread";
+import type { Toast } from "./toasts";
 
 beforeEach(() => resetForTests());
 
@@ -216,7 +217,11 @@ describe("engine controller with the mock engine", () => {
     }
   });
 
-  test("a crash shows the error, the shell's restart says the server restarted (issue 3911)", async () => {
+  test("a crash shows the error, and the shell's restart takes it away (issue 3911)", async () => {
+    let crash: Toast | undefined;
+    const stop = useApp.subscribe((s) => {
+      crash ??= s.toasts.find((t) => t.id === "engine");
+    });
     await connect(new MockTransport({ delayMs: 0, crashAfterMs: 30 }));
     await until(() => sessionsListed(useApp.getState().engine));
     expect(useApp.getState().engine).toEqual({ phase: "ready", sessions: "listed", restarted: false });
@@ -225,10 +230,12 @@ describe("engine controller with the mock engine", () => {
       const engine = useApp.getState().engine;
       return engine.phase === "ready" && engine.restarted;
     });
-    expect(useApp.getState().toasts.find((t) => t.id === "engine")?.text).toBe("The server restarted");
+    stop();
+    expect(crash).toMatchObject({ tone: "error", action: { label: "Restart" } });
+    expect(useApp.getState().toasts.filter((t) => t.id === "engine" && !t.leaving)).toEqual([]);
   });
 
-  test("Restart reads as a restart and ends in the server restarted (issue 3911)", async () => {
+  test("Restart reads as a restart and ends without a toast (issue 3911)", async () => {
     const { restartEngine } = await import("./store");
     await connect(new MockTransport({ delayMs: 0 }));
     await until(() => sessionsListed(useApp.getState().engine));
@@ -237,7 +244,7 @@ describe("engine controller with the mock engine", () => {
     await restarting;
     await until(() => sessionsListed(useApp.getState().engine));
     expect(useApp.getState().engine).toEqual({ phase: "ready", sessions: "listed", restarted: true });
-    expect(useApp.getState().toasts.find((t) => t.id === "engine")?.text).toBe("The server restarted");
+    expect(useApp.getState().toasts.filter((t) => t.id === "engine" && !t.leaving)).toEqual([]);
   });
 
   test("connects, lists threads and replays one", async () => {
@@ -1976,11 +1983,11 @@ describe("engine controller with the mock engine", () => {
     expect(unsettleToasts()).toEqual([]);
     expect(selected()!.queue).toEqual([]);
 
-    // The explicit Unsettle action is the user asking, so it still says so.
+    // The explicit Unsettle action moves the row back, which says it.
     await settledAgain();
     unsettleThreads([id]);
     expect(active()).toEqual([undefined, "idle"]);
-    expect(useApp.getState().toasts.at(-1)).toMatchObject({ text: "Unsettled", tone: "info" });
+    expect(unsettleToasts()).toEqual([]);
 
     await cancel();
     await done;
@@ -2002,8 +2009,7 @@ describe("engine controller with the mock engine", () => {
     expect(statusOf(s, a!.id)).toBe("review");
     expect(statusOf(s, b!.id)).toBe("idle");
     expect(statusOf(s, c!.id)).toBe("idle");
-    expect(s.toasts.at(-1)?.text).toBe("Unsettled 2 threads");
-    expect(s.toasts.at(-1)?.tone).toBe("info");
+    expect(s.toasts.filter((t) => t.text.startsWith("Unsettled"))).toEqual([]);
 
     // The single-thread route moves a settled thread back to idle as well.
     await setThreadStatus(b!.id, "done");
@@ -2246,7 +2252,11 @@ describe("engine controller with the mock engine", () => {
     expect(useApp.getState().panel).toBe("changes");
 
     const saving = settleThread(a!.id);
-    expect(useApp.getState().toasts.at(-1)?.detail).toBe("Saving…");
+    expect(useApp.getState().toasts.at(-1)).toMatchObject({
+      text: "Settled",
+      detail: a!.title,
+      persist: false,
+    });
     expect(useApp.getState().selectedId).toBeNull();
     await saving;
     let s = useApp.getState();

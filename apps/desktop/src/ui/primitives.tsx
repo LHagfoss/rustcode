@@ -899,11 +899,20 @@ export function Segments<T extends string>({
   );
 }
 
-/** Copies to the clipboard and says so in a toast; a failure says that instead. */
-export function copyText(text: string): Promise<void> {
+/**
+ * Copies to the clipboard and says so in a toast; a failure says that instead. A control that
+ * shows its own check where the user pressed passes `inPlace`, and only a failure has a toast.
+ */
+export function copyText(text: string, { inPlace = false } = {}): Promise<boolean> {
   return navigator.clipboard.writeText(text).then(
-    () => void toast("Copied", "success"),
-    (error) => void toast(`Could not copy: ${errorText(error)}`, "error"),
+    () => {
+      if (!inPlace) toast("Copied", "success");
+      return true;
+    },
+    (error) => {
+      toast(`Could not copy: ${errorText(error)}`, "error");
+      return false;
+    },
   );
 }
 

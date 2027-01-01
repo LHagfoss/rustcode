@@ -1,299 +1,48 @@
-// Up to three toasts, newest in front (state/toasts.ts keeps the queue), on the composer's surface in
-// the position Settings › Appearance › Toast position picks (top center by default). A dot says the
-// tone. At rest the cards behind the front one take its height and
-// hide their text, so only their edges peek past it. Info and success leave after 2.5 s, errors
-// after 5 s. The pointer or focus on the stack, a drag, or the window in the background stops the
-// clock. A click opens a linked thread. Escape or an elastic left pull past 48px (or a flick) dismisses; at 160px the
-// pull tears the card off before the release. A drag never selects text anywhere.
+/**
+ * Up to three notices (state/toasts.ts keeps the queue), newest in front, in the corner Settings ›
+ * Appearance › Toast position picks. At rest the ones behind peek past the front card; the pointer
+ * or the keyboard on the stack opens it. ui/ToastCard.tsx draws and moves one card.
+ */
 
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
+import { composerField } from "../lib/composerField";
 import { isImeEvent } from "../lib/ime";
 import { observeSize } from "../lib/resize";
-import {
-  dragOpacity,
-  dragState,
-  holdSelection,
-  isClick,
-  startsDrag,
-  TOAST_DRAG_MS,
-  unstretch,
-} from "../lib/toastDrag";
-import { dismissToast, expireToasts, setToastsPaused, type Toast, useApp } from "../state/store";
+import { toastEdge } from "../lib/toastDrag";
+import { dismissToast, expireToasts, setToastsPaused, useApp } from "../state/store";
 import { toastFromTop, toastPlacement, useToastPosition } from "../state/toastPosition";
-import { nextExpiry, TOAST_EXIT_MS } from "../state/toasts";
+import { nextExpiry } from "../state/toasts";
 import { PANEL_SHEET_AT } from "../state/viewActions";
-import { Check, CircleAlert, Info } from "./icons";
 import { Bell } from "./iconsExtra";
-import { cx, Pill, Spinner } from "./primitives";
+import { cx } from "./primitives";
+import { ToastCard } from "./ToastCard";
 
 /** How far the cards behind the front one peek past its edge, and how much smaller each is. */
-const TOAST_PEEK = 6;
-const TOAST_SHRINK = 0.04;
+const TOAST_PEEK = 5;
+const TOAST_SHRINK = 0.05;
 /** The hover area reaches this far past the stack, so brushing its edge does not fold it. */
 const TOAST_HOVER_SLOP = 12;
-/** The 8px between fanned-out cards. */
-const TOAST_GAP = 8;
-/** A quiet settle on the check after a spinner finishes. */
-const TOAST_SETTLE_MS = 320;
+const TOAST_GAP = 6;
+/** The widest a card gets with the window to itself. */
+const TOAST_MAX_WIDTH = 384;
+/** Beside the composer, a card wraps to the space there when it has at least this much. */
+const TOAST_BESIDE_WIDTH = 200;
+const TOAST_CLEARANCE = 16;
 
 /** A popover, menu or dialog over the toast takes Escape and the click first. */
 function aboveToasts(): boolean {
   return !!document.querySelector(
     '[data-radix-popper-content-wrapper]:not(:has([role="tooltip"])), [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
-  );
-}
-
-interface DragSession {
-  pointerId: number;
-  x: number;
-  y: number;
-  /** When the press began, for a flick. */
-  at: number;
-  /** The pull the card already had when pressed (mid spring-back), in pointer px. */
-  pull: number;
-  moved: boolean;
-  /** Puts the document back; safe to call twice. */
-  release: () => void;
-}
-
-function ToastCard({
-  toast,
-  height,
-  compact,
-  fromTop,
-  onDrag,
-}: {
-  toast: Toast;
-  /** Its drawn height, so a change animates: its own, or the front card's while compact. */
-  height?: number;
-  /** A card behind the front one at rest: its text is hidden. */
-  compact: boolean;
-  /** Anchored at the top: it drops in from above. */
-  fromTop: boolean;
-  onDrag: (dragging: boolean) => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const drag = useRef<DragSession | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const [flung, setFlung] = useState(false);
-
-  // Whatever ends the drag, the document gets its selection back: pointerup,
-  // pointercancel, a lost capture, the window blurring, or this card leaving.
-  const end = useCallback(
-    (flyOut: boolean) => {
-      const session = drag.current;
-      const el = ref.current;
-      drag.current = null;
-      session?.release();
-      setDragging(false);
-      onDrag(false);
-      if (session && el?.hasPointerCapture(session.pointerId)) {
-        el.releasePointerCapture(session.pointerId);
-      }
-      if (flyOut && session && el) {
-        el.style.transition = `translate ${TOAST_EXIT_MS}ms var(--ease-snappy), opacity ${TOAST_EXIT_MS}ms var(--ease-snappy)`;
-        el.style.translate = `${(Number.parseFloat(el.style.translate) || 0) - 64}px`;
-        el.style.opacity = "0";
-        setFlung(true);
-        dismissToast(toast.id);
-        return;
-      }
-      if (el) {
-        el.style.transition = `translate ${TOAST_DRAG_MS}ms var(--ease-snappy), opacity ${TOAST_DRAG_MS}ms var(--ease-snappy), height 220ms var(--ease-snappy)`;
-        el.style.translate = "";
-        el.style.opacity = "";
-      }
-    },
-    [onDrag, toast.id],
-  );
-  useEffect(() => () => end(false), [end]);
-
-  useEffect(() => {
-    if (!dragging) return;
-    const blur = () => end(false);
-    window.addEventListener("blur", blur);
-    return () => window.removeEventListener("blur", blur);
-  }, [dragging, end]);
-
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || drag.current || toast.leaving || !startsDrag(e.target as HTMLElement)) return;
-    // No native drag and no text selection, even where the platform would
-    // start one despite the document's `user-select: none`.
-    e.preventDefault();
-    window.getSelection()?.removeAllRanges();
-    const el = e.currentTarget;
-    const style = getComputedStyle(el);
-    const offset = Number.parseFloat(style.translate) || 0;
-    const opacity = style.opacity;
-    el.style.transition = "none";
-    el.style.translate = `${offset}px`;
-    el.style.opacity = opacity;
-    el.setPointerCapture(e.pointerId);
-    drag.current = {
-      pointerId: e.pointerId,
-      x: e.clientX,
-      y: e.clientY,
-      at: e.timeStamp,
-      pull: unstretch(offset),
-      moved: false,
-      release: holdSelection(document),
-    };
-    setDragging(true);
-    onDrag(true);
-  };
-
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const session = drag.current;
-    const el = ref.current;
-    if (!session || !el || session.pointerId !== e.pointerId) return;
-    const dx = e.clientX - session.x;
-    session.moved ||= !isClick(dx, e.clientY - session.y);
-    const state = dragState(dx + session.pull);
-    if (state.tornOff) {
-      end(true);
-      return;
-    }
-    el.style.translate = `${state.dx}px`;
-    el.style.opacity = String(dragOpacity(state.away));
-  };
-
-  const activateCard = () => {
-    if (toast.action?.openOnClick) toast.action.run();
-    dismissToast(toast.id);
-  };
-
-  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const session = drag.current;
-    if (!session || session.pointerId !== e.pointerId) return;
-    const dx = e.clientX - session.x;
-    const dy = e.clientY - session.y;
-    if (!session.moved && isClick(dx, dy)) {
-      end(false);
-      activateCard();
-      return;
-    }
-    end(dragState(dx + session.pull, e.timeStamp - session.at).dismiss);
-  };
-
-  const onPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointerId === e.pointerId) end(false);
-  };
-  const onLostPointerCapture = () => {
-    if (drag.current) end(false);
-  };
-
-  const error = toast.tone === "error";
-  // A promise-style toast (the engine's start) is replaced in place by its success; the spinner
-  // it had settles into the green dot instead of swapping between two unrelated marks.
-  const spinning = toast.progress !== undefined && !error;
-  const wasSpinning = useRef(spinning);
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    const before = wasSpinning.current;
-    wasSpinning.current = spinning;
-    if (!before || spinning || toast.tone !== "success") return;
-    setSettled(true);
-    const timer = setTimeout(() => setSettled(false), TOAST_SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [spinning, toast.tone]);
-  const edge = fromTop ? "-top" : "";
-  const motion = toast.leaving ? (flung ? "" : `rc-toast-out${edge}`) : `rc-toast-in${edge}`;
-  return (
-    <div
-      ref={ref}
-      role={error ? "alert" : "status"}
-      data-toast={toast.id}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerCancel}
-      onLostPointerCapture={onLostPointerCapture}
-      style={{ height }}
-      className={cx(
-        "rc-toast rc-toast-card pointer-events-auto relative w-full cursor-pointer touch-none text-callout select-none active:cursor-grabbing",
-        motion,
-      )}
-    >
-      <div
-        data-toast-body
-        aria-hidden={compact || undefined}
-        className={cx(
-          "flex items-center gap-3 py-3 pl-4 transition-opacity duration-150 ease-out",
-          toast.action && !toast.action.openOnClick ? "pr-2" : "pr-4",
-          compact && "opacity-0",
-        )}
-      >
-        {toast.action?.openOnClick && (
-          <button
-            type="button"
-            aria-label={`${toast.action.label} ${toast.text}`}
-            tabIndex={compact ? -1 : undefined}
-            className="pointer-events-none absolute inset-0 rounded-xl focus-visible:ring-inset"
-            onClick={activateCard}
-          />
-        )}
-        <div className="flex min-w-0 flex-1 items-start gap-2 leading-snug">
-          <span
-            className={cx(
-              "rc-dot-in flex h-[1lh] w-4 shrink-0 items-center justify-center transition-transform duration-150",
-              spinning
-                ? "text-fg-muted"
-                : error
-                  ? "text-danger"
-                  : toast.tone === "success"
-                    ? "text-success"
-                    : "text-accent",
-            )}
-            data-toast-tone={toast.tone}
-          >
-            {spinning ? (
-              <Spinner size={14} />
-            ) : error ? (
-              <CircleAlert size={16} />
-            ) : toast.tone === "success" ? (
-              <Check size={16} className={cx(settled && "rc-dot-in")} />
-            ) : (
-              <Info size={16} />
-            )}
-          </span>
-          {toast.detail ? (
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-fg leading-snug">{toast.text}</p>
-              <p className="truncate text-sub text-fg-muted leading-snug">{toast.detail}</p>
-            </div>
-          ) : (
-            <p className="line-clamp-3 min-w-0 flex-1 font-medium text-fg leading-snug">{toast.text}</p>
-          )}
-        </div>
-        {toast.action && !toast.action.openOnClick && <ToastActionButton toast={toast} compact={compact} />}
-      </div>
-      {toast.persist && toast.progress !== undefined && (
-        <span className="absolute inset-x-0 bottom-0 h-0.5 bg-fill" aria-hidden>
-          <span
-            className="block h-full bg-accent transition-[width] duration-300 ease-snappy"
-            style={{ width: `${Math.round(Math.min(1, Math.max(0, toast.progress)) * 100)}%` }}
-          />
-        </span>
-      )}
-    </div>
-  );
-}
-
-function ToastActionButton({ toast, compact }: { toast: Toast; compact: boolean }) {
-  const action = toast.action;
-  if (!action) return null;
-  return (
-    <Pill
-      prominent
-      tabIndex={compact ? -1 : undefined}
-      onClick={() => {
-        action.run();
-        dismissToast(toast.id);
-      }}
-    >
-      {action.label}
-    </Pill>
   );
 }
 
@@ -320,7 +69,7 @@ export function Toaster({
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
-  const overlay = contained && !mobile && narrow;
+  const overlay = contained && !mobile && (narrow || reserveChat);
   const queued = useApp((s) => s.toasts);
   const toasts = coveredToastIds ? queued.filter((toast) => !coveredToastIds.has(toast.id)) : queued;
   const [preference] = useToastPosition();
@@ -338,38 +87,103 @@ export function Toaster({
   const connection = useRef<HTMLDivElement>(null);
   const inboxButton = useRef<HTMLButtonElement>(null);
   const inboxId = useId();
+  const [besideComposer, setBesideComposer] = useState(false);
+  const [beside, setBeside] = useState<number | null>(null);
   const [room, setRoom] = useState(Infinity);
   const [connectionHeight, setConnectionHeight] = useState(0);
   const [inboxOpen, setInboxOpen] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const request = connection.current;
     if (!plane || !request) return;
+    const cards = request.parentElement;
+    const stack = document.querySelector(".rc-chat-column .rc-lane-stack");
     const measure = () => {
+      if (cards && stack) {
+        const notice = cards.getBoundingClientRect();
+        const lane = stack.getBoundingClientRect();
+        setBesideComposer(
+          position === "bottom-left"
+            ? notice.right + TOAST_CLEARANCE <= lane.left
+            : notice.left >= lane.right + TOAST_CLEARANCE,
+        );
+        const space =
+          (position === "bottom-left" ? lane.left - notice.left : notice.right - lane.right) -
+          TOAST_CLEARANCE;
+        setBeside(position.startsWith("bottom") && space >= TOAST_BESIDE_WIDTH ? Math.floor(space) : null);
+      } else {
+        setBesideComposer(false);
+        setBeside(null);
+      }
       setRoom(plane.clientHeight);
       setConnectionHeight(request.offsetHeight);
     };
     measure();
+    const stopCards = cards && observeSize(cards, measure);
+    const stopStack = stack && observeSize(stack, measure);
+    stack?.addEventListener("transitionend", measure);
     const stopPlane = observeSize(plane, measure);
     const stopConnection = observeSize(request, measure);
     return () => {
+      stopCards?.();
+      stopStack?.();
+      stack?.removeEventListener("transitionend", measure);
       stopPlane();
       stopConnection();
     };
-  }, [plane]);
-  // The stack holds only the front card in flow; the cards behind it are absolute and need the
-  // front card's height, and their own, to fan out below it without overlapping.
+  }, [plane, position]);
+  // Every card shares one grid cell, so its place in the open stack comes from the measured heights.
   const [heights, setHeights] = useState<Record<string, number>>({});
   const measure = useCallback((id: string, height: number) => {
     setHeights((prev) => (prev[id] === height ? prev : { ...prev, [id]: height }));
   }, []);
 
+  // A card on its way out no longer holds a place: the rest close up while it leaves.
   let stack = 0;
-  const offsets = toasts.map((toast) => {
-    const at = stack;
-    stack += (heights[toast.id] ?? 0) + TOAST_GAP;
-    return at;
+  let live = 0;
+  const places = toasts.map((toast) => {
+    const place = { rank: live, offset: stack };
+    if (!toast.leaving) {
+      live++;
+      stack += (heights[toast.id] ?? 0) + TOAST_GAP;
+    }
+    return place;
   });
-  const stackHeight = toasts.length ? stack - TOAST_GAP : 0;
+  const front = toasts.find((toast) => !toast.leaving) ?? toasts[0];
+  const frontHeight = heights[front?.id ?? ""] ?? 0;
+  const stackHeight = live ? stack - TOAST_GAP : 0;
+
+  // The stack keeps its widest until it empties, so a card leaving never narrows the ones that stay
+  // and every × holds its place under a pointer that clears them one by one.
+  const maxWidth = Math.min(beside ?? TOAST_MAX_WIDTH, TOAST_MAX_WIDTH);
+  const [widest, setWidest] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when a card comes, goes or changes
+  useLayoutEffect(() => {
+    const width = section.current?.offsetWidth ?? 0;
+    setWidest((prev) => (width ? Math.max(prev, width) : 0));
+  }, [toasts, maxWidth]);
+
+  const passFocus = useCallback((id: string) => {
+    const live = new Set(
+      useApp
+        .getState()
+        .toasts.filter((toast) => !toast.leaving)
+        .map((toast) => toast.id),
+    );
+    const idOf = (button: HTMLElement) => button.closest("[data-toast]")?.getAttribute("data-toast") ?? "";
+    const buttons = [
+      ...(section.current?.querySelectorAll<HTMLElement>("[data-toast-dismiss]") ?? []),
+    ].filter((button) => live.has(idOf(button)));
+    const at = buttons.findIndex((button) => idOf(button) === id);
+    const next = buttons[at + 1] ?? buttons[at - 1];
+    (next ?? composerField())?.focus();
+  }, []);
+  const dismiss = useCallback(
+    (id: string, keyboard: boolean) => {
+      if (keyboard) passFocus(id);
+      dismissToast(id);
+    },
+    [passFocus],
+  );
 
   const inbox = reserveChat ? document.getElementById("chat-notification-inbox") : null;
   const noticesHeight = stackHeight + connectionHeight + (toasts.length && connectionHeight ? TOAST_GAP : 0);
@@ -436,17 +250,17 @@ export function Toaster({
       const front = useApp.getState().toasts.find((t) => !t.leaving && !coveredToastIds?.has(t.id));
       if (!front) return;
       e.preventDefault();
-      dismissToast(front.id);
+      dismiss(front.id, !!section.current?.contains(document.activeElement));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [coveredToastIds]);
+  }, [coveredToastIds, dismiss]);
 
   const aboveComposer = "max(var(--rc-chat-notice-bottom, 16px), var(--rc-chat-drawer-bottom, 0px))";
   const placement = compact
     ? {
         ...style,
-        top: fromTop ? 0 : "calc(3.5rem - var(--rc-chat-notice-below, 3.5rem))",
+        top: fromTop || besideComposer ? 0 : "calc(3.5rem - var(--rc-chat-notice-below, 3.5rem))",
         bottom: undefined,
         maxHeight: "max(100%, 5rem)",
       }
@@ -466,7 +280,11 @@ export function Toaster({
         compact ? "pointer-events-auto overflow-y-auto overscroll-contain" : "pointer-events-none",
         compact && !inboxOpen && "invisible",
         fromTop || compact ? "flex-col" : "flex-col-reverse",
-        position === "top-center" ? "items-center" : position.endsWith("left") ? "items-start" : "items-end",
+        position === "top-center"
+          ? "w-max items-center"
+          : position.endsWith("left")
+            ? "items-start"
+            : "items-end",
       )}
       style={placement}
     >
@@ -478,15 +296,16 @@ export function Toaster({
           ref={section}
           aria-label="Notifications"
           data-position={position}
-          className="relative w-fit min-w-48 max-w-96 shrink-0"
+          className="relative w-fit shrink-0"
+          style={{ maxWidth, minWidth: Math.min(widest, maxWidth) }}
           onPointerEnter={() => setHovering(true)}
           onPointerLeave={() => setHovering(false)}
-          onFocus={() => setFocused(true)}
+          onFocus={(e) => setFocused(e.target.matches(":focus-visible"))}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
           }}
         >
-          <div className={cx("relative w-full", compact && "flex flex-col gap-2")}>
+          <div className={cx("relative w-full", compact ? "flex flex-col gap-2" : "grid")}>
             {/* Covers the fan plus a margin, so the stack does not fold on the way up to a card
             behind it or when the pointer brushes past its edge. */}
             {expanded && !compact && stackHeight > 0 && (
@@ -507,26 +326,28 @@ export function Toaster({
                 id={toast.id}
                 onHeight={measure}
                 className={cx(
-                  compact || index === 0
-                    ? "relative"
-                    : cx("absolute inset-x-0", fromTop ? "top-0" : "bottom-0"),
-                  fromTop ? "origin-top" : "origin-bottom",
+                  "min-w-0",
+                  !compact && cx("col-start-1 row-start-1", fromTop ? "self-start" : "self-end"),
                 )}
                 style={{
                   zIndex: toasts.length - index,
+                  transformOrigin: fromTop ? "top" : "bottom",
                   transform: compact
                     ? undefined
                     : expanded
-                      ? `translateY(${away * (offsets[index] ?? 0)}px) scale(1)`
-                      : `translateY(${away * index * TOAST_PEEK}px) scale(${Math.max(0.9, 1 - index * TOAST_SHRINK)})`,
+                      ? `translateY(${away * places[index]!.offset}px) scale(1)`
+                      : `translateY(${away * places[index]!.rank * (TOAST_PEEK + frontHeight * TOAST_SHRINK)}px) scale(${1 - places[index]!.rank * TOAST_SHRINK})`,
                 }}
               >
                 <ToastCard
                   toast={toast}
                   fromTop={fromTop}
-                  compact={!expanded && index > 0}
-                  height={heights[(expanded ? toast.id : toasts[0]?.id) ?? ""]}
+                  edge={toastEdge(position)}
+                  folded={!expanded && places[index]!.rank > 0}
+                  expanded={expanded}
+                  height={expanded || toast.leaving ? heights[toast.id] : frontHeight || undefined}
                   onDrag={setDragging}
+                  onDismiss={dismiss}
                 />
               </ToastSlot>
             ))}
@@ -563,8 +384,12 @@ export function Toaster({
           overlay ? "fixed" : "absolute",
         )}
         style={{
-          top: fromTop ? undefined : "var(--rc-chat-notice-below, 3.5rem)",
-          bottom: fromTop ? aboveComposer : `var(--rc-chat-notice-foot, ${aboveComposer})`,
+          top: fromTop || besideComposer ? undefined : "var(--rc-chat-notice-below, 3.5rem)",
+          bottom: besideComposer
+            ? "max(16px, var(--rc-chat-drawer-bottom, 0px))"
+            : fromTop
+              ? aboveComposer
+              : `var(--rc-chat-notice-foot, ${aboveComposer})`,
         }}
       >
         {cards}

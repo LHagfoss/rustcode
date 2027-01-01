@@ -628,8 +628,7 @@ setStopSink(noteDiagnostic);
 /**
  * The engine's state as one toast (docs/design.md, Loading): nothing while it
  * starts fast, "Starting engine…" with progress once it takes over 2 s, an
- * error with Restart when it stops or crashes, and a short note when it comes
- * back on its own after a crash.
+ * error with Restart when it stops or crashes, gone again once it is back.
  */
 const ENGINE_TOAST = "engine";
 const ENGINE_SLOW_MS = 2000;
@@ -645,15 +644,14 @@ function engineEvent(event: EngineEvent) {
   set((s) => engineAfter(s, event));
 }
 
-/** The engine toast follows the engine's phase; `prev` is absent for the first read. */
-function onEngineChange(engine: EngineState, prev?: EngineState) {
+/** The engine toast follows the engine's phase. */
+function onEngineChange(engine: EngineState) {
   // Settings' answers name this engine's accounts and plans: none of them may
   // show for the next one (a restart can reach a different config).
   if (engine.phase !== "ready") clearPageCache();
   clearTimeout(slowTimer);
   if (engine.phase === "ready") {
-    if (engine.restarted && prev) toast("The server restarted", "success", { id: ENGINE_TOAST });
-    else dismissToast(ENGINE_TOAST);
+    dismissToast(ENGINE_TOAST);
     return;
   }
   if (engine.phase === "closed") {
@@ -675,7 +673,7 @@ function onEngineChange(engine: EngineState, prev?: EngineState) {
 function watchEngine() {
   if (engineWatch) return;
   engineWatch = useApp.subscribe((s, prev) => {
-    if (s.engine.phase !== prev.engine.phase) onEngineChange(s.engine, prev.engine);
+    if (s.engine.phase !== prev.engine.phase) onEngineChange(s.engine);
     // A start that is already slow shows how far it has got.
     else if (s.engine.phase === "connecting" && prev.engine.phase === "connecting")
       if (s.engine.progress !== prev.engine.progress)

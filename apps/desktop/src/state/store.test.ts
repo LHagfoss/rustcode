@@ -916,7 +916,13 @@ describe("which thread endings are announced", () => {
       links: { ...emptyBook(), links },
     });
   };
-  const said = () => useApp.getState().toasts.map((t) => (t.detail ? `${t.text} · ${t.detail}` : t.text));
+  const line = (t: { text: string; detail?: string }) => (t.detail ? `${t.text} · ${t.detail}` : t.text);
+  const shown = () =>
+    useApp
+      .getState()
+      .toasts.filter((t) => !t.leaving)
+      .map(line);
+  const said = () => useApp.getState().toasts.map(line);
 
   test("background activity updates a thread row before its transcript loads", async () => {
     const { onSessionActivity } = await import("./store");
@@ -937,7 +943,7 @@ describe("which thread endings are announced", () => {
     // The commands finish, the thread wakes itself, and that later turn ends with nothing left.
     useApp.setState({ threads: { a: live("a", { waiting: undefined }) } });
     announceFinished("a");
-    expect(said()).toEqual(["A thread · Finished"]);
+    expect(said()).toEqual(["a · Finished"]);
     expect(useApp.getState().toasts[0]?.action?.openOnClick).toBe(true);
   });
 
@@ -947,14 +953,28 @@ describe("which thread endings are announced", () => {
     finishToast("a", "completed", { offline: true });
     finishToast("a", "completed");
     finishToast("b", "completed");
-    expect(said()).toEqual(["A thread · Finished", "A thread · Finished"]);
+    expect(shown()).toEqual(["2 threads finished · b, a"]);
     clearFinished("a");
-    expect(
-      useApp
-        .getState()
-        .toasts.filter((t) => !t.leaving)
-        .map((t) => t.id),
-    ).toEqual(["finish:b"]);
+    expect(shown()).toEqual(["b · Finished"]);
+    clearFinished("b");
+    expect(shown()).toEqual([]);
+  });
+
+  test("finished threads share a card: a click opens the newest and keeps the rest", async () => {
+    const { dismissToast, finishToast } = await import("./store");
+    await stage({ a: live("a"), b: live("b"), c: live("c") });
+    useApp.setState({
+      sessions: ["a", "b", "c"].map((id) => ({ id, cwd: "/p", title: `Thread ${id}` })),
+    });
+    for (const id of ["a", "b", "c"]) finishToast(id, "completed");
+    expect(shown()).toEqual(["3 threads finished · Thread c, Thread b, Thread a"]);
+    const card = useApp.getState().toasts[0]!;
+    dismissToast(card.id);
+    card.action!.run();
+    expect(useApp.getState().selectedId).toBe("c");
+    expect(shown()).toEqual(["2 threads finished · Thread b, Thread a"]);
+    finishToast("b", "failed");
+    expect(shown()).toEqual(["Thread b · Its turn failed", "Thread a · Finished"]);
   });
 
   test("a turn that ends while a delegate still works says nothing", async () => {
@@ -979,7 +999,7 @@ describe("which thread endings are announced", () => {
     const { finishToast } = await import("./store");
     await stage({ a: live("a") });
     finishToast("a", "completed");
-    expect(said()).toEqual(["A thread · Finished"]);
+    expect(said()).toEqual(["a · Finished"]);
     expect(useApp.getState().toasts[0]?.action?.openOnClick).toBe(true);
     finishToast("a", "failed");
     expect(said()).toContain("A thread · Its turn failed");

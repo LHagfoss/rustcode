@@ -421,10 +421,7 @@ export function requestSettle(ids: string[], clear?: () => void) {
 export async function settleThreads(ids: string[]): Promise<void> {
   const state = get();
   const before = ids.map((id) => ({ id, status: statusOf(state, id) })).filter((x) => x.status !== "done");
-  if (!before.length) {
-    toast("Already settled", "info");
-    return;
-  }
+  if (!before.length) return;
   const saving = setThreadsStatus(
     before.map((x) => x.id),
     "done",
@@ -468,23 +465,17 @@ export async function settleThreads(ids: string[]): Promise<void> {
       restore();
     },
   };
-  const text = before.length === 1 ? `Settled "${title}"` : `Settled ${before.length} threads`;
-  const pending = toast(text, "info", { persist: true, detail: "Saving…", action });
+  const text = before.length === 1 ? "Settled" : `Settled ${before.length} threads`;
+  const note = syncNote(before.map((x) => x.id)).trim();
+  const settled = toast(text, "info", {
+    id: `settled:${before.map((x) => x.id).join()}`,
+    detail: note || title || undefined,
+    action,
+  });
   const failed = await saving;
-  if (failed || undone) {
-    dismissToast(pending);
-    if (failed) restore();
-    return;
-  }
-  toast(
-    text +
-      syncNote(
-        before.map((x) => x.id),
-        ".",
-      ),
-    "info",
-    { id: pending, action },
-  );
+  if (!failed || undone) return;
+  dismissToast(settled);
+  restore();
 }
 
 /** Settles one thread, with the same Undo and the same rule about leaving the screen. */
@@ -494,8 +485,8 @@ export function settleThread(id: string): Promise<void> {
 
 /**
  * Unsettles the settled threads among `ids` (the sidebar's selection bar and
- * the selection's menu): a Review mark on the others stays Review. Quiet on
- * purpose — the toast confirms the change and offers no Undo.
+ * the selection's menu): a Review mark on the others stays Review. The row moving
+ * back says it; only a change that waits for a machine to return has a toast.
  *
  * `quiet` is for a message sent to a settled thread: it moves back to the
  * active list because the user wrote to it, not because they asked to unsettle
@@ -506,9 +497,7 @@ export function unsettleThreads(ids: string[], options: { quiet?: boolean } = {}
   const settled = ids.filter((id) => (state.statusMarks[id] ?? sessionById(state, id)?.status) === "done");
   if (!settled.length) return;
   void setThreadsStatus(settled, "idle");
-  if (options.quiet) return;
-  toast(
-    `${settled.length === 1 ? "Unsettled" : `Unsettled ${settled.length} threads`}${syncNote(settled, ".")}`,
-    "info",
-  );
+  const note = syncNote(settled, ".");
+  if (note && !options.quiet)
+    toast(`${settled.length === 1 ? "Unsettled" : `Unsettled ${settled.length} threads`}${note}`, "info");
 }

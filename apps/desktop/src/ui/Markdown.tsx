@@ -149,7 +149,7 @@ function MarkdownTable({ children }: { children: ReactNode }) {
     const table = ref.current;
     if (!table) return;
     const plain = readTable(table);
-    void copyText(kind === "csv" ? toCsv(plain) : toMarkdown(plain)).then(() => setCopied(true));
+    void copyText(kind === "csv" ? toCsv(plain) : toMarkdown(plain), { inPlace: true }).then(setCopied);
   };
   return (
     <div>

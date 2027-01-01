@@ -176,7 +176,7 @@ describe("the inbox's dismiss action", () => {
         useApp.getState().inboxDismissed,
       );
       const card = useApp.getState().toasts[0];
-      expect(card?.text).toBe('Dismissed "Fix the composer"');
+      expect(card).toMatchObject({ text: "Dismissed", detail: "Fix the composer" });
       expect(card?.action?.label).toBe("Undo");
       card?.action?.run();
       expect(useApp.getState().inboxDismissed).toEqual({});

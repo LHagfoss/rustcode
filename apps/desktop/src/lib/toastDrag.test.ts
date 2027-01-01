@@ -1,72 +1,88 @@
 import { describe, expect, test } from "bun:test";
 import {
   dragOpacity,
-  dragState,
+  edgeTranslate,
+  follow,
   holdSelection,
   isClick,
+  leaves,
+  releaseSpeed,
   type SelectionDoc,
   startsDrag,
-  stretch,
-  TOAST_DISMISS_PX,
-  TOAST_FLICK_PX,
-  TOAST_PULL_MAX,
-  TOAST_RIGHT_GIVE,
-  TOAST_TEAR_PX,
-  unstretch,
+  TOAST_GIVE,
+  TOAST_LEAVE_MAX,
+  throwMs,
+  toastEdge,
+  towardsEdge,
+  unfollow,
 } from "./toastDrag";
 
 describe("toast drag", () => {
-  test("left swipes dismiss past 48px", () => {
-    expect(dragState(-TOAST_DISMISS_PX).dismiss).toBe(false);
-    expect(dragState(-(TOAST_DISMISS_PX + 1)).dismiss).toBe(true);
-    expect(dragState(-40)).toMatchObject({ away: 40, tornOff: false });
+  test("every position leaves by its own nearest edge", () => {
+    expect(["bottom-right", "top-right", "bottom-left", "top-center"].map(toastEdge)).toEqual([
+      "right",
+      "right",
+      "left",
+      "top",
+    ]);
+    expect(towardsEdge("right", 30, 5)).toBe(30);
+    expect(towardsEdge("left", 30, 5)).toBe(-30);
+    expect(towardsEdge("top", 30, -5)).toBe(5);
+    expect(edgeTranslate("right", 20)).toBe("20px 0px");
+    expect(edgeTranslate("left", 20)).toBe("-20px 0px");
+    expect(edgeTranslate("top", 20)).toBe("0px -20px");
   });
 
-  test("the pull is elastic and never carries the card past its limit", () => {
-    expect(stretch(0)).toBe(0);
-    const near = -stretch(-20);
-    const far = -stretch(-200);
-    expect(near).toBeGreaterThan(15);
-    expect(near).toBeLessThan(20);
-    expect(far - -stretch(-180)).toBeLessThan(near / 2);
-    expect(-stretch(-100_000)).toBeLessThanOrEqual(TOAST_PULL_MAX);
+  test("the card stays under the pointer towards the edge and gives a little the other way", () => {
+    for (const pull of [0, 1, 40, 300]) expect(follow(pull)).toBe(pull);
+    expect(follow(-4)).toBeLessThan(-3);
+    expect(follow(-100_000)).toBeGreaterThanOrEqual(-TOAST_GIVE);
   });
 
-  test("a long pull tears the toast off before the release", () => {
-    expect(dragState(-(TOAST_TEAR_PX - 1))).toMatchObject({ tornOff: false, dismiss: true });
-    expect(dragState(-TOAST_TEAR_PX)).toMatchObject({ tornOff: true, dismiss: true });
-    expect(dragState(-100_000).tornOff).toBe(true);
+  test("a press mid spring-back picks the card up where it is", () => {
+    for (const pull of [90, 30, 0, -5, -20]) expect(unfollow(follow(pull))).toBeCloseTo(pull, 6);
+    expect(Number.isFinite(unfollow(-TOAST_GIVE))).toBe(true);
   });
 
-  test("a press mid spring-back resumes the pull the card shows", () => {
-    for (const pull of [-90, -30, 0, 5, 40]) expect(unstretch(stretch(pull))).toBeCloseTo(pull, 6);
-    expect(Number.isFinite(unstretch(-TOAST_PULL_MAX))).toBe(true);
-    expect(Number.isFinite(unstretch(TOAST_RIGHT_GIVE))).toBe(true);
+  test("a slow pull leaves past a third of the card, never more than 96px", () => {
+    expect(leaves(60, 0, 200)).toBe(false);
+    expect(leaves(80, 0, 200)).toBe(true);
+    expect(leaves(TOAST_LEAVE_MAX + 1, 0, 2000)).toBe(true);
+    expect(leaves(20, 0, 42)).toBe(false);
+    expect(leaves(30, 0, 42)).toBe(true);
   });
 
-  test("a fast left flick dismisses", () => {
-    expect(dragState(-30, 40).dismiss).toBe(true);
-    expect(dragState(-30, 400).dismiss).toBe(false);
-    expect(dragState(-(TOAST_FLICK_PX - 1), 5).dismiss).toBe(false);
+  test("a short flick towards the edge leaves, and away from it never does", () => {
+    expect(leaves(24, 0.8, 240)).toBe(true);
+    expect(leaves(24, 0.1, 240)).toBe(false);
+    expect(leaves(-40, 2, 240)).toBe(false);
   });
 
-  test("right swipes and flicks only give a little and never dismiss", () => {
-    expect(dragState(100)).toMatchObject({ away: 0, dismiss: false, tornOff: false });
-    expect(dragState(100).dx).toBeLessThanOrEqual(TOAST_RIGHT_GIVE);
-    expect(dragState(100_000).dx).toBeLessThanOrEqual(TOAST_RIGHT_GIVE);
-    expect(dragState(30, 40).dismiss).toBe(false);
+  test("bringing the card back before letting go keeps it", () => {
+    expect(leaves(200, -0.4, 240)).toBe(false);
   });
 
-  test("no horizontal travel leaves the toast in place", () => {
-    expect(dragState(0, 5)).toEqual({ dx: 0, away: 0, dismiss: false, tornOff: false });
-    expect(isClick(0, 60)).toBe(false);
+  test("the release speed comes from the end of the drag, and a pause resets it", () => {
+    const samples = [
+      { at: 0, pull: 0 },
+      { at: 400, pull: 10 },
+      { at: 440, pull: 50 },
+    ];
+    expect(releaseSpeed(samples, 440)).toBe(1);
+    expect(releaseSpeed(samples, 900)).toBe(0);
+    expect(releaseSpeed([], 0)).toBe(0);
   });
 
-  test("the card fades as it is pulled, to a fifth where it tears off", () => {
-    expect(dragOpacity(0)).toBe(1);
-    expect(dragOpacity(TOAST_TEAR_PX / 2)).toBeCloseTo(0.6, 6);
-    expect(dragOpacity(TOAST_TEAR_PX)).toBeCloseTo(0.2, 6);
-    expect(dragOpacity(1000)).toBe(0.2);
+  test("a thrown card keeps its speed within a short exit", () => {
+    expect(throwMs(300, 2)).toBe(150);
+    expect(throwMs(300, 0)).toBe(220);
+    expect(throwMs(20, 5)).toBe(120);
+  });
+
+  test("the card thins out as it goes but stays visible under the pointer", () => {
+    expect(dragOpacity(-10, 200)).toBe(1);
+    expect(dragOpacity(100, 200)).toBeCloseTo(0.7, 6);
+    expect(dragOpacity(1000, 200)).toBeCloseTo(0.4, 6);
   });
 
   test("a press that barely moves is a click", () => {
