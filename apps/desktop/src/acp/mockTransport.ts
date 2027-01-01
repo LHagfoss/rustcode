@@ -31,6 +31,9 @@ export class MockTransport implements Transport {
   /** Whether the RustCode server is installed as a service (`?machines=connect` starts without it). */
   private serverInstalled: boolean;
 
+  private connectLogin = false;
+  private connectHosts = [{ gateway_id: "1".repeat(32), name: "Build server", online: true }];
+
   private crashReportsEnabled = true;
 
   /** `<config>/hub.json` as `machines hub status --json` answers it. */
@@ -304,6 +307,21 @@ export class MockTransport implements Transport {
     }
     if (command === "server_link_path") return mockServerService(this.serverInstalled);
     if (command === "server_service_restart") return mockServerService(this.serverInstalled);
+    if (command === "connect_account") {
+      const local = "2".repeat(32);
+      if (args.action === "start") return { user_code: "DEMO-CODE", expires_in: 900, interval: 5 };
+      if (args.action === "poll") this.connectLogin = true;
+      if (args.action === "logout") this.connectLogin = false;
+      if (args.action === "publish")
+        this.connectHosts.push({ gateway_id: local, name: String(args.value), online: true });
+      if (args.action === "unpublish")
+        this.connectHosts = this.connectHosts.filter((h) => h.gateway_id !== args.value);
+      return {
+        login: this.connectLogin ? "demo" : null,
+        local_gateway_id: local,
+        machines: this.connectLogin ? this.connectHosts : [],
+      };
+    }
     if (command === "hub_status") return this.hubStatus();
     if (command === "hub_set") {
       if (args.action === "on" || args.action === "off") this.hub.hub = args.action === "on";

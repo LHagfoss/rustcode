@@ -111,7 +111,11 @@ export async function followConnectCode(): Promise<void> {
  * Pair with a connect code created on another computer. `address` is where to reach it when the
  * code carries none.
  */
-export async function connectWithCode(code: string, address?: string): Promise<boolean> {
+export async function connectWithCode(
+  code: string,
+  address?: string,
+  expectedGateway?: string,
+): Promise<boolean> {
   const typed = code.trim();
   if (!typed) {
     useMachines.setState({ connect: { status: "failed", error: "Paste or type the connect code first." } });
@@ -121,6 +125,7 @@ export async function connectWithCode(code: string, address?: string): Promise<b
   try {
     const machine = await shellCallWithin<Machine>(PAIR_DEADLINE_MS, "machines_connect_code", {
       code: typed,
+      ...(expectedGateway ? { expectedGateway } : {}),
       address: address?.trim() || null,
       name: null,
     });
