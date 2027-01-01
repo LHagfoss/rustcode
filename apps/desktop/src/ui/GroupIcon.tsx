@@ -11,7 +11,7 @@ const colors = {
   Gray: "text-fg-muted",
 };
 type Mark = { shape: keyof typeof shapes; color: keyof typeof colors };
-const initial: Mark = { shape: "Layers", color: "Blue" };
+const initial: Mark = { shape: "Layers", color: "Gray" };
 export const iconKey = (id: string) => "rustcode.sidebar.groupIcon." + id;
 export function useGroupIcon(id: string) {
   return usePref<Mark>(iconKey(id), initial)[0];

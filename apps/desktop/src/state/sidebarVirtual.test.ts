@@ -13,15 +13,15 @@ import {
 
 describe("sidebarVirtual", () => {
   test("row and group heights match layout variants", () => {
-    expect(sidebarRowHeight("card", false)).toBe(78);
+    expect(sidebarRowHeight("card", false)).toBe(54);
     expect(sidebarRowHeight("folder", false)).toBe(54);
     expect(sidebarRowHeight("slim", false)).toBe(36);
     expect(sidebarRowHeight("outline", false)).toBe(36);
     expect(sidebarRowHeight("card", true)).toBe(36);
 
-    expect(sidebarGroupHeight("card", false, 0, false)).toBe(78);
+    expect(sidebarGroupHeight("card", false, 0, false)).toBe(54);
     expect(sidebarGroupHeight("card", false, 2, true)).toBe(
-      78 + 2 * (NESTED_ROW_HEIGHT + SIDEBAR_ROW_GAP) + (BRANCH_TOGGLE_HEIGHT + SIDEBAR_ROW_GAP),
+      54 + 2 * (NESTED_ROW_HEIGHT + SIDEBAR_ROW_GAP) + (BRANCH_TOGGLE_HEIGHT + SIDEBAR_ROW_GAP),
     );
   });
 

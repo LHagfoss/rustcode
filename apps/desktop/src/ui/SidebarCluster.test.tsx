@@ -63,7 +63,7 @@ describe("sidebar navigation", () => {
         Thread
       </LooseThreads>
     );
-    for (const heading of [<ThreadsHeading key="flat" group={counts} />, loose("unassigned")]) {
+    for (const heading of [<ThreadsHeading key="flat" />, loose("unassigned")]) {
       const html = renderToStaticMarkup(
         <Tooltip.Provider>
           {loose("loose-pinned")}
@@ -71,9 +71,9 @@ describe("sidebar navigation", () => {
           {heading}
         </Tooltip.Provider>,
       );
-      expect(html.match(/aria-label="1 thread is working"/g)).toHaveLength(1);
-      expect(html.match(/tabular-nums">1</g)).toHaveLength(2);
-      for (const label of ["Sort threads", "Filter threads", "New thread"]) {
+      expect(html).not.toContain('aria-label="1 thread is working"');
+      expect(html).not.toContain('tabular-nums">1<');
+      for (const label of ["Thread options", "New thread"]) {
         expect(html.split(`aria-label="${label}"`)).toHaveLength(2);
         expect(html.indexOf(`aria-label="${label}"`)).toBeGreaterThan(html.lastIndexOf("Threads"));
       }
