@@ -27,8 +27,8 @@ using a captured proof.
    `rc machines route list <machine>` includes the Connect route before
    leaving the network. The remote gateway has to remain online. A previous
    client that cannot use this route still needs its previous route.
-4. To revoke a device, revoke its pairing at the gateway. The host refreshes
-   its grants every five seconds. To stop hosting, run `rc machines relay leave`
+4. To revoke a device, revoke its pairing at the gateway, which refuses it
+   at once. The host withdraws its grant here one second later. To stop hosting, run `rc machines relay leave`
    and remove the allowlist entry. Leaving deletes the registration key.
    On a client, turn the route off in Settings → Machines → Routes.
 

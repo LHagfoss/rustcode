@@ -42,8 +42,9 @@ Run these commands as the user who runs RustCode on the machine you want to shar
 4. Run `rc connect publish --name "Office PC"` only if you want to enable
    remote access. This starts the gateway if necessary and sends the machine
    name, stable gateway ID and relay public key to Connect. The service can
-   see the account, online state and traffic metadata. Allow time for the
-   gateway to register.
+   see the account, online state and traffic metadata. A running gateway
+   looks for the registration every five seconds and needs no restart, so
+   `rc connect status` can show the machine offline for a few seconds.
 5. [Pair each device](pairing-and-access.md) before accessing threads.
    Discovery alone grants no access. The relay forwards encrypted traffic.
 

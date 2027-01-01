@@ -542,27 +542,23 @@ impl Connection {
         }
     }
 
-    /// Ask the machine to end this device's pairing (`unpair`). `true` once
-    /// it answers `revoked`; `false` when it does not within `timeout`, as a
-    /// machine older than `unpair` never does.
-    pub async fn unpair(self, timeout: Duration) -> Result<bool> {
+    /// Ask the machine to end this device's pairing (`unpair`) and wait until
+    /// it answers `revoked`. An error means the connection ended first. A
+    /// machine older than `unpair` never answers, so the caller bounds the wait.
+    pub async fn unpair(self) -> Result<()> {
         let mut connection = self;
         let unpair = serde_json::to_value(HandshakeRequest::Unpair)?;
         connection.send_json(&unpair).await.context("send unpair")?;
-        let deadline = tokio::time::Instant::now() + timeout;
-        while let Ok(Some(text)) = connection
-            .next_text_or_close(Some((deadline, timeout)))
-            .await
-        {
+        loop {
+            let text = connection.next_text(None).await?;
             if let Ok(HandshakeResponse::Error {
                 code: ErrorCode::Revoked,
                 ..
             }) = serde_json::from_str(&text)
             {
-                return Ok(true);
+                return Ok(());
             }
         }
-        Ok(false)
     }
 
     async fn send_json(&mut self, frame: &Value) -> Result<()> {
@@ -1120,6 +1116,32 @@ mod tests {
             "the pings restarted the deadline: waited {elapsed:?}"
         );
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn an_unpair_the_connection_cut_short_is_not_confirmed() {
+        let revoked = HandshakeResponse::Error {
+            code: ErrorCode::Revoked,
+            message: "this device was revoked on the host".into(),
+            retry_after_secs: None,
+        }
+        .to_text();
+        for (answer, confirmed) in [(Some(revoked), true), (None, false)] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap().to_string();
+            let server = tokio::spawn(async move {
+                let (stream, _) = listener.accept().await.unwrap();
+                let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+                let asked = socket.next().await.unwrap().unwrap();
+                assert_eq!(asked.to_text().unwrap(), r#"{"type":"unpair"}"#);
+                if let Some(answer) = answer {
+                    socket.send(Message::text(answer)).await.unwrap();
+                }
+            });
+            let connection = Connection::open(&address).await.unwrap();
+            assert_eq!(connection.unpair().await.is_ok(), confirmed);
+            server.await.unwrap();
+        }
     }
 
     /// A relay waits as long as the machine is quiet; pings alone do not

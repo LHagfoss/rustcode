@@ -11,6 +11,7 @@
 //! file goes away.
 
 mod connect;
+mod grants;
 
 use super::pin::{pinned_connector, server_name};
 use super::protocol::{
@@ -30,9 +31,8 @@ use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-/// How often a machine with no relay looks for a registration, and how often
-/// a registered one rereads it and its allowed keys.
-const CHECK: Duration = Duration::from_secs(30);
+/// How often a machine looks for a registration, or rereads the one it has and
+/// its allowed keys.
 const REFRESH: Duration = Duration::from_secs(5);
 /// The relay pings every 20 s; this long without a word is a dead link.
 const SILENCE: Duration = Duration::from_secs(65);
@@ -253,11 +253,11 @@ pub async fn run<H: Host>(
         let wait = match RelayLink::load(&config_dir) {
             Ok(None) => {
                 retry.reset();
-                CHECK
+                REFRESH
             }
             Err(error) => {
                 crate::dbg_log!("relay link: {error:#}");
-                CHECK
+                REFRESH
             }
             Ok(Some(saved)) => {
                 let mut established = false;
@@ -306,7 +306,7 @@ async fn link_once<H: Host>(
     established: &mut bool,
 ) -> Result<()> {
     if saved.is_connect() {
-        return connect::serve(config_dir, saved, machine_id, host, stop).await;
+        return connect::serve(config_dir, saved, machine_id, host, stop, established).await;
     }
     let link = saved.join_link()?;
     let key = saved.key_pair()?;
@@ -492,6 +492,46 @@ mod tests {
 #[cfg(test)]
 mod connect_tests {
     use super::*;
+
+    struct NoDevices;
+
+    impl Host for NoDevices {
+        fn allowed_keys(&self) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn deliver(&self, _pipe: TcpStream) {}
+
+        fn set_route(&self, _route: Option<String>) {}
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_running_gateway_soon_dials_a_relay_it_is_given() {
+        let dir = tempfile::tempdir().unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let link = JoinLink::parse(&format!(
+            "rustcode-relay://{}?fp={}&secret=s",
+            listener.local_addr().unwrap(),
+            "ab".repeat(32)
+        ))
+        .unwrap();
+        tokio::spawn(run(
+            dir.path().to_owned(),
+            "mac".to_owned(),
+            Arc::new(NoDevices),
+            CancellationToken::new(),
+        ));
+        tokio::task::yield_now().await;
+        RelayLink::join(dir.path(), &link).unwrap();
+        let joined = tokio::time::Instant::now();
+        listener.accept().await.unwrap();
+        let paused_clock_may_skip_the_connect_wait = REFRESH + CONNECT_TIMEOUT;
+        assert!(
+            joined.elapsed() <= paused_clock_may_skip_the_connect_wait,
+            "{:?}",
+            joined.elapsed()
+        );
+    }
 
     #[test]
     fn connect_is_opt_in_and_does_not_replace_an_existing_relay() {

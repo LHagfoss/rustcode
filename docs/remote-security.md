@@ -221,7 +221,9 @@ Revocation, from the quickest to the widest:
 2. Remove on the device's side (Settings › Machines › *Remove*, or
    `rc machines remove`): the device sends `unpair` and the host revokes the
    record it signed in as, as in 1. A host that cannot be reached keeps the
-   record, and the device says so.
+   record, and the device says so. RustCode Connect drops a revoked device's
+   key up to one second after the host refuses it, so that the host's
+   `revoked` answer still arrives.
 3. Revoke everywhere (Settings › Machines › ‹machine› › *Revoke everywhere*,
    or `rc machines revoke-everywhere`): for a lost computer, every machine
    this one reaches revokes the device records whose host id is that
