@@ -1,29 +1,5 @@
-import { isLoaded } from "../state/thread";
-// Settings › Machines: where this app's threads can run (a machine is a computer running
-// RustCode; docs/terminology.md › Machine).
-//
-// This computer first — the RustCode server the app starts itself — then every other computer the
-// app is paired with, each with a live status (online, connecting, offline), the address and route
-// it is reached over, the RustCode version it runs and its recovery action (Connect, Reconnect, Pair
-// again), and a link to its settings. Computers only known
-// through a paired one are listed read-only below them, with a Pair button. "Add machine" opens one dialog with every way in
-// (`ui/AddMachineDialog.tsx`): a connect code, SSH, or an address on the same network or a
-// tailnet; the new-thread selector (`ui/MachineSelector.tsx`) can open it too.
-//
-// The app's Rust shell holds each machine's connection supervisor (an app cannot dial a gateway
-// from the web view), so this page only asks, lists and explains; `state/machines.ts` keeps what it
-// is told.
-//
-// This computer's row also says whether the RustCode server is installed as a background service —
-// the server that keeps this computer reachable with the app closed, and that Settings › Remote
-// access installs when remote access is turned on. Threads this app runs stay in the app and end
-// with it. A row of another machine says which RustCode version it runs, so an old one is a
-// sentence with a command, not a silent connection failure.
-
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { currentPlatform } from "../lib/platform";
-import { hasShell } from "../lib/shell";
-import { readStorage, writeStorage } from "../lib/storage";
 import { useNow } from "../lib/useNow";
 import {
   type FleetEntry,
@@ -61,16 +37,16 @@ import {
   remoteUpdateLine,
   updateAction,
   updateMachine,
-  updateMachines,
   updateRunning,
   useMachineUpdates,
 } from "../state/machineUpdate";
-import { openMachineSettings, useApp } from "../state/store";
+import { openMachineSettings, setView, useApp } from "../state/store";
+import { isLoaded } from "../state/thread";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { peerInbound } from "./connectionDirection";
 import { ForwardTakeover } from "./ForwardTakeover";
 import { HubGroup } from "./HubGroup";
-import { ChevronRight, Plus } from "./icons";
+import { ChevronRight } from "./icons";
 import { Activity } from "./iconsExtra";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import { MachineStatsPopover } from "./MachineStatsCard";
@@ -84,17 +60,13 @@ import {
   recoveryLabel,
   updatingStatus,
 } from "./machineLabels";
-import { ChromeButton, Segments, Spinner } from "./primitives";
+import { ChromeButton, Spinner } from "./primitives";
 import { SameSettingsGroup } from "./SameSettingsGroup";
 import { ServerProblems } from "./ServerProblems";
 import { SettingsSubpages } from "./SettingsSubpages";
-import { Action, Chip, Group, Row, SettingsHeaderActions, withCode } from "./settingsKit";
+import { Action, Chip, Group, Row, withCode } from "./settingsKit";
 import { ThreadMirrorGroup } from "./ThreadMirrorGroup";
 import { useMachineListRefresh } from "./useMachineListRefresh";
-
-const VIEW_KEY = "rustcode.machinesView";
-
-type MachinesView = "map" | "list";
 
 export function MachinesPage() {
   const ready = useMachines((s) => s.ready);
@@ -110,9 +82,8 @@ export function MachinesPage() {
       s.connectOffer !== null,
   );
   const [local, setLocal] = useState<string | null>(null);
-  const [view, setView] = useState<MachinesView>(() => (readStorage(VIEW_KEY) === "map" ? "map" : "list"));
   const [selected, setSelected] = useState<string | null>(null);
-  const now = useNow(view === "list" || selected !== null);
+  const now = useNow(true);
   const entries = useFleet((s) => s.entries);
   const hidden = useHiddenKnown((s) => s.ids);
   const { known, hiddenCount } = useMemo(() => {
@@ -120,18 +91,6 @@ export function MachinesPage() {
     const known = unpaired.filter((entry) => !hidden.includes(entry.hostId));
     return { known, hiddenCount: unpaired.length - known.length };
   }, [entries, machines, hidden]);
-  const chooseView = (next: MachinesView) => {
-    setView(next);
-    writeStorage(VIEW_KEY, next);
-  };
-  const updates = useMachineUpdates((s) => s.byMachine);
-  // Every connected machine on an older RustCode than this app, not already updating: one press
-  // updates them all, as each row's Update does.
-  const outdated = machines.filter(
-    (m) =>
-      m.state === "connected" && machineOutdated(m.version, local) && !updateRunning(updates[m.id]?.update),
-  );
-
   useMachineListRefresh();
   // The background server and this app's own version: both read once, and again after an install.
   useEffect(() => {
@@ -141,27 +100,47 @@ export function MachinesPage() {
 
   return (
     <>
-      <SettingsHeaderActions>
-        {outdated.length > 1 && (
-          <Action onClick={() => updateMachines(outdated)}>Update all ({outdated.length})</Action>
-        )}
-        {hasShell() && (
-          <Action prominent onClick={() => setAddMachineOpen(true)}>
-            <Plus size={14} />
-            Add machine
-          </Action>
-        )}
-      </SettingsHeaderActions>
       {!ready && (
         <p role="status" className="mb-4 text-callout text-fg-muted">
           Updating machines…
         </p>
       )}
-      {error && <p className="mb-6 text-callout text-warning">Could not read the machines: {error}</p>}
+      {error && (
+        <p className="mb-6 text-callout text-warning">
+          Could not load machines. Reopen Machines to try again.
+        </p>
+      )}
 
       <SettingsSubpages
         title="Machines"
         pages={[
+          {
+            title: "Network map",
+            preview: "Select a computer to see its connection and controls",
+            content: (
+              <Group
+                title="Network"
+                hint="Choose where a thread runs under Run on when you start it. A LAN route is authenticated but not encrypted; Tailscale and VPN tunnels encrypt what they carry. Removing a machine forgets its pairing here; it keeps listing this computer until you revoke it there."
+              >
+                <MachinesMap
+                  machines={machines}
+                  known={known}
+                  selected={selected}
+                  onSelect={setSelected}
+                  footer={
+                    <SelectedMachine
+                      id={selected}
+                      machines={machines}
+                      known={known}
+                      counts={counts}
+                      now={now}
+                      local={local}
+                    />
+                  }
+                />
+              </Group>
+            ),
+          },
           ...(machines.length > 0
             ? [
                 {
@@ -183,47 +162,13 @@ export function MachinesPage() {
           },
         ]}
       >
-        <Group
-          title="Network"
-          action={<ViewSwitch view={view} onChange={chooseView} />}
-          hint="Choose where a thread runs under Run on when you start it. A LAN route is authenticated but not encrypted; Tailscale and VPN tunnels encrypt what they carry. Removing a machine forgets its pairing here; it keeps listing this computer until you revoke it there."
-        >
-          {view === "map" ? (
-            <MachinesMap
-              machines={machines}
-              known={known}
-              selected={selected}
-              onSelect={(id) => {
-                if (id === SELF_NODE) openMachineSettings(LOCAL_MACHINE_ID);
-                else if (id && machines.some((machine) => machine.id === id)) openMachineSettings(id);
-                else setSelected(id);
-              }}
-              footer={
-                <SelectedMachine
-                  id={selected}
-                  machines={machines}
-                  known={known}
-                  counts={counts}
-                  now={now}
-                  local={local}
-                />
-              }
-            />
-          ) : (
-            <>
-              <ThisComputer />
-              {machines.map((machine) => (
-                <MachineRow
-                  key={machine.id}
-                  machine={machine}
-                  count={threadCount(machine, counts)}
-                  now={now}
-                  local={local}
-                />
-              ))}
-            </>
-          )}
-          {machines.length === 0 && <NoMachines />}
+        <Group>
+          <Row
+            title="Paired machines"
+            subtitle="Open Machines to add a computer, check connections or start a thread."
+          >
+            <Action onClick={() => setView({ kind: "machines" })}>Open Machines</Action>
+          </Row>
           {adding && !addOpen && (
             <Row
               title="Adding a machine…"
@@ -235,7 +180,7 @@ export function MachinesPage() {
           )}
         </Group>
 
-        {view === "list" && (known.length > 0 || hiddenCount > 0) && (
+        {(known.length > 0 || hiddenCount > 0) && (
           <Group
             title="Other machines"
             hint="Computers seen through a paired machine. Knowing one is not access to it; pair one to connect from here."
@@ -335,22 +280,6 @@ function ThisComputer() {
   );
 }
 
-/** Switches the Machines group between the map and the list; the choice is kept. */
-function ViewSwitch({ view, onChange }: { view: MachinesView; onChange: (view: MachinesView) => void }) {
-  return (
-    <Segments
-      label="Machines view"
-      value={view}
-      options={[
-        { value: "map", label: "Map" },
-        { value: "list", label: "List" },
-      ]}
-      onChange={onChange}
-    />
-  );
-}
-
-/** The list row of the node selected on the map, with the actions the list has for it. */
 function SelectedMachine({
   id,
   machines,
@@ -403,17 +332,6 @@ function KnownMachineRow({ entry, now, local }: { entry: FleetEntry; now: number
       <Action size="sm" onClick={() => setAddMachineOpen(true)}>
         Pair
       </Action>
-    </Row>
-  );
-}
-
-function NoMachines() {
-  return (
-    <Row
-      title="No other machines yet"
-      subtitle="View and start threads on another computer running RustCode."
-    >
-      <Action onClick={() => setAddMachineOpen(true)}>Add machine</Action>
     </Row>
   );
 }

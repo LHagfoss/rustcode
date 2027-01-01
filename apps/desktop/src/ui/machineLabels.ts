@@ -407,3 +407,24 @@ export function newMachine(machines: readonly Machine[], before: ReadonlySet<str
   const added = machines.filter((machine) => !before.has(machine.id));
   return added.length === 1 ? added[0]! : null;
 }
+
+export function connectionAdvice(machine: Pick<Machine, "state" | "reason">): string {
+  if (machine.state === "needsPairing") return "This pairing is no longer accepted.";
+  if (machine.state !== "offline" && machine.state !== "unavailable") return "";
+  switch (machine.reason) {
+    case "server_not_running":
+      return "Start the RustCode server on the other computer, then retry.";
+    case "version_mismatch":
+      return "Update RustCode on both computers, then retry.";
+    case "not_allowed":
+      return "Check this computer’s permissions in Remote access on the other computer.";
+    case "rejected_token":
+      return "The other computer refused this pairing. Check its paired devices.";
+    case "busy":
+      return "The other computer is busy. Try again shortly.";
+    default:
+      return machine.state === "unavailable"
+        ? "Check Remote access on the other computer."
+        : "No connection. Check the network and that RustCode is running there.";
+  }
+}
