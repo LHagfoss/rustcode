@@ -157,7 +157,12 @@ impl SessionClients {
         if let Some(answer) = access.and_then(|access| covered(&request, access)) {
             return Ok(answer);
         }
-        self.request_approval(request).await
+        let session_scoped = request
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.get("rustcode"))
+            .is_some_and(|meta| meta["kind"] == "secret" && meta["secretReceipt"] == true);
+        self.request_scoped_approval(request, session_scoped).await
     }
 }
 

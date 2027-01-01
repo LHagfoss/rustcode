@@ -505,24 +505,44 @@ export async function runMockPrompt(params: JsonObject, host: MockPromptHost): P
       return done("end_turn");
     }
     if (/request_secret|secret card/i.test(prompt)) {
-      await host.ask("session/request_permission", {
-        sessionId: sid,
-        toolCall: {
-          toolCallId: "secret-demo",
-          title: "Secret API_KEY",
-          rawInput: {
-            name: "API_KEY",
-            reason: "Authenticate the deployment",
-            destination: ".env.local",
-            env: true,
+      const id = `secret:${crypto.randomUUID()}`;
+      const answered = host
+        .ask("session/request_permission", {
+          sessionId: sid,
+          toolCall: {
+            toolCallId: id,
+            title: "Secret API_KEY",
+            rawInput: {
+              name: "API_KEY",
+              reason: "Authenticate the deployment",
+              destination: ".env.local",
+              env: true,
+            },
           },
-        },
-        options: [
-          { optionId: "secret_save", name: "Save", kind: "allow_once" },
-          { optionId: "secret_decline", name: "Decline", kind: "reject_once" },
-        ],
-        _meta: { rustcode: { kind: "secret", version: 1 } },
-      });
+          options: [
+            { optionId: "secret_save", name: "Save", kind: "allow_once" },
+            { optionId: "secret_decline", name: "Decline", kind: "reject_once" },
+          ],
+          _meta: { rustcode: { kind: "secret", version: 1, secretReceipt: true } },
+        })
+        .then((answer) =>
+          host.notify(
+            update(sid, {
+              sessionUpdate: "agent_message_chunk",
+              content: text(""),
+              _meta: {
+                rustcode: {
+                  secretResult: {
+                    id,
+                    status: obj(answer.outcome)?.optionId === "secret_save" ? "saved" : "declined",
+                  },
+                },
+              },
+            }),
+          ),
+        );
+      if (/yield/i.test(prompt)) return done("end_turn");
+      await answered;
     }
     if (/question/i.test(prompt)) {
       const answer = await host.ask("session/request_permission", {

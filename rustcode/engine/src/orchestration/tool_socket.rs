@@ -500,10 +500,11 @@ impl Hub {
             return crate::simulator::agent::answer(&request, client, version, cancel).await;
         }
         if request.tool == super::secret::TOOL_NAME {
-            let workspace = self
+            let (workspace, clients) = self
                 .lock()
                 .get(&request.session_id)
-                .and_then(|entry| entry.workspace.clone());
+                .map(|entry| (entry.workspace.clone(), entry.model_clients.clone()))
+                .unwrap_or_default();
             return super::secret::answer(
                 &request,
                 workspace,
@@ -511,6 +512,7 @@ impl Hub {
                 // The external harness runs its own shell, so the value
                 // cannot reach its commands' environment.
                 None,
+                clients,
                 cancel,
             )
             .await;

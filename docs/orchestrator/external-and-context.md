@@ -227,6 +227,11 @@ owner-only permissions. Agents should use this tool instead of asking for
 credentials in chat, and must not read or print the destination. Commands can
 still expose a value stored in a file if they print it.
 
+Wait for the tool result, including after a harness yields a running call.
+A yielded call has no result yet. If the turn finishes while the call is
+still live, the desktop keeps the card open and reports the storage outcome.
+A save that finishes while the thread is idle queues a value-free follow-up.
+
 With `env: true` the value is passed to commands instead (use case: an agent
 needs an API key to run a deploy or a test, and the user pastes it once without
 it showing in chat). The engine keeps it in memory for that thread only, never

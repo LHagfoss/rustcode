@@ -10,6 +10,7 @@ import { stripOutputFence } from "../lib/toolOutput";
 import { type HandoffFields, handoffFields } from "./handoff";
 import { arr, bool, type Json, type JsonObject, num, obj, parseDate, rustcodeMeta, str } from "./jsonrpc";
 import { questionShape } from "./questionShape";
+import { parseSecret, type SecretRequest } from "./secret";
 import { type UsageCounters, usageCounters } from "./usageCounters";
 import { parseShownOn, parseStatus, parseWorktree, type ThreadStatus, type Worktree } from "./v2";
 
@@ -1026,7 +1027,7 @@ export interface PermissionRequest {
   asyncFollowUp?: boolean;
   followUpDeliveryId?: string;
   /** `destination` is the dotenv file the value is saved to; `env` passes it to the thread's later commands. */
-  secret?: { name: string; reason: string; destination?: string; env: boolean; url?: string };
+  secret?: SecretRequest;
   diffs: FileDiff[];
   /** When the app received it, so several waiting requests can read oldest first. */
   at?: number;
@@ -1071,16 +1072,7 @@ export function parsePermissionRequest(rpcId: number | string, params: JsonObjec
     toolKind: str(toolCall.kind),
     input,
     options,
-    secret:
-      str(meta?.kind) === "secret"
-        ? {
-            name: str(i?.name) ?? "",
-            reason: str(i?.reason) ?? "",
-            destination: str(i?.destination),
-            env: bool(i?.env) ?? false,
-            url: webLink(str(i?.url)),
-          }
-        : undefined,
+    secret: parseSecret(meta, i),
     question,
     asyncFollowUp: bool(meta?.asyncFollowUp),
     followUpDeliveryId: str(meta?.followUpDeliveryId),
@@ -1088,10 +1080,7 @@ export function parsePermissionRequest(rpcId: number | string, params: JsonObjec
   };
 }
 
-/** Only an http(s) link reaches a secret card's "Get it" button. */
-export function webLink(url: string | undefined): string | undefined {
-  return url && /^https?:\/\/\S+$/i.test(url) ? url : undefined;
-}
+export { webLink } from "./secret";
 
 export const isAllow = (kind?: PermissionKind) => kind === "allow_once" || kind === "allow_always";
 

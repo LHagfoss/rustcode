@@ -64,7 +64,7 @@ export function reconcileRunState(
         delete reads.stale[t.id];
       return {
         id: t.id,
-        running: isRunning(t) || t.permissions.length > 0,
+        running: isRunning(t) || t.permissions.some((p) => !p.secret?.receipt),
         hasPermissions: t.permissions.length > 0,
         startedAt: t.turn?.startedAt ?? t.permissions[0]?.at,
       };
@@ -93,9 +93,10 @@ export function reconcileRunState(
   for (const id of result.settle) {
     updateThread(id, (t) => ({
       ...(isRunning(t) ? finishTurn(t, "completed", Date.now()) : t),
-      permissions: [],
+      permissions: t.permissions.filter((p) => p.secret?.receipt),
       enginePhase: undefined,
     }));
+    if (get().threads[id]?.permissions.length) continue;
     linkWaitEnded(id);
     // What the turn left is the engine's to say: read the thread again.
     if (isLoaded(get().threads[id])) void reloadThread(id);

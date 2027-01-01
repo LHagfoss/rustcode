@@ -458,6 +458,7 @@ export interface ThreadState {
   usage?: SessionUsage;
   configOptions: ConfigOption[];
   permissions: PermissionRequest[];
+  pendingSecretIds?: string[];
   /** A question left open when a turn completed normally; answering it sends a follow-up prompt. */
   followUpQuestion?: PermissionRequest;
   completedQuestionCalls?: string[];
@@ -1204,8 +1205,10 @@ export function finishTurn(
     ? (state.followUpQuestion ?? state.permissions.find((p) => p.question && p.asyncFollowUp))
     : undefined;
   const permissions =
-    outcome === "completed" && state.waiting
-      ? state.permissions.filter((request) => !request.asyncFollowUp)
+    outcome === "completed"
+      ? state.permissions.filter(
+          (request) => !request.asyncFollowUp && (state.waiting || request.secret?.receipt),
+        )
       : [];
   return {
     ...endTurn(state),
