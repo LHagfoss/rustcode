@@ -43,6 +43,7 @@ import { ComposerHelp } from "./ui/ComposerHelp";
 import { ConnectionQueueProvider, ConnectionQueueSlot } from "./ui/ConnectionQueueHost";
 import { Lightbox } from "./ui/Lightbox";
 import { useIconEditor } from "./ui/projectIcons";
+import { loadThreadMenu } from "./ui/ThreadMenuItems";
 
 const GrantDialog = lazy(() => import("./ui/Links").then((m) => ({ default: m.GrantDialog })));
 
@@ -309,6 +310,7 @@ function AppLayout() {
     });
     const warm = () => {
       preload(import("./ui/IconMotion.css"));
+      preload(loadThreadMenu());
       preload(import("./ui/Transcript"));
     };
     if (typeof requestIdleCallback === "function") {
