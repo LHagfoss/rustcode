@@ -868,8 +868,8 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   names this computer only when the filtered rows span several machines
   (docs/desktop.md › Several machines). The sidebar toolbar is on by default.
   Turn it off in Settings › Appearance or the command palette to hide Search
-  and the **Sort** and **Filter** menus. **New folder** sits beside **Folders**.
-  **Sort**, **Filter** and **New thread** sit beside **Threads**. With the toolbar
+  and the sorting and filters in **Thread options** (…). **New folder** sits beside **Folders**.
+  **Thread options** and **New thread** sit beside **Threads**. With the toolbar
   visible, the "Only <project>" chip above the list has its own clear button.
   The menu button carries an accent dot while a filter is active. Manual is the default sort, so rows stay put
   while threads work and finish; Activity is the only one that moves rows as
@@ -892,18 +892,18 @@ a raw element. `?catalog` in a dev build shows them all on one page.
   Section labels use `fg-muted`. Folder labels use `fg` with an open or closed
   folder icon, status pills, a plain count of remaining threads, then the chevron.
   Both open and folded folders omit zero counts.
-  The Threads heading shows the total and, when active, the working count beside New thread. Hover or focus the controls to reveal Sort and Filter in their place.
+  The Threads heading keeps **Thread options** and **New thread** visible and shows no counts. Working status stays on the row or its folded group.
   The folder's three-dot button and right-click menu share the same actions.
 - **Sidebar rows:** T3 Code's (MIT), in this app's colours (`ui/SidebarRowLayout.tsx`
   `RowLayout`, `state/sidebarRows.ts` `rowVariant`). Where a row is drawn picks its layout:
-  - A **card** in the flat list, folders, project groups, Snoozed and Settled shows the project mark and name opposite the status.
-    The single-line title sits below them. The footer shows the machine or branch on the left,
-    with delegates, pull request, model name and harness icon on the right. Hover for the full model name.
+  - A **card** in the flat list, folders, project groups, Snoozed and Settled shows the project mark and single-line title,
+    with delegates and pull request at the end. The line below shows the project or branch and the machine,
+    with the status on the right. Hover for the harness and model.
   - A compact **folder** row shows the title under its project header.
   - An **outline** row sits under the thread that started it, joined by a rail
     (`ui/SidebarFolds.tsx`).
   - A **slim** row keeps the project mark before the title in the compact flat list and shelves.
-  Detailed cards are the default and are 78px high. Compact and nested rows are 36px high. Long titles truncate.
+  Detailed cards are the default and are 54px high. Compact and nested rows are 36px high. Long titles truncate.
   The status slot says one thing: the state by `rowStatus` as an icon and a word in its tone
   (`Working` with its clock, `Waiting`, `Approval`, `Input`, `Failed`, `Done` until the thread is
   opened, `Woke`, `Review`), else the hour a snoozed thread wakes, else its age. Hovering replaces the end of the title line

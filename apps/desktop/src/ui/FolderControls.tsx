@@ -9,7 +9,7 @@ import { inlineGroups, readFolders } from "../state/threadFolders";
 import { splitThreadKey } from "../state/threadKeys";
 import { startNewThreadFromContext } from "../state/threadOpen";
 import { Eye, EyeOff, FolderPlus, Layers } from "./icons";
-import { menuItem, menuSeparator, Tooltip } from "./primitives";
+import { menuItem, Tooltip } from "./primitives";
 import { ThreadsHeading } from "./SidebarTitlebar";
 import { TOOL_BUTTON } from "./SidebarToolbar";
 
@@ -59,7 +59,7 @@ export function ThreadHeadings({
   toolbar,
   ...props
 }: React.ComponentProps<typeof FolderHeading> & {
-  section: Pick<ProjectGroup, "items" | "hidden"> & { projects?: ProjectGroup[] };
+  section: { projects?: ProjectGroup[] };
   toolbar: boolean;
 }) {
   const controls = <FolderHeading {...props} />;
@@ -101,7 +101,6 @@ export function FolderHeading({
             {label}
           </DropdownMenu.Item>
         )}
-        <DropdownMenu.Separator className={menuSeparator} />
       </>
     );
   return (

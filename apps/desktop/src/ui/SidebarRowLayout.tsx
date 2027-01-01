@@ -57,8 +57,9 @@ export function RowActions({ children }: { children: ReactNode }) {
 }
 
 /** Where the rename field sits: over the title, so the row keeps its height while you type. */
-export function renamePlace({ depth = 0 }: { variant: RowVariant; depth?: number }) {
-  return { top: ROW_PAD - 2, left: nestInset(depth) + 2, right: 4 };
+export function renamePlace(variant: RowVariant, depth = 0) {
+  const markRoom = variant === "card" || variant === "slim" ? 24 : 0;
+  return { top: ROW_PAD - 2, left: nestInset(depth) + 2 + markRoom, right: 4 };
 }
 
 /** A running turn's clock, ticking on its own so the row does not re-render every second. */
@@ -376,11 +377,7 @@ export function ThreadRowsSkeleton({ compact }: { compact: boolean }) {
             <Skeleton className="size-4 rounded-inline" />
             <Skeleton className="h-3" style={{ width: `${w}%` }} />
           </div>
-          {!compact && (
-            <>
-              <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />
-            </>
-          )}
+          {!compact && <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />}
         </div>
       ))}
     </div>

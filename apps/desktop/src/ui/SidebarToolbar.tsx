@@ -65,10 +65,10 @@ function SortItems() {
     </>
   );
 }
-export function SortMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
+export function SortMenu() {
   const [sort] = useSidebarSort();
   return (
-    <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
+    <DropdownMenu.Root modal={false}>
       <Tooltip label="Sort threads">
         <DropdownMenu.Trigger asChild>
           <button type="button" aria-label="Sort threads" className={TOOL_BUTTON}>
@@ -93,9 +93,7 @@ export function FilterMenu({
   toolbar = true,
   filtering,
   onScopeChange,
-  onOpenChange,
 }: {
-  onOpenChange?: (open: boolean) => void;
   sidebar?: boolean;
   controls?: React.ReactNode;
   toolbar?: boolean;
@@ -116,7 +114,7 @@ export function FilterMenu({
         <button type="button" aria-label={label} className={TOOL_BUTTON}>
           {sidebar ? <Ellipsis size={18} /> : <ListFilter size={16} />}
           {/* Something other than the default is on: the button says so. */}
-          {filtering && (
+          {toolbar && filtering && (
             <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />
           )}
         </button>
@@ -131,12 +129,13 @@ export function FilterMenu({
       </DropdownMenu.Root>
     );
   return (
-    <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
+    <DropdownMenu.Root modal={false}>
       {trigger}
       <MenuContent align="end" className={sidebar ? "w-68" : "min-w-[220px]"}>
         {controls}
         {sidebar && (
           <>
+            {controls && <DropdownMenu.Separator className={menuSeparator} />}
             <DropdownMenu.Sub>
               <DropdownMenu.SubTrigger className={menuItem}>
                 Sort threads <ChevronRight size={12} className="ms-auto text-fg-muted" />
