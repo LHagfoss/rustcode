@@ -157,7 +157,12 @@ of its prompt until ToolSearch loads them) gets a deferred list
 `list_threads`, `read_thread`, `thread_status`, `update_thread`,
 `request_secret`, `html_render`, `smart_ui_check` and `ask_user_question`, plus
 `tool_search` and `call_tool`. `tool_search` returns the whole entries of up to
-five matching tools, and `call_tool {name, arguments}` runs one through the
+five matching tools. Pass several tool names in one query to load just those
+schemas in the order requested. Already listed core tools stay out of the
+results. A query with purpose words also searches names and descriptions.
+When more than five match, `omitted` lists the remaining names for a follow-up
+search. Reuse a schema across calls to the same tool.
+`call_tool {name, arguments}` runs one through the
 usual call path, so a harness that never refreshes its tool list can still
 reach every tool. The list drops from about 32 KB to about 6 KB, roughly 6,500
 tokens off each request. The desktop shows a `call_tool` row as the tool it ran
