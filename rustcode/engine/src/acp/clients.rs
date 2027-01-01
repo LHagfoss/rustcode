@@ -1260,10 +1260,18 @@ impl SessionClients {
         &self,
         request: R,
     ) -> Result<R::Response, agent_client_protocol::Error> {
+        self.request_scoped_approval(request, false).await
+    }
+
+    async fn request_scoped_approval<R: JsonRpcRequest>(
+        &self,
+        request: R,
+        session_scoped: bool,
+    ) -> Result<R::Response, agent_client_protocol::Error> {
         let _approval = self.approval();
         let untyped = request.to_untyped_message()?;
         let method = untyped.method.clone();
-        let value = approval::request(self, untyped).await?;
+        let value = approval::request(self, untyped, session_scoped).await?;
         R::Response::from_value(&method, value)
     }
 

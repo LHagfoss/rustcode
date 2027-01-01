@@ -18,7 +18,7 @@ import {
 import { parseShownOn, parseWorktree, statusInUpdate, V2Method } from "../acp/v2";
 import { WorkflowMethod } from "../acp/workflows";
 import { ThemeMethod } from "../lib/themes";
-import { permissionModeOf, receiveFollowUpUpdate } from "./approvals";
+import { permissionModeOf, receiveFollowUpUpdate, receiveSecretResult } from "./approvals";
 import { type AppState, STORAGE, store } from "./appState";
 import { automaticCompactionText } from "./autoCompact";
 import { noteCompactionCard, runRequestedCompaction, scheduleAutoCompact } from "./autoCompactRun";
@@ -327,6 +327,8 @@ function onSessionUpdate(params: JsonObject, conn: AcpConnection | null, host: s
   const sessionId = str(params.sessionId);
   if (!sessionId) return;
   const metadata = obj(obj(obj(params.update)?._meta)?.rustcode);
+  const receipt = obj(metadata?.secretResult);
+  if (receipt) return receiveSecretResult(sessionId, receipt);
   if (metadata && receiveFollowUpUpdate(sessionId, metadata)) return;
   if (
     typeof metadata?.pinned === "boolean" &&

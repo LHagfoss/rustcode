@@ -1029,7 +1029,7 @@ interface CardProps {
 
 export function AttentionCard({ child, ...props }: CardProps & { child?: boolean }) {
   const { request, keys = true } = props;
-  if (request.secret) return <SecretCard request={request} queue={props.queue} />;
+  if (request.secret) return <SecretCard key={request.toolCallId} request={request} queue={props.queue} />;
   if (request.question) return <QuestionCard request={request} keys={keys} child={child} />;
   return <ApprovalNotice {...props} />;
 }

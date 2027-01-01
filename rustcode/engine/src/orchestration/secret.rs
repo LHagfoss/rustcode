@@ -231,13 +231,17 @@ fn store(root: &Path, file: &str, name: &str, value: &str) -> Result<Stored, Str
 /// Answer a `request_secret` call. `env_thread` names the thread whose later
 /// commands receive the value when the call asks for `env`; it is `None` for an
 /// external harness, whose shell the engine does not run.
-pub async fn answer(
+pub(crate) async fn answer(
     request: &CallRequest,
     root: Option<PathBuf>,
     asker: Option<Asker>,
     env_thread: Option<&str>,
+    clients: Option<crate::acp::clients::SessionClients>,
     cancel: &tokio_util::sync::CancellationToken,
 ) -> CallAnswer {
+    let id = format!("secret:{}", rand::random::<u64>());
+    let mut status = "cancelled";
+    let mut prompted = false;
     let run = async {
         let asker = asker.ok_or("No private user response channel")?;
         let name = request.args["name"].as_str().ok_or("Missing name")?;
@@ -277,7 +281,7 @@ pub async fn answer(
             None => None,
         };
         let call = ToolCallUpdate::new(
-            format!("secret:{}", rand::random::<u64>()),
+            id.clone(),
             ToolCallUpdateFields::new()
                 .title(format!("Secret {name}"))
                 .raw_input(
@@ -285,7 +289,10 @@ pub async fn answer(
                 ),
         );
         let mut meta = serde_json::Map::new();
-        meta.insert("rustcode".into(), json!({"kind":"secret","version":1}));
+        meta.insert(
+            "rustcode".into(),
+            json!({"kind":"secret","version":1,"secretReceipt":clients.is_some()}),
+        );
         let permission = RequestPermissionRequest::new(
             request.session_id.clone(),
             call,
@@ -299,6 +306,7 @@ pub async fn answer(
             ],
         )
         .meta(meta);
+        prompted = true;
         let response = tokio::select! { _ = cancel.cancelled() => None, response = asker(permission) => response };
         let declined = || {
             format!(
@@ -306,12 +314,14 @@ pub async fn answer(
             )
         };
         let Some(response) = response else {
-            return Ok(declined());
+            return Err("Private request interrupted".to_owned());
         };
         if !matches!(&response.outcome, RequestPermissionOutcome::Selected(s) if s.option_id.0.as_ref() == "secret_save")
         {
+            status = "declined";
             return Ok(declined());
         }
+        status = "failed";
         let value = response
             .meta
             .as_ref()
@@ -338,9 +348,24 @@ pub async fn answer(
                 "${name} is set for this thread's later run_command calls; its value shows as {MASK} in output."
             ));
         }
+        status = "saved";
         Ok(told.join(" "))
     };
-    match run.await {
+    let result = run.await;
+    if prompted && let Some(clients) = clients {
+        use agent_client_protocol::schema::v1::{
+            ContentBlock, ContentChunk, SessionUpdate, TextContent,
+        };
+        let mut meta = serde_json::Map::new();
+        meta.insert(
+            "rustcode".into(),
+            json!({"secretResult":{"id":id,"status":status}}),
+        );
+        let _ = clients.update(SessionUpdate::AgentMessageChunk(
+            ContentChunk::new(ContentBlock::Text(TextContent::new(""))).meta(meta),
+        ));
+    }
+    match result {
         Ok(content) => CallAnswer {
             success: true,
             content,
@@ -421,6 +446,7 @@ mod tests {
             Some(root.path().into()),
             Some(asker),
             None,
+            None,
             &tokio_util::sync::CancellationToken::new(),
         )
         .await;
@@ -478,6 +504,7 @@ mod tests {
             Some(root.path().into()),
             Some(saving_asker("env-canary-24680")),
             Some(thread),
+            None,
             &tokio_util::sync::CancellationToken::new(),
         )
         .await;
@@ -505,6 +532,7 @@ mod tests {
             &env_request("secret-env-external", "KEY"),
             None,
             Some(saving_asker("never-stored-1357")),
+            None,
             None,
             &tokio_util::sync::CancellationToken::new(),
         )
@@ -667,6 +695,7 @@ pub async fn execute(
         root,
         asker,
         Some(&id),
+        None,
         cancel,
     )
     .await;

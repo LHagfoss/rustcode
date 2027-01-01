@@ -37,8 +37,10 @@ import {
   useApp,
 } from "./store";
 import {
+  appendNotice,
   type FollowUpAnswer,
   type FollowUpQuestion,
+  isRunning,
   questionItem,
   settledWait,
   type ThreadState,
@@ -95,6 +97,9 @@ function reply(
     const settled = request.question ? t : settledWait(t, request.toolCallId, Date.now());
     return {
       ...settled,
+      ...(request.secret?.receipt && result._meta
+        ? { pendingSecretIds: [...(settled.pendingSecretIds ?? []), request.toolCallId] }
+        : {}),
       permissions: settled.permissions.filter((p) => p.rpcId !== request.rpcId),
       ...(request.question && questionAnswer
         ? { questionAnswers: { ...settled.questionAnswers, [request.toolCallId]: questionAnswer } }
@@ -782,9 +787,45 @@ export function secretTargets(secret: NonNullable<PermissionRequest["secret"]>):
   return targets;
 }
 
+export function receiveSecretResult(sessionId: string, result: JsonObject) {
+  const thread = get().threads[sessionId];
+  const id = str(result.id);
+  if (!thread || !id) return;
+  const submitted = thread.pendingSecretIds?.includes(id);
+  const pending = thread.permissions.find((p) => p.secret?.receipt && p.toolCallId === id);
+  if (!submitted && !pending) return;
+  const saved = result.status === "saved";
+  const failed = result.status === "failed";
+  const text = saved ? "Secret saved." : failed ? "Could not save the secret." : "Secret request closed.";
+  const resume = submitted && !isRunning(thread) && (saved || failed);
+  updateThread(sessionId, (t) => {
+    const next = {
+      ...(pending ? settledWait(t, id, Date.now()) : t),
+      pendingSecretIds: t.pendingSecretIds?.filter((key) => key !== id),
+      permissions: t.permissions.filter((p) => p !== pending),
+    };
+    return resume
+      ? {
+          ...next,
+          queue: [
+            ...next.queue,
+            {
+              id,
+              text: saved ? "Secret saved. Continue without reading or printing the destination file." : text,
+              extras: { links: [], attachments: [] },
+            },
+          ],
+        }
+      : appendNotice(next, text, saved ? "info" : "warning");
+  });
+  if (pending && !get().threads[sessionId]?.permissions.length) linkWaitEnded(sessionId);
+  toast(text, saved ? "info" : "error");
+  if (resume) void startQueuedPrompt(sessionId);
+}
+
 /** Secret values travel only on the originating connection, never into items or drafts. */
 export function answerSecret(request: PermissionRequest, value: string | null): boolean {
-  if (!request.secret) return false;
+  if (!request.secret || pendingQuestion(request) !== "live") return false;
   const result: JsonObject =
     value === null
       ? permissionCancelled
@@ -794,10 +835,7 @@ export function answerSecret(request: PermissionRequest, value: string | null): 
         };
   const answered = reply(request, result);
   if (answered) {
-    const text =
-      value === null
-        ? "Declined"
-        : `Secret ${request.secret.name}: ${secretTargets(request.secret).join("; ")}`;
+    const text = value === null ? "Declined" : `Sent ${request.secret.name} privately`;
     settleLine(request, text, value !== null);
   }
   return answered;
