@@ -55,8 +55,9 @@ impl RelayRoute {
     /// `routes` with the relay route last, while registered.
     pub(super) fn append(&self, mut routes: Vec<HostRoute>) -> Vec<HostRoute> {
         if let Some(address) = self.lock().clone()
-            && routes.len() < MAX_ROUTES
+            && (routes.len() < MAX_ROUTES || address == rustcode_client::connect::ROUTE)
         {
+            routes.truncate(MAX_ROUTES - 1);
             routes.push(HostRoute {
                 address,
                 kind: HostRouteKind::Relay,
@@ -65,6 +66,16 @@ impl RelayRoute {
         }
         routes
     }
+}
+
+pub(super) fn machine_invite(
+    routes: &[HostRoute],
+    pairing: &mut PairingState,
+) -> Option<super::Secret> {
+    routes
+        .iter()
+        .find(|r| r.address == rustcode_client::connect::ROUTE)?;
+    pairing.machine_invite()
 }
 
 pub(super) struct GatewayHost(pub(super) Arc<Shared>);
@@ -78,10 +89,17 @@ impl Host for GatewayHost {
             .iter()
             .filter_map(|record| record.public_key.clone())
             .collect();
-        if keys.len() < 64
-            && let Some(invite) = state.pairing.connect_key(Instant::now())
+        let now = Instant::now();
+        for invite in [
+            state.pairing.connect_key(now),
+            state.pairing.machine_key(now),
+        ]
+        .into_iter()
+        .flatten()
         {
-            keys.push(invite.to_owned());
+            if keys.len() < 64 {
+                keys.push(invite.to_owned());
+            }
         }
         keys.sort();
         keys.dedup();
@@ -156,6 +174,59 @@ mod tests {
         pairing.connect_invite().unwrap();
         pairing.issue(now);
         assert_eq!(pairing.connect_key(now), None);
+    }
+
+    #[test]
+    fn connect_has_room_in_a_full_route_list_and_only_it_gets_an_invite() {
+        let relay = RelayRoute::default();
+        let mut pairing = PairingState::default();
+        pairing.issue_machine(Instant::now());
+        *relay.lock() = Some("rustcode-relay://host:123".into());
+        assert!(super::machine_invite(&relay.append(Vec::new()), &mut pairing).is_none());
+        let local = super::HostRoute {
+            address: "192.168.1.1:17879".into(),
+            kind: super::HostRouteKind::Lan,
+            provider: None,
+        };
+        *relay.lock() = Some(rustcode_client::connect::ROUTE.into());
+        let routes = relay.append(vec![local; super::MAX_ROUTES]);
+        assert_eq!(routes.len(), super::MAX_ROUTES);
+        assert!(super::machine_invite(&routes, &mut pairing).is_some());
+    }
+
+    #[test]
+    fn machine_admission_tracks_only_the_live_machine_offer() {
+        let now = Instant::now();
+        let mut pairing = PairingState::default();
+        pairing.issue(now);
+        pairing.connect_invite().unwrap();
+        let phone = pairing.connect_key(now).unwrap().to_owned();
+        let offer = pairing.issue_machine(now);
+        let seed = pairing.machine_invite().unwrap();
+        let key =
+            Ed25519KeyPair::from_seed_unchecked(&URL_SAFE_NO_PAD.decode(seed.expose()).unwrap())
+                .unwrap();
+        let public = URL_SAFE_NO_PAD.encode(key.public_key().as_ref());
+        assert_eq!(pairing.machine_key(now), Some(public.as_str()));
+        assert_eq!(pairing.machine_key(now + offer.lifetime), None);
+        pairing
+            .redeem(now, PairingMethod::Machine, offer.short.expose())
+            .unwrap();
+        assert_eq!(pairing.machine_key(now), None);
+        pairing.issue_machine(now);
+        pairing.machine_invite().unwrap();
+        let replacement = pairing.issue_machine(now);
+        assert_eq!(pairing.machine_key(now), None);
+        pairing.machine_invite().unwrap();
+        pairing
+            .redeem(now, PairingMethod::Machine, replacement.credential.expose())
+            .unwrap();
+        assert_eq!(pairing.machine_key(now), None);
+        pairing.issue_machine(now);
+        pairing.machine_invite().unwrap();
+        pairing.withdraw_machine(now);
+        assert_eq!(pairing.machine_key(now), None);
+        assert_eq!(pairing.connect_key(now), Some(phone.as_str()));
     }
 
     #[test]

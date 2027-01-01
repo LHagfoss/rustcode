@@ -38,14 +38,13 @@ describe("the digit boxes", () => {
 });
 
 describe("the access choice", () => {
-  test("says which computer can reach which, with Both ways first", () => {
+  test("names the SSH host and leaves reverse access unselected by default", () => {
     const one = renderToStaticMarkup(<AccessChoice mutual={false} host="box" onChange={() => undefined} />);
-    expect(one).toContain("One way:");
-    expect(one).toContain("box cannot reach this");
-    expect(one.indexOf("Both ways")).toBeLessThan(one.indexOf("One way:"));
+    expect(one).toContain("can see and run threads on box");
+    expect(one).toContain("Also allow box to see and run threads on");
+    expect(one.indexOf('checked=""')).toBeLessThan(one.indexOf("One way"));
     expect(one.match(/checked=""/g)?.length).toBe(1);
     const both = renderToStaticMarkup(<AccessChoice mutual host="box" onChange={() => undefined} />);
-    expect(both).toContain("each computer can see and run threads");
-    expect(both.indexOf('checked=""')).toBeLessThan(both.indexOf("One way:"));
+    expect(both.indexOf('checked=""')).toBeGreaterThan(both.indexOf("One way"));
   });
 });

@@ -1275,9 +1275,9 @@ a raw element. `?catalog` in a dev build shows them all on one page.
 - **Turn fold:** Compact starts with one animated status line showing
   the current action and elapsed time, for example `Reviewing results for 1m 18s`.
   The line follows the conversation, including steers and queued messages.
-  Once there are steps to inspect, a tool count and chevron appear at the
-  right of the same line. Before the first tool call the count shows steps.
-  Show only the number beside the chevron. Hover for the full label.
+  Once there are steps to inspect, a small tag shows the count and chevron
+  beside the timer. Before the first tool call the count shows steps.
+  Hover for the full label and any failure count.
   Thoughts stay inside activity. Select the row to follow up
   to ten recent steps at a glance without cramped scrolling; progress replies
   remain readable as text and thoughts stay separate from tool groups. Select a step to read its details directly beneath it. The list grows

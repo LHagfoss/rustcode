@@ -90,7 +90,7 @@ kept.
 
 | In the app | What it does |
 | --- | --- |
-| **Remote access › Pair device**, and the **Remote access** row at the bottom | Pairing turns it on. On: starts the gateway and lets paired devices reach every thread on this computer, and installs the RustCode server as a background service first if it is not installed (after a confirmation: it stays up when the app closes and starts when you log in, see [server](../server.md)). Off: stops the gateway. |
+| **Remote access › Pair phone**, and the **Remote access** row at the bottom | Pairing turns it on. On: starts the gateway and lets paired devices reach every thread on this computer, and installs the RustCode server as a background service first if it is not installed (after a confirmation: it stays up when the app closes and starts when you log in, see [server](../server.md)). Off: stops the gateway. |
 | **Remote access › RustCode server** | Whether the RustCode server is installed to run in the background (*Installed · Running*), with *Install* when it is not. Installed, the shared engine stays up when the app closes and starts when you log in; the threads this app starts are still its own engine's and end with it, until the app is switched to the server. |
 | **Remote access › Gateway address** | The `host:port` a device dials, how many devices are connected, and whether it is reachable from another machine at all. |
 | **Remote access › Pair a device** | Calls the same pairing challenge as `rc remote pair`: a QR code, the address, the manual code, the countdown and the wrong codes left. Remote access is switched on first if it was off. |
@@ -304,7 +304,7 @@ in status, `pairing.lastChallengeReached` over ACP). When none did, the desktop
 and `rc remote pair` say that no device connected, and that the phone must
 be on the same network as the address shown (or reach it over NetBird or a VPN):
 the failure is the route, so no refusal could be recorded for it. An expired or
-used-up challenge is replaced by pressing **Pair device** or running
+used-up challenge is replaced by pressing **Pair phone** or running
 `rc remote pair` again.
 
 A paired device receives a random token once. The host stores only its

@@ -6,6 +6,7 @@
 mod app_memory;
 mod banner;
 mod computer_worker_host;
+mod connect_account;
 mod crash_report;
 mod diagnostics;
 mod engine;
@@ -190,6 +191,7 @@ pub fn run() {
             service::server_service_install,
             service::server_link_path,
             service::server_service_restart,
+            connect_account::connect_account,
             hub::hub_status,
             hub::hub_set,
             system_setup::system_setup_status,

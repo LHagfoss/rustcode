@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Tooltip } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Machine } from "../state/machines";
-import { MachineRow } from "./MachinesPage";
+import { MachineRow, MachinesPage } from "./MachinesPage";
 
 const HINT =
   "Not reachable over the VPN ([fdfd::1]:17879). On that machine, check that the VPN allows inbound connections.";
@@ -126,4 +126,15 @@ describe("a machine row", () => {
     expect(html).toContain("Not connected");
     expect(html).toContain("Connect");
   });
+});
+
+test("Settings links to the fleet and keeps the network map available", () => {
+  const html = renderToStaticMarkup(
+    <Tooltip.Provider>
+      <MachinesPage />
+    </Tooltip.Provider>,
+  );
+  expect(html).toContain("Open Machines");
+  expect(html).toContain("Network map");
+  expect(html).not.toContain("Machines view");
 });

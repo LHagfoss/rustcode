@@ -80,18 +80,21 @@ test("search opens folded workflow settings and lets you fold them again", async
   await expect(workflows).toHaveAttribute("aria-expanded", "false");
 });
 
-test("Machines lists the computers and keeps the map behind its toggle", async ({ page }) => {
+test("Machines links to the computers and keeps the network map folded", async ({ page }) => {
   await openSection(page, "Machines");
   const main = page.getByRole("main", { name: "Machines" });
-  await expect(main.getByRole("button", { name: "Settings for This Mac" })).toBeVisible();
-  await main.getByRole("radio", { name: "Map", exact: true }).check();
+  const map = main.getByText("Network map", { exact: true });
   const fit = main.getByRole("button", { name: "Fit to view" });
+  await expect(fit).toBeHidden();
+  await map.click();
   await expect(fit).toBeDisabled();
   await main.getByRole("button", { name: "Zoom in" }).click();
   await expect(fit).toBeEnabled();
   await fit.click();
   await expect(fit).toBeDisabled();
-  await main.getByRole("radio", { name: "List", exact: true }).check();
+  await map.click();
+  await expect(fit).toBeHidden();
+  await main.getByRole("button", { name: "Open Machines" }).click();
   await expect(main.getByRole("button", { name: "Settings for This Mac" })).toBeVisible();
 });
 

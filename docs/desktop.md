@@ -212,7 +212,7 @@ Next, in rough order:
    sidebar listed from the index, lazy transcript import.
 5. The rest of [Not yet ported](desktop/release.md#not-yet-ported).
 
-Several machines (#3202): Settings › **Machines** (a machine is a computer the app can run threads on; called Environments for a while) pairs the app with another
+Several machines (#3202): **Machines** in the sidebar (a machine is a computer the app can run threads on; called Environments for a while) pairs the app with another
 computer's RustCode server and keeps the connection, so one app reaches its
 own threads here and other machines' threads there. The sidebar lists local and paired threads by default,
 including threads started through connections such as ChatGPT. Uncheck a machine
@@ -261,7 +261,7 @@ still find it, and the Needs you inbox and Dock badge still count it. Use **Filt
 **Delete on ‹machine›**, which removes it there for good after a confirmation. New thread and ⌘N reuse the current thread’s folder and machine, even while the first prompt is still starting. Press ⌘N or New thread again to return to automatic placement and use the default folder on this computer or home if unset. On a paired machine the second press uses its home folder. ⌘⇧N always starts here in the configured default folder. The draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
 pairing, Reconnect and each machine's own page. A machine that is away while
 the app retries it on its own reads **Reconnecting…** rather than Offline (in
-Settings › Machines and in the notice of its open thread), because it is coming
+Machines and in the notice of its open thread), because it is coming
 back without anyone pressing anything. Every client that lists threads
 hears of one another makes there (`_rustcode/threads/created`), a just-made
 thread stays listed until that machine's own list names it, and one trashed in
@@ -322,7 +322,7 @@ threads, and an offline Linux box, so the sidebar shows three headings, the
 Linux box folded to a muted row.
 
 A machine's name is shared across the fleet and its glyph is this app's own:
-Settings › Machines (and the same row for this computer) gives each one a
+Machine settings (including this computer’s settings) gives each one a
 **Rename** popover (name and icon). A rename is stamped with the time and spread
 to the machine itself and to every other paired computer (`state/fleet.ts`,
 [Machine names and the fleet](remote/machines.md#machine-names-and-the-fleet)),
@@ -337,12 +337,16 @@ a thread row's machine tag, a thread's `Runs on ‹name›` header, the composer
 **Run on** control and its menu, and `list_machines`, which keeps the reported
 `name` and adds `display_name`, `icon` and `icon_tint`.
 
-Settings › Machines lists the computers as rows; the network map sits behind
-that group's Map / List toggle, which is kept per user and starts on List, and
-the optional hub is a section that opens from its title.
+**Machines** starts in List. Choose **Grid** for cards or **View** to show
+resource metrics. Click an online computer’s name for live stats. Choose
+**Share this computer** to open Remote access, then **Pair phone** or
+**Invite computer**. **Add machine** connects to another computer instead.
+**Map & sync** opens Settings › Machines for the network map, sync, thread
+copies and the optional hub. Select a map node for its controls. **Open
+Machines** returns to the fleet.
 
 A machine's own **Machine settings** page (`src/ui/MachineSettingsPage.tsx`) is
-one screen per computer, reached from a Machines row in Settings. Its header
+one screen per computer, reached from the settings button on a Machines row. Its header
 says the local name and glyph, the platform, the RustCode version it runs (with
 the skew warning), the state, the route and when it was last seen. The controls are Reconnect,
 Disconnect (keeps the machine saved), Forget and **Pause new threads here**:
