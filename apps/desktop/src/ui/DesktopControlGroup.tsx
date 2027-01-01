@@ -17,6 +17,7 @@ type Patch = {
   sensitive_apps?: string[];
   keep_screenshots?: boolean;
   background_only?: boolean;
+  prefer_ardia?: boolean;
 };
 
 function strings(value: unknown): string[] {
@@ -90,7 +91,7 @@ export function DesktopControlGroup() {
       footer={
         portal
           ? "Keyboard, pointer and app launching are unavailable. Turn desktop control off to stop sharing."
-          : "Full access skips approval for ordinary background actions. Other threads ask the first time they use an app. Password managers, system settings and apps you list always ask. Turn off Desktop control to end access."
+          : "Full access skips approval for ordinary background actions and opening HTTPS links. Other threads ask the first time they use an app. Password managers, system settings and apps you list always ask. Turn off Desktop control to end access."
       }
     >
       {!supported && (
@@ -185,17 +186,30 @@ function Limits({
         settings.backend !== "wayland-portal" &&
         settings.backend !== "hyprland" && (
           <Row
-            title="Never take my cursor"
-            subtitle="Block foreground mouse and keyboard input on this computer, even with Full access. Turn off to allow approval requests."
+            title="Background only"
+            subtitle="Keep your pointer and keyboard to yourself, even with Full access. Turn off to allow foreground requests."
           >
             <Switch
-              label="Never take my cursor"
+              label="Background only"
               checked={settings.background_only}
               disabled={pending}
               onChange={(on) => save({ background_only: on })}
             />
           </Row>
         )}
+      {typeof settings.prefer_ardia === "boolean" && settings.backend !== "wayland-portal" && (
+        <Row
+          title="Prefer Ardia for signed-in browsing"
+          subtitle="Ask Full access threads to use separate background tabs with your sign-ins on this computer. Requires Ardia’s Command Line plugin."
+        >
+          <Switch
+            label="Prefer Ardia for signed-in browsing"
+            checked={settings.prefer_ardia}
+            disabled={pending}
+            onChange={(on) => save({ prefer_ardia: on })}
+          />
+        </Row>
+      )}
       <Row
         title="Actions per turn"
         subtitle="An agent stops after this many app actions until you send another message."

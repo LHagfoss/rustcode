@@ -84,6 +84,7 @@ unsafe extern "C" {
     pub static kCFBooleanTrue: CFTypeRef;
     pub static kCFBooleanFalse: CFTypeRef;
     pub fn CFRetain(value: CFTypeRef) -> CFTypeRef;
+    pub fn CFEqual(left: CFTypeRef, right: CFTypeRef) -> u8;
     pub fn CFRelease(value: CFTypeRef);
     pub fn CFGetTypeID(value: CFTypeRef) -> CFTypeID;
     pub fn CFStringGetTypeID() -> CFTypeID;

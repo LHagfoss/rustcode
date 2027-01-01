@@ -278,6 +278,9 @@ fn input_target(pid: i32, foreground: bool) -> Result<input::Target, String> {
         background::frontmost_pid() == Some(pid)
     });
     std::thread::sleep(FRONT_GRACE);
+    if background::frontmost_pid() != Some(pid) {
+        return Err("The target did not keep focus. No foreground input was sent.".into());
+    }
     Ok(input::Target::Foreground)
 }
 
@@ -529,9 +532,11 @@ fn type_text(
     text: &str,
     direct: bool,
 ) -> Result<Value, String> {
+    use crate::text_edit::Direct;
     let session = background::Session::begin(target, pid);
     let foreground = target == input::Target::Foreground;
     let mut element_window = None;
+    let mut attempt = Direct::Unavailable;
     if let Some(element) = &element {
         enum Field {
             Inserted(Value),
@@ -547,9 +552,12 @@ fn type_text(
                     "The field belongs to a different window. Take a fresh snapshot".into(),
                 );
             }
-            if direct && !foreground && found.insert_text(text)? {
+            if direct && !foreground {
+                attempt = found.insert_text(text)?;
+            }
+            if attempt == Direct::Inserted {
                 return Ok(Field::Inserted(json!({
-                    "typed": text.chars().count(), "how": "accessibility",
+                    "typed": text.chars().count(), "how": "accessibility", "verified": true,
                     "target": found.focus_description(), "window_id": window.or(window_id),
                 })));
             }
@@ -591,12 +599,16 @@ fn type_text(
     let focus = focused.as_ref().map(ax::Element::focus_description);
     if let Some(focused) = &focused
         && !foreground
+        && element.is_none()
+        && direct
         && !skylight::available()
-        && focused.insert_text(text)?
     {
-        return Ok(
-            json!({"typed": text.chars().count(), "how": "accessibility", "focus": focus, "window_id": capture_window}),
-        );
+        attempt = focused.insert_text(text)?;
+        if attempt == Direct::Inserted {
+            return Ok(
+                json!({"typed": text.chars().count(), "how": "accessibility", "verified": true, "focus": focus, "window_id": capture_window}),
+            );
+        }
     }
     let window = window_id
         .or_else(|| {
@@ -607,9 +619,50 @@ fn type_text(
         })
         .or(capture_window);
     background::Session::prepare(&session, window);
-    input::type_text(target, text)?;
+    let send = |field: &ax::Element| -> Result<bool, String> {
+        let current = app
+            .focused()
+            .ok_or("Cannot confirm keyboard focus. Take a fresh snapshot.")?;
+        if !field.same(&current)
+            || current.is_secure()
+            || window
+                .zip(current.window().and_then(|w| w.window_id()))
+                .is_some_and(|(a, b)| a != b)
+        {
+            return Err(
+                "Keyboard focus changed. No keystrokes were sent. Take a fresh snapshot.".into(),
+            );
+        }
+        let before = field.field_value();
+        if !attempt.can_send_keys(before.as_deref()) {
+            return Err(
+                "The field changed during background recovery. Inspect it before continuing."
+                    .into(),
+            );
+        }
+        input::type_text(target, text)?;
+        let Some(before) = before else {
+            return Ok(false);
+        };
+        if !field.verify_text(&before, text)? {
+            return Err("The field stayed empty after background typing. Check the target before continuing.".into());
+        }
+        Ok(true)
+    };
+    let verified = match (foreground, element.as_deref(), focused.as_ref()) {
+        (false, Some(reference), _) => with_ref(pid, reference, send)?,
+        (false, None, Some(field))
+            if attempt == Direct::StillEmpty || field.field_value().is_some() =>
+        {
+            send(field)?
+        }
+        _ => {
+            input::type_text(target, text)?;
+            false
+        }
+    };
     Ok(
-        json!({"typed": text.chars().count(), "how": how(foreground), "focus": focus, "window_id": capture_window}),
+        json!({"typed": text.chars().count(), "how": how(foreground), "verified": verified, "focus": focus, "window_id": capture_window}),
     )
 }
 

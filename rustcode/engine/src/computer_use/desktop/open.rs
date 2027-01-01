@@ -1,5 +1,4 @@
-//! `computer_open`: open a page or an app. It asks every time, as no grant
-//! for one app says anything about the next page or app to open.
+//! `computer_open`: Full access covers HTTPS pages. No launch creates a grant.
 
 use super::{ACTION_LIMIT, App, Op, drag::Subject};
 use crate::computer_use::desktop_worker;
@@ -105,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn opening_names_what_opens_and_asks_every_time() {
+    fn opening_names_what_opens_without_a_persistent_grant() {
         let page = opening(json!({"url": "https://Example.com/reset?token=abc", "purpose": "x"}));
         let approval = page.approval.unwrap();
         assert!(
@@ -119,6 +118,23 @@ mod tests {
         let app = opening(json!({"app": "Notes"}));
         assert_eq!(app.apps[0].key, "open:notes");
         assert!(app.approval.unwrap().name.starts_with("Notes"));
+    }
+
+    #[test]
+    fn full_access_covers_only_validated_https_pages() {
+        for (args, covered) in [
+            (json!({"url":"HTTPS://example.com/settings"}), true),
+            (
+                json!({"url":"http://example.com/https://example.com"}),
+                false,
+            ),
+            (json!({"app":"Notes"}), false),
+        ] {
+            let approval = opening(args.clone()).approval.unwrap();
+            let op = op_for(TOOL, &args).unwrap();
+            assert_eq!(approval.covered_by_full_access(&op), covered);
+            assert!(!has_grant("thread-open", &approval));
+        }
     }
 
     #[test]

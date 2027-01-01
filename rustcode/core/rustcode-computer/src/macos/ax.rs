@@ -212,14 +212,60 @@ impl Element {
         self.set("AXFrontmost", unsafe { ffi::kCFBooleanTrue })
     }
 
-    /// Insert `text` at the element's caret, when the app lets
-    /// Accessibility edit it directly.
-    pub fn insert_text(&self, text: &str) -> Result<bool, String> {
-        if !self.settable("AXSelectedText") {
-            return Ok(false);
+    pub fn same(&self, other: &Self) -> bool {
+        unsafe { ffi::CFEqual(self.0.get(), other.0.get()) != 0 }
+    }
+
+    pub fn field_value(&self) -> Option<String> {
+        if self.is_secure()
+            || !matches!(
+                self.role().ok()?.as_str(),
+                "AXTextField" | "AXTextArea" | "AXComboBox"
+            )
+        {
+            return None;
         }
+        ffi::string(self.copy("AXValue").ok()?.get())
+    }
+
+    pub fn verify_text(&self, before: &str, text: &str) -> Result<bool, String> {
+        use crate::text_edit::{Effect, effect};
+        use std::time::Duration;
+        let mut observed = Effect::Uncertain;
+        let mut always_empty = true;
+        crate::wait_until(
+            Duration::from_millis(300),
+            Duration::from_millis(25),
+            || {
+                observed = effect(before, self.field_value().as_deref(), text);
+                always_empty &= observed == Effect::Empty;
+                observed == Effect::Inserted
+            },
+        );
+        if observed == Effect::Inserted {
+            Ok(true)
+        } else if always_empty {
+            Ok(false)
+        } else {
+            Err("Could not verify the field after typing. Inspect it before continuing. Do not repeat the edit automatically.".into())
+        }
+    }
+
+    pub fn insert_text(&self, text: &str) -> Result<crate::text_edit::Direct, String> {
+        use crate::text_edit::Direct;
+        if !self.settable("AXSelectedText") {
+            return Ok(Direct::Unavailable);
+        }
+        let Some(before) = self.field_value() else {
+            return Ok(Direct::Unavailable);
+        };
         let value = cf_string(text);
-        self.set("AXSelectedText", value.get()).map(|()| true)
+        self.set("AXSelectedText", value.get())?;
+        if self.verify_text(&before, text)? {
+            Ok(Direct::Inserted)
+        } else {
+            Ok(Direct::StillEmpty)
+        }
     }
 
     /// The CoreGraphics window id of a window element.
@@ -254,7 +300,7 @@ fn window_area(element: &Element) -> f64 {
 
 /// The app's window with `window_id`, else its main, focused or largest window
 /// (skipping tiny helper overlays when a much larger window is open).
-fn root(app: &Element, window_id: Option<u32>) -> Result<Element, String> {
+pub(super) fn root(app: &Element, window_id: Option<u32>) -> Result<Element, String> {
     let windows = app.elements("AXWindows");
     if windows.is_empty() {
         return match app.copy("AXRole") {
