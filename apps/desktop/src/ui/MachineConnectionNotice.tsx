@@ -10,7 +10,7 @@ import {
 import { openMachineSettings, openSettings } from "../state/store";
 import { NoticeRow, noticeCard } from "./ComposerNotice";
 import { Ellipsis, Settings } from "./icons";
-import { machineRecovery, recoveryLabel } from "./machineLabels";
+import { connectionAdvice, machineRecovery, recoveryLabel } from "./machineLabels";
 import { ChromeButton, Pill } from "./primitives";
 
 /**
@@ -107,7 +107,7 @@ export function MachineConnectionNotice({
         }
       />
       <div hidden={!expanded} className="px-3 pb-2 text-callout text-fg-muted">
-        {notice.body}
+        {machine && connectionAdvice(machine)} {notice.body}
         {waitingSuffix}
         {machine && (
           <div className="flex items-center justify-end gap-1">

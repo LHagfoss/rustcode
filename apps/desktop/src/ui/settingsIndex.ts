@@ -393,8 +393,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "remote",
     title: "Share this computer's threads with a phone",
     keywords:
-      "remote access phone device mobile share paired pair gateway on off switch every thread harness",
-    landOn: "This computer",
+      "rustcode connect github sign in account invite computer remote access phone device mobile share paired pair gateway on off switch every thread harness",
+    landOn: "Share this computer",
   },
   {
     section: "remote",
@@ -415,7 +415,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     section: "remote",
     title: "Pair a device",
     keywords: "pair pairing qr code scan phone device mobile address eight digit two minutes",
-    landOn: "This computer",
+    landOn: "Share this computer",
   },
   {
     section: "remote",
@@ -458,7 +458,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   },
   {
     section: "machines",
-    title: "No other machines yet",
+    title: "Paired machines",
     keywords: "add machine environment computer remote other pair empty",
   },
 

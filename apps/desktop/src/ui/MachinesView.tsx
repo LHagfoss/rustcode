@@ -55,6 +55,7 @@ import { MachineStatsPopover } from "./MachineStatsCard";
 import { MachinesViewMenu } from "./MachinesViewMenu";
 import { ViewHeader } from "./MainHeader";
 import {
+  connectionAdvice,
   machineOutdated,
   machineRecovery,
   machineRoute,
@@ -72,7 +73,9 @@ const GRID =
 
 const gridStyle = (columns: MachineColumn[]) =>
   ({
-    "--machine-columns": ["minmax(0,1.6fr)", ...columns.map((column) => column.width), "9.5rem"].join(" "),
+    "--machine-columns": ["minmax(0,1.6fr)", ...columns.map((column) => column.width), "max-content"].join(
+      " ",
+    ),
   }) as CSSProperties;
 
 /** The harnesses a machine can run threads on now, as their marks only; one that needs a sign-in is drawn grey. */
@@ -196,8 +199,8 @@ function MachineCard(props: MachineLineProps) {
   const { meter, shown } = useMachinesDisplay();
   const metrics = MACHINE_METRICS.map((metric) => metric.value).filter((metric) => shown.has(metric));
   return (
-    <li className="relative flex min-w-0 flex-col rounded-xl bg-surface hover:bg-surface-2 focus-within:bg-surface-2">
-      <div className="flex min-w-0 items-center justify-between gap-2 px-4 pt-3 pb-1">
+    <li className="@container relative flex min-w-0 flex-col rounded-xl bg-surface hover:bg-surface-2 focus-within:bg-surface-2">
+      <div className="flex min-w-0 items-center justify-between gap-2 px-4 pt-3 pb-1 @max-[20rem]:flex-wrap">
         <MachineTitle {...props} cover />
         <div className="relative flex shrink-0 items-center gap-1.5">
           <MachineActions {...props} />
@@ -230,28 +233,40 @@ function MachineRow(props: MachineLineProps) {
   const columns = machineColumns(shown);
   return (
     <li
-      className={`${GRID} relative grid px-4 py-4 hover:bg-fill-subtle focus-within:bg-fill-subtle`}
+      className={cx(
+        "grid items-center px-4 py-3 hover:bg-fill-subtle focus-within:bg-fill-subtle",
+        columns.length
+          ? GRID
+          : "grid-cols-1 gap-2 @min-[26rem]:grid-cols-[minmax(0,1fr)_auto] @min-[26rem]:gap-3",
+      )}
       style={gridStyle(columns)}
     >
-      <div className="col-span-full flex min-w-0 flex-col items-start gap-1 pe-20 @min-[56rem]:col-span-1 @min-[56rem]:pe-0">
+      <div
+        className={cx(
+          "flex min-w-0 flex-col items-start gap-1",
+          columns.length > 0 && "col-span-full @min-[56rem]:col-span-1",
+        )}
+      >
         <MachineTitle {...props} />
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 pl-6">
           {status}
           {online && <MachineWarningChip host={host} />}
           {online && <HarnessMarks host={host} />}
+          {meta && <span className="truncate text-caption text-fg-muted tabular">{meta}</span>}
+          {!online && offlineDetail && (
+            <span className="break-words text-caption text-fg-muted">{offlineDetail}</span>
+          )}
         </div>
-        {meta && <span className="max-w-full truncate pl-6 text-caption text-fg-muted tabular">{meta}</span>}
       </div>
-      {online ? (
+      {online && columns.length > 0 && (
         <ListMetrics host={host} version={version} meter={meter} columns={columns} />
-      ) : (
-        columns.length > 0 && (
-          <div className="hidden min-w-0 truncate text-caption text-fg-muted @min-[56rem]:col-[2/-2] @min-[56rem]:block">
-            {offlineDetail}
-          </div>
-        )
       )}
-      <div className="absolute end-3 top-3 flex shrink-0 items-center justify-end gap-1.5 @min-[56rem]:static">
+      <div
+        className={cx(
+          "flex shrink-0 items-center justify-end gap-1.5",
+          columns.length > 0 && "col-span-full @min-[56rem]:col-[-2/-1]",
+        )}
+      >
         <MachineActions {...props} />
       </div>
     </li>
@@ -290,7 +305,6 @@ export function PeerLine({
   const outdated = machineOutdated(machine.version, local);
   const recovery = updating ? null : machineRecovery(machine);
   const canPair = hasShell();
-  const listed = useMachinesDisplay().layout === "list";
   const name = machineName(machine);
   const address = machine.route?.address ?? machine.routes[0]?.address;
   const offlineFacts = [
@@ -309,18 +323,13 @@ export function PeerLine({
       version={machine.version}
       settingsId={machine.id}
       meta={online ? peerMeta(machine, count) : threadLabel(count)}
-      offlineDetail={offlineFacts.join(" · ")}
+      offlineDetail={[offlineFacts.join(" · "), !updating && connectionAdvice(machine)]
+        .filter(Boolean)
+        .join(" · ")}
       status={
         <>
           <Chip tone={status.tone}>{status.label}</Chip>
           {outdated && !updating && <Chip tone="warn">Outdated</Chip>}
-          {!online && listed && (
-            <span className="truncate text-caption text-fg-muted @min-[56rem]:hidden">
-              {machine.lastConnectedAt
-                ? `Last seen ${lastSeen(machine.lastConnectedAt, now)}`
-                : "Not reached yet"}
-            </span>
-          )}
         </>
       }
       actions={
@@ -363,6 +372,7 @@ export function PeerLine({
 
 export function MachinesView() {
   const machines = useMachines((s) => s.machines);
+  const error = useMachines((s) => s.error);
   const counts = useMachines((s) => s.counts);
   const addOpen = useMachines((s) => s.addOpen);
   const updates = useMachineUpdates((s) => s.byMachine);
@@ -447,7 +457,21 @@ export function MachinesView() {
             version={localVersion}
             settingsId={LOCAL_MACHINE_ID}
             meta={localOpenThreads > 0 ? threadLabel(localOpenThreads) : undefined}
-            status={<span className="shrink-0 text-caption text-fg-muted">This computer</span>}
+            status={
+              <>
+                <Chip tone={engine === "ready" ? "ok" : "warn"}>
+                  {engine === "ready" ? "Online" : engine === "connecting" ? "Connecting" : "Offline"}
+                </Chip>
+                <span className="text-caption text-fg-muted">This computer</span>
+              </>
+            }
+            actions={
+              hasShell() && (
+                <Action size="sm" onClick={() => openSettings("remote")}>
+                  Share this computer
+                </Action>
+              )
+            }
           />
         ),
       )}
@@ -505,7 +529,7 @@ export function MachinesView() {
               )}
               <MachinesViewMenu display={display} />
               <Action size="sm" quiet onClick={() => openSettings("machines")}>
-                Manage
+                Map & sync
               </Action>
               {hasShell() && (
                 <Action size="sm" prominent onClick={() => setAddMachineOpen(true)}>
@@ -514,22 +538,29 @@ export function MachinesView() {
               )}
             </div>
           </div>
+          {error && (
+            <p role="alert" className="text-callout text-warning">
+              Could not refresh machines. Check the connection and reopen Machines.
+            </p>
+          )}
           {grid ? (
             <ul className="grid items-start grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3">
               {items}
             </ul>
           ) : (
             <div className="@container overflow-hidden rounded-xl bg-surface">
-              <div
-                className={`${GRID} rule-b hidden px-4 py-3 font-medium text-caption text-fg-muted @min-[56rem]:grid`}
-                style={gridStyle(columns)}
-              >
-                <span>Machine</span>
-                {columns.map((column) => (
-                  <span key={column.label}>{column.label}</span>
-                ))}
-                <span />
-              </div>
+              {columns.length > 0 && (
+                <div
+                  className={`${GRID} rule-b hidden px-4 py-3 font-medium text-caption text-fg-muted @min-[56rem]:grid`}
+                  style={gridStyle(columns)}
+                >
+                  <span>Machine</span>
+                  {columns.map((column) => (
+                    <span key={column.label}>{column.label}</span>
+                  ))}
+                  <span />
+                </div>
+              )}
               <ul className="rule-rows">{items}</ul>
             </div>
           )}

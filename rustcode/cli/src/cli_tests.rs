@@ -1629,3 +1629,26 @@ fn parses_machines_stats_local_and_remote() {
         }) if name == "studio"
     ));
 }
+
+#[test]
+fn connect_desktop_commands_bind_poll_to_displayed_code() {
+    for args in [
+        "login --start",
+        "login --poll --user-code ABCD-EFGH",
+        "status",
+        "publish --name laptop",
+        "unpublish --gateway-id id",
+        "logout",
+    ] {
+        let line = format!("rc connect {args} --json");
+        Cli::try_parse_from(line.split_whitespace()).unwrap();
+    }
+    for args in [
+        "--poll",
+        "--user-code ABC",
+        "--start --poll --user-code ABC",
+    ] {
+        let line = format!("rc connect login {args}");
+        assert!(Cli::try_parse_from(line.split_whitespace()).is_err());
+    }
+}

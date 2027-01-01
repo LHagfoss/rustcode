@@ -233,10 +233,12 @@ export function machineChoices(
 
 // ---------------------------------------------------------------- the Add machine dialog
 
-export type AddMethod = "code" | "ssh" | "address";
+export type AddMethod = "nearby" | "account" | "code" | "ssh" | "address";
 
 export const ADD_METHODS: { value: AddMethod; label: string }[] = [
-  { value: "code", label: "Connect code" },
+  { value: "nearby", label: "Nearby" },
+  { value: "account", label: "Connect" },
+  { value: "code", label: "Code or link" },
   { value: "ssh", label: "SSH" },
   { value: "address", label: "Address" },
 ];
@@ -324,6 +326,7 @@ export function addFailure(method: AddMethod, raw: string): AddFailure {
   const suffix = ` (#${transportIssue})`;
   const detail = message.endsWith(suffix) ? message.slice(0, -suffix.length) : message;
   switch (method) {
+    case "account":
     case "code":
       return {
         title: "Could not connect with that code",
@@ -336,6 +339,7 @@ export function addFailure(method: AddMethod, raw: string): AddFailure {
         detail,
         hint: "Check that `ssh` reaches the host from a terminal without a password prompt: a key with a passphrase must be in the agent (ssh-add).",
       };
+    case "nearby":
     case "address":
       return {
         title: "Could not reach that address",
@@ -406,4 +410,25 @@ export function machineIds(machines: readonly Pick<Machine, "id">[]): Set<string
 export function newMachine(machines: readonly Machine[], before: ReadonlySet<string>): Machine | null {
   const added = machines.filter((machine) => !before.has(machine.id));
   return added.length === 1 ? added[0]! : null;
+}
+
+export function connectionAdvice(machine: Pick<Machine, "state" | "reason">): string {
+  if (machine.state === "needsPairing") return "This pairing is no longer accepted.";
+  if (machine.state !== "offline" && machine.state !== "unavailable") return "";
+  switch (machine.reason) {
+    case "server_not_running":
+      return "Start the RustCode server on the other computer, then retry.";
+    case "version_mismatch":
+      return "Update RustCode on both computers, then retry.";
+    case "not_allowed":
+      return "Check this computer’s permissions in Remote access on the other computer.";
+    case "rejected_token":
+      return "The other computer refused this pairing. Check its paired devices.";
+    case "busy":
+      return "The other computer is busy. Try again shortly.";
+    default:
+      return machine.state === "unavailable"
+        ? "Check Remote access on the other computer."
+        : "No connection. Check the network and that RustCode is running there.";
+  }
 }

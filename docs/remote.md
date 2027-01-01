@@ -34,6 +34,8 @@ unchanged.
 
 ## Contents
 
+- [RustCode Connect](remote/connect.md) — optional GitHub sign-in, discovery and publishing a computer
+
 - [Quick start](#quick-start) — turning it on, QR pairing
 - [Pairing, addresses, and access](remote/pairing-and-access.md) — [Automatic address selection](remote/pairing-and-access.md#automatic-address-selection), [In the desktop app](remote/pairing-and-access.md#in-the-desktop-app), [What a device can do](remote/pairing-and-access.md#what-a-device-can-do), [Approvals and trusted mode](remote/pairing-and-access.md#approvals-and-trusted-mode), [Gateway commands](remote/pairing-and-access.md#gateway-commands), [Addresses](remote/pairing-and-access.md#addresses), [Pairing](remote/pairing-and-access.md#pairing), [Connection requests](remote/pairing-and-access.md#connection-requests) and [Refused connections](remote/pairing-and-access.md#refused-connections)
 - [Paired machines, SSH routes, and fleet](remote/machines.md) — [Machines](remote/machines.md#machines), [Images in remote threads](remote/machines.md#images-in-remote-threads), [Machine names and the fleet](remote/machines.md#machine-names-and-the-fleet), [Connect codes](remote/machines.md#connect-codes), [One command for a headless machine](remote/machines.md#one-command-for-a-headless-machine), [Connect over SSH](remote/machines.md#connect-over-ssh), [SSH routes](remote/machines.md#ssh-routes), [Mutual access](remote/machines.md#mutual-access) and [Revoking and stopping](remote/machines.md#revoking-and-stopping)
@@ -43,7 +45,7 @@ unchanged.
 ## Quick start
 
 Connect the phone and Mac to the same trusted Wi-Fi or LAN. In the RustCode
-app, open Settings › **Remote access** and press **Pair device**. On a machine
+app, open Settings › **Remote access** and press **Pair phone**. On a machine
 without the app window, run `rc remote start` and `rc remote pair`.
 
 The gateway starts automatically and chooses this machine's Wi-Fi or Ethernet

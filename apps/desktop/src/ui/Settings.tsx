@@ -260,13 +260,13 @@ const NAV: { heading?: string; pages: Page[] }[] = [
       {
         id: "machines",
         label: "Machines",
-        description: "Paired machines and sync.",
+        description: "Connections, network map and sync.",
         icon: Laptop,
       },
       {
         id: "remote",
         label: "Remote access",
-        description: "Phones and browsers.",
+        description: "Access from phones, computers and browsers.",
         icon: Smartphone,
       },
       {

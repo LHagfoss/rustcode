@@ -71,8 +71,8 @@ so instead. A `wss://` public address is allowed: TLS protects it as far as
 the tunnel's edge, and the tunnel provider can read it. The desktop and CLI
 try enabled secure public tunnels in the last group, after LAN, overlay
 and SSH or relay routes start. A connect code that pins the gateway
-certificate requires a direct address for pairing. The tunnel presents
-a different certificate.
+certificate works over a direct address or through RustCode Connect.
+A public tunnel presents a different certificate and cannot use that pin.
 
 - The command line pairs as a **desktop** client, because that is the pairing
   the machine's owner grants ACP access to when accepting the request. A
@@ -271,11 +271,11 @@ A connect code pairs two computers by carrying one string from one to the
 other: no request to accept, and no address to look up when the code carries
 it.
 
-1. On the computer to be reached: Settings › Machines › **Add machine** › Connect code › **Create connect code**
+1. On the computer to be reached: Settings › Machines › **Add machine** › **Invite computer** › **Create code**
    (or `rc machines code`). It shows `K7MQ-29XH-TP4W-NRD6` with **Copy**
    and **Copy link**, the address the code carries, and a countdown with
    *Waiting for a computer…*, which becomes *Paired ‹name›*.
-2. On the other computer: Settings › Machines › **Add machine** › Connect code › **I have a code**, paste the code or the link, **Connect** (or
+2. On the other computer: Settings › Machines › **Add machine** › **Code or link**, paste the code or the link, **Connect** (or
    `rc machines connect <code>`). It is paired, its token stored, and
    the first computer's threads appear.
 
@@ -302,6 +302,14 @@ it.
   `1`, `I`, `O`); case, spaces and dashes do not matter. When the gateway
   listens on another port or has no IPv4 address, the short code carries none
   and the address it shows goes next to it (`--address`).
+- When the host is registered with RustCode Connect, **Copy link** (or
+  `rc machines code --link`) also includes temporary relay access. Paste
+  the whole link on the other computer without an address override to pair
+  away from the LAN. The short code still needs a direct route. The client
+  checks the gateway certificate and identity before sending the credential
+  and registers its own device key for later connections. Using either form,
+  cancelling, replacing or expiring the code ends the temporary grant.
+  Keep the link private. The phone QR has its own independent grant.
 - The redeeming side races the code's routes with `describe`, sends the
   secret once on the first that answers as a gateway that takes connect codes
   (and, for the link, as the gateway the link names), and saves the machine.
@@ -517,8 +525,10 @@ code can reach the computer that created it. Connect over SSH can grant the
 other direction as well, in the same step, so nobody repeats an opaque pairing
 by hand: Add machine › SSH › **Both ways**, or `--mutual`.
 
-In the desktop app *Both ways* is the default for every way in. After a pairing
-by connect code or by address, the app creates a code here and has the new
+New desktop pairings default to *One way*. Existing grants stay in place.
+After connecting by code, nearby discovery or address, choose **New thread on
+‹name›** to start a draft there. Only if you choose **Allow ‹name›** does
+the app create a code here and have the new
 machine redeem it over the connection it just made (`rc machines connect` run
 through `_rustcode/machine/exec`), so no SSH is needed
 (`apps/desktop/src/state/machineAccess.ts`). Machines › ‹machine› › Access
@@ -527,8 +537,8 @@ same.
 
 | Choice | This computer reaches `box` | `box` reaches this computer |
 | --- | --- | --- |
-| **Both ways** (default in the app) | yes | yes |
-| **One way** | yes | no |
+| **Both ways** | yes | yes |
+| **One way** (default in the app) | yes | no |
 
 - **Consent.** Choosing *Both ways* here is this computer's consent: it creates
   a fresh connect code, which pairs `box` as a `desktop` device with ACP
@@ -575,13 +585,14 @@ same.
 
 ### In the desktop app
 
-Settings › **Machines** is the same pairing without a terminal: *This Mac* (or
-*This PC*) first — the app's own RustCode server — then one row per saved
-machine, each with a live
-status (*Online*, *Connecting*, *Offline*), its address and route, the RustCode version it runs
-and its actions (*Connect* / *Reconnect* / *Pair again*, *Rename*, *Settings*, *Remove*). **Add machine**
-opens one dialog with the ways in: *Connect code*, *SSH* and *Address*, each with its steps and, when
-one fails, a plain message with **Try again**. `?machines=paired|connect|offline|revoked`
+Open **Machines** for a compact list of computers and connection status.
+Choose **View** for resource metrics or **Grid** for cards. Select a machine’s
+settings to manage routes, permissions and removal. **Map & sync** opens
+the network map, sync and hub controls. **Add machine** starts with nearby
+computers. You can also [use Connect](connect.md), paste an invitation,
+choose an SSH host or enter an address.
+
+`?machines=paired|connect|offline|revoked`
 in the mock shows the page without a second computer; `connect` starts with one
 saved machine on an older RustCode reached over NetBird and the background
 server not installed, so the add sheet, the version skew line and the install
@@ -589,10 +600,11 @@ are all visible at once.
 
 | In the app | What it does |
 | --- | --- |
-| **Add machine › SSH** | A host field and *Install or update RustCode there when needed* (on by default), *Who can reach whom* (*Both ways*, the default: the host also sees and runs all threads on this computer; *One way*: this computer reaches the host and not the other way round), then the steps of [Connect over SSH](#connect-over-ssh) ticking off, each with its detail, and the failed step's sentence. A second direction that fails leaves the connection one way and says why under the steps. |
+| **Add machine › SSH** | A host field and *Install or update RustCode there when needed* (on by default), *Thread access* (*Both ways*: the host also sees and runs all threads on this computer; *One way* (default): this computer reaches the host and not the other way round), then the steps of [Connect over SSH](#connect-over-ssh) ticking off, each with its detail, and the failed step's sentence. A second direction that fails leaves the connection one way and says why under the steps. |
 | **Machines › ‹machine› › Access** | *Both ways*, *One way* or *No access* in the title, then one row per direction: whether this computer reaches the machine (*Allowed* or *Ended*, removed with Forget) and whether the machine reaches this computer (*Allowed* with **Revoke**, or *Not allowed* with **Allow**, which pairs it back over the connection this computer has). |
-| **Add machine › Connect code** | *Create connect code* shows a code for another computer to pair with this one ([Connect codes](#connect-codes)); *I have a code* takes a code or link created there, with an optional address for a short code that carries none. |
-| **Add machine › Address › Found on this network** | The machines the Add sheet lists without an address typed, filled in when the page opens (*Look again* to repeat): Bonjour, the same browse as `machines discover`, for every machine whose record lists `caps=desktops`; and the *saved* machines whose handshake reported a NetBird, Tailscale or ZeroTier address, which no browse on the LAN can hear. One machine found both ways is one row, merged by its host id. Each row names the machine, its platform, the RustCode version it runs, the network its address is on (`LAN`, `NetBird`, `Tailscale`, `VPN`, `Public`) and the address. A machine not yet paired has *Ask to connect*; one already saved is *Saved*. When the local browse itself fails (a container or a network without multicast), the rows from the saved machines are still listed and the sheet says *Could not look for machines on this network* with the reason. |
+| **Add machine › Invite computer** | *Create code* shows a code for another computer to pair with this one ([Connect codes](#connect-codes)). |
+| **Add machine › Code or link** | Takes a code or link created there, with an optional address for a short code that carries none. |
+| **Add machine › Nearby › Found on this network** | The machines the Add sheet lists without an address typed, filled in when the page opens (*Look again* to repeat): Bonjour, the same browse as `machines discover`, for every machine whose record lists `caps=desktops`; and the *saved* machines whose handshake reported a NetBird, Tailscale or ZeroTier address, which no browse on the LAN can hear. One machine found both ways is one row, merged by its host id. Each row names the machine, its platform, the RustCode version it runs, the network its address is on (`LAN`, `NetBird`, `Tailscale`, `VPN`, `Public`) and the address. A machine not yet paired has *Ask to connect*; one already saved is *Saved*. When the local browse itself fails (a container or a network without multicast), the rows from the saved machines are still listed and the sheet says *Could not look for machines on this network* with the reason. |
 | **Add machine › Address › Enter an address** | The `host:port` a machine is reached on when it is not announced (an overlay, or another subnet). The fallback, never the first step. |
 | **Waiting for ‹host› to accept on that machine…** | The request is on that machine's screen; *Cancel* drops it. Once its owner accepts, the eight digits it shows are typed here, one box per digit. |
 | **Checking the code** | The code is being checked with that machine, which answers within ten seconds. After half a minute the page stops waiting and says so — *‹host› did not answer* — with **Ask again** and **Cancel**: a machine that accepted the code but could not store the token still lists this computer as a device, so it is removed there and the pairing started again. No stage of the flow is a spinner without a way out. |

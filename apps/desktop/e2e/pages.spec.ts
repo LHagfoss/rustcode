@@ -109,26 +109,32 @@ test("shows Usage limits on the Usage page", async ({ page }) => {
   await expect(settings.getByRole("heading", { name: "Usage", level: 1 })).toBeVisible();
 });
 
-test("lists the paired machines with their live load", async ({ page }) => {
+test("lists paired machines with optional live load", async ({ page }) => {
   await openView(page, "Show Machines");
   await expect(page.getByRole("heading", { name: "Machines", level: 1 })).toBeVisible();
   await expect(page.getByText("2 of 2 online")).toBeVisible();
   await expect(page.getByRole("button", { name: "Settings for This Mac" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Settings for Lars's Linux box" })).toBeVisible();
-  await expect(page.getByRole("meter", { name: "CPU" })).toHaveCount(2);
+  const cpu = page.getByRole("meter", { name: "CPU" });
+  await expect(cpu).toHaveCount(0);
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "CPU" }).click();
+  await page.keyboard.press("Escape");
+  await expect(cpu).toHaveCount(2);
 });
 
 test("keeps how the machines are listed", async ({ page }) => {
   const machines = page.getByRole("main", { name: "Machines" });
   const open = () => openView(page, "Show Machines");
   await open();
-  await machines.getByRole("radio", { name: "List" }).click();
+  await expect(machines.getByRole("radio", { name: "List" })).toBeChecked();
+  await machines.getByRole("radio", { name: "Grid" }).click();
   await machines.getByRole("button", { name: "View", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Last minute" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Memory" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "CPU" }).click();
   await page.reload();
   await open();
-  await expect(machines.getByRole("radio", { name: "List" })).toBeChecked();
+  await expect(machines.getByRole("radio", { name: "Grid" })).toBeChecked();
   await expect(machines.getByRole("img", { name: "CPU use over the last minute" })).toHaveCount(2);
   await expect(machines.getByRole("img", { name: "Memory use over the last minute" })).toHaveCount(0);
 });
