@@ -3,6 +3,7 @@
 // state/store.ts; the state these write still lives in the app store.
 
 import { RpcError } from "../acp/jsonrpc";
+import { forgetFinished, sayFinished } from "./finishedToast";
 import { linksOf, stateOf, subtreeQuiet, subtreeQuietBelow } from "./host";
 import { dismissRows } from "./inboxDismissed";
 import { patchMachineSession } from "./machines";
@@ -107,7 +108,7 @@ function endedForGood(id: string): boolean {
  *
  * The first line is the thread's title and the second what became of it, as the system notification
  * that says the same thing does: a long title stays one line instead of wrapping around a status
- * quoted after it.
+ * quoted after it. Finishes share one card (state/finishedToast.ts).
  */
 export function finishToast(
   id: string,
@@ -118,8 +119,14 @@ export function finishToast(
   const { waiting, offline, link } = stop;
   const stopped = !!waiting || !!offline;
   if (!stopped && outcome === "completed" && (link !== undefined || !endedForGood(id))) return;
+  if (!stopped && outcome === "completed") {
+    dismissToast(`finish:${id}`);
+    sayFinished(id);
+    return;
+  }
+  forgetFinished(id);
   const name = get().sessions.find((s) => s.id === id)?.title || "A thread";
-  toast(name, stopped ? "info" : outcome === "failed" ? "error" : "success", {
+  toast(name, stopped ? "info" : "error", {
     id: `finish:${id}`,
     detail: waiting
       ? waiting.reason === "overload"
@@ -127,9 +134,7 @@ export function finishToast(
         : `${NOTIFY_BODY.limit} · continues at ${limitTime(waiting.until)}`
       : offline
         ? "Waiting for the internet"
-        : outcome === "failed"
-          ? NOTIFY_BODY.failed
-          : NOTIFY_BODY.finished,
+        : NOTIFY_BODY.failed,
     action: { label: "Open", openOnClick: true, run: () => selectThread(id) },
   });
 }
@@ -376,6 +381,7 @@ export function without(map: Record<string, number>, id: string): Record<string,
 export function clearFinished(id: string | null) {
   if (!id) return;
   dismissToast(`finish:${id}`);
+  forgetFinished(id);
   seeFailure(id);
   if (id in get().woke) set((s) => ({ woke: without(s.woke, id) }));
   if (!(id in get().finished || id in get().failed)) return;

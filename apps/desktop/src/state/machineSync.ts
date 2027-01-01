@@ -167,7 +167,6 @@ export async function flushMachineOutbox(
   }
   if (!toSend.length) return;
   flushingOutbox.add(host);
-  let synced = 0;
   const failures: unknown[] = [];
   try {
     for (const change of toSend) {
@@ -177,7 +176,6 @@ export async function flushMachineOutbox(
         await (change.kind === "status"
           ? conn.request(V2Method.sessionStatus, { session_id: sessionId, status: change.value }, 10_000)
           : conn.request(V2Method.sessionPin, { session_id: sessionId, pinned: change.value }, 10_000));
-        synced++;
         await keepSent(host, sessionId, change);
         removeChange(change);
       } catch (error) {
@@ -193,7 +191,6 @@ export async function flushMachineOutbox(
   } finally {
     flushingOutbox.delete(host);
   }
-  if (synced) toast(`Synced ${plural(synced, "change")} to ${name()}.`, "info");
   if (failures.length) {
     toast(
       `Could not sync ${plural(failures.length, "change")} to ${name()}: ${errorText(failures[0])}`,

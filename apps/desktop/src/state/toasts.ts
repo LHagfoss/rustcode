@@ -24,9 +24,11 @@ export interface Toast {
   action?: ToastAction;
   /** Points at a thread that waits for the user; opening the inbox clears it. */
   attention?: boolean;
+  /** The threads one card speaks for, newest first (state/finishedToast.ts). */
+  threads?: readonly string[];
   /** Stays until dismissed (a slow engine start, a progress bar). */
   persist: boolean;
-  /** 0–1 draws a progress bar along the foot. */
+  /** 0–1 draws a progress ring before the text. */
   progress?: number;
   /** Fading out; removed once the exit animation has run. */
   leaving?: boolean;
@@ -45,6 +47,7 @@ export interface ToastInput {
   tone: ToastTone;
   action?: ToastAction;
   attention?: boolean;
+  threads?: readonly string[];
   persist?: boolean;
   progress?: number;
 }
@@ -84,10 +87,22 @@ function timed(toast: Toast, now: number, paused: boolean): Toast {
   return { ...toast, remainingMs: ttl, expiresAt: paused ? null : now + ttl };
 }
 
+/** What a toast would cost to lose: a passing notice, something to act on, one that stays until dismissed. */
+function weight(toast: Toast): number {
+  if (toast.persist) return 2;
+  return toast.tone === "error" || toast.action || toast.attention ? 1 : 0;
+}
+
+/** The card that makes room past the limit: the oldest of those that matter least. */
+function leastNeeded(live: readonly Toast[]): number {
+  const least = Math.min(...live.map(weight));
+  return live.findLastIndex((t) => weight(t) === least);
+}
+
 /**
  * Adds a toast: the same id (or, without one, the same text and tone) replaces
  * the shown card in place and starts its time again. A new one goes on top;
- * past three, the oldest passing one is dropped.
+ * past three, a passing notice makes room before a failure, a request or an action does.
  */
 export function enqueue(
   toasts: readonly Toast[],
@@ -103,6 +118,7 @@ export function enqueue(
     tone: input.tone,
     action: input.action,
     attention: input.attention,
+    threads: input.threads,
     persist: input.persist ?? false,
     progress: input.progress,
     at: now,
@@ -114,12 +130,7 @@ export function enqueue(
   // A card still fading with the same id goes now, so the new one keeps its React key.
   const leaving = toasts.filter((t) => t.leaving && t.id !== next.id);
   const live = [next, ...toasts.filter((t) => !t.leaving)];
-  // Past the limit the oldest goes, but never one that stays until dismissed (the engine's, with
-  // its Restart) while a passing notice could go instead.
-  while (live.length > TOAST_LIMIT) {
-    const passing = live.findLastIndex((t) => !t.persist);
-    live.splice(passing < 0 ? live.length - 1 : passing, 1);
-  }
+  while (live.length > TOAST_LIMIT) live.splice(leastNeeded(live), 1);
   return [...live, ...leaving];
 }
 

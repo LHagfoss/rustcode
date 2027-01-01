@@ -104,6 +104,19 @@ describe("toast queue", () => {
     expect(list[0]!.text).toBe("Thread 19 finished");
   });
 
+  test("passing notices make room before a failure, a request or an action does", () => {
+    let list = add([], "Could not push", 0, { tone: "error" });
+    list = add(list, "Settled", 1, { action: { label: "Undo", run: () => {} } });
+    for (let i = 0; i < 5; i++) list = add(list, `Copied ${i}`, i + 2);
+    expect(list.map((t) => t.text)).toEqual(["Copied 4", "Settled", "Could not push"]);
+    list = add(list, "Bump the lockfile", 9, { attention: true });
+    expect(list.map((t) => t.text)).toEqual(["Bump the lockfile", "Settled", "Could not push"]);
+    list = add(list, "Copied", 10);
+    expect(list.map((t) => t.text)).toEqual(["Bump the lockfile", "Settled", "Could not push"]);
+    list = add(list, "Could not save", 11, { tone: "error" });
+    expect(list.map((t) => t.text)).toEqual(["Could not save", "Bump the lockfile", "Settled"]);
+  });
+
   test("a fading card does not take a live slot", () => {
     let list: Toast[] = [];
     for (let i = 0; i < TOAST_LIMIT; i++) list = add(list, `notice ${i}`, i);

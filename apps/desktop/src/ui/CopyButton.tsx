@@ -21,7 +21,7 @@ export function CopyButton({
     return () => clearTimeout(t);
   }, [copied]);
   const said = copied ? "Copied" : label;
-  const copy = () => void copyText(text).then(() => setCopied(true));
+  const copy = () => void copyText(text, { inPlace: true }).then(setCopied);
   const iconSize = iconOnly && size === "md" ? 14 : 12;
   const icon = (
     <span key={copied ? "copied" : "copy"} className="rc-icon-pop">

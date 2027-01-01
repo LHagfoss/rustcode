@@ -42,6 +42,7 @@ export function toast(
     detail?: string;
     action?: Toast["action"];
     attention?: boolean;
+    threads?: readonly string[];
     persist?: boolean;
     progress?: number;
   } = {},
@@ -57,10 +58,13 @@ export function toast(
   return id;
 }
 
-/** Changes a shown toast in place (its progress), without restarting its timer. */
-export function updateToast(id: string, patch: Partial<Pick<Toast, "text" | "progress">>) {
+/** Changes a shown toast in place (its progress, the threads it counts), without restarting its timer. */
+export function updateToast(
+  id: string,
+  patch: Partial<Pick<Toast, "text" | "detail" | "progress" | "threads" | "action">>,
+) {
   set((s) =>
-    s.toasts.some((t) => t.id === id)
+    s.toasts.some((t) => t.id === id && !t.leaving)
       ? { toasts: s.toasts.map((t) => (t.id === id ? { ...t, ...patch } : t)) }
       : s,
   );
@@ -94,13 +98,13 @@ export function expireToasts() {
   for (const id of dueInQueue(get().toasts, now)) dismissToast(id);
 }
 
-/** Fades a toast out, then drops it. */
-export function dismissToast(id: string) {
+/** Takes a toast away, then drops it once its exit has run (a thrown card's lasts as long as its throw). */
+export function dismissToast(id: string, exitMs = TOAST_EXIT_MS) {
   const toasts = dismissInQueue(get().toasts, id);
   if (toasts === get().toasts) return;
   set({ toasts });
   setTimeout(() => {
     const next = removeFromQueue(get().toasts, id);
     if (next !== get().toasts) set({ toasts: next });
-  }, TOAST_EXIT_MS);
+  }, exitMs);
 }

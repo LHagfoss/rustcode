@@ -3,7 +3,7 @@ import { type JsonObject, obj, str } from "../acp/jsonrpc";
 import { RemoteMethod } from "../acp/remote";
 import { Method } from "../acp/types";
 import { connectFailure } from "./machineAccessFailure";
-import { parseConnectOffer } from "./machineConnect";
+import { connectedToast, parseConnectOffer } from "./machineConnect";
 import { type Machine, machineName } from "./machines";
 import { refreshRemote } from "./remoteAccess";
 import { errorText, request, toast } from "./store";
@@ -88,6 +88,7 @@ export async function afterPaired(machine: Pick<Machine, "id" | "name" | "displa
   if (!useMachineAccess.getState().bothWays) return;
   const failure = await allowMachineBack(machine);
   const name = machineName(machine);
-  if (failure) toast(`Connected to ${name}, one way only. ${failure}`, "error");
-  else toast(`${name} can reach this computer too.`, "success");
+  const id = connectedToast(machine.id);
+  if (failure) toast(`Connected to ${name}, one way only. ${failure}`, "error", { id });
+  else toast(`Connected to ${name}, both ways.`, "success", { id });
 }

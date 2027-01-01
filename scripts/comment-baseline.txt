@@ -432,7 +432,7 @@
 115 apps/desktop/src/state/threadOpen.ts
 14 apps/desktop/src/state/threadStatus.ts
 1 apps/desktop/src/state/toasts.test.ts
-10 apps/desktop/src/state/toasts.ts
+8 apps/desktop/src/state/toasts.ts
 3 apps/desktop/src/state/toolNames.test.ts
 10 apps/desktop/src/state/toolNames.ts
 21 apps/desktop/src/state/topLevel.test.ts
@@ -563,7 +563,7 @@
 4 apps/desktop/src/ui/TimelineRail.test.ts
 24 apps/desktop/src/ui/TimelineRail.tsx
 6 apps/desktop/src/ui/Titlebar.tsx
-27 apps/desktop/src/ui/Toaster.tsx
+16 apps/desktop/src/ui/Toaster.tsx
 7 apps/desktop/src/ui/Transcript.test.ts
 80 apps/desktop/src/ui/Transcript.tsx
 9 apps/desktop/src/ui/TurnChanges.tsx

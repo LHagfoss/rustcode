@@ -31,7 +31,7 @@ import { leaveSettledThreads, statusOf } from "./threadStatus";
 
 function zoom(direction: 1 | -1 | 0) {
   void stepZoom(direction).then(
-    (level) => toast(`UI scale ${zoomLabel(level)}`, "info"),
+    (level) => toast(`UI scale ${zoomLabel(level)}`, "info", { id: "ui-scale" }),
     () => toast("Could not change UI scale", "error"),
   );
 }

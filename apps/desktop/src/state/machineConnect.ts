@@ -4,6 +4,9 @@ import { shellCall, shellCallWithin } from "../lib/shell";
 import { type Machine, PAIR_DEADLINE_MS, refreshMachines, type SshVia, useMachines } from "./machines";
 import { errorText, request, toast } from "./store";
 
+/** One toast tells of a pairing, from "Connected" to whether it works both ways. */
+export const connectedToast = (machineId: string) => `connected:${machineId}`;
+
 // ---------------------------------------------------------------- connect codes
 
 /**
@@ -127,7 +130,7 @@ export async function connectWithCode(code: string, address?: string): Promise<b
     useMachines.setState((state) => ({
       machines: [...state.machines.filter((saved) => saved.id !== machine.id), machine],
     }));
-    toast(`Connected to ${machine.name}.`, "success");
+    toast(`Connected to ${machine.name}.`, "success", { id: connectedToast(machine.id) });
     await refreshMachines();
     useMachines.setState({ connect: { status: "idle" } });
     void import("./machineAccess").then(({ afterPaired }) => afterPaired(machine));

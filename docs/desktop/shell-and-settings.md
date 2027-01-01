@@ -568,26 +568,29 @@ Part of [docs/desktop.md](../desktop.md).
   Reduce motion). The engine says nothing while it starts quickly; after
   2 s a toast says "Starting engine…" with progress (spawned, then
   initializing). When it stops or crashes, an error toast carries Restart;
-  when the shell brings it back, "The engine restarted" (`state/store.ts`,
-  `onEngineStatus`). The mock takes `?boot=<ms>` (a slow start) and
+  when the shell brings it back, that toast leaves without another (`state/store.ts`,
+  `onEngineChange`). The mock takes `?boot=<ms>` (a slow start) and
   `?crash=<ms>` (a crash after the first start) to show these.
-- **Toasts** (`src/ui/Toaster.tsx`, queue in `state/toasts.ts`, `toast()`
-  in `state/store.ts`): up to three, newest in front, at the selected
-  position on an opaque popover surface. In chat, notices stay at the selected window edge when they fit beside the
-  composer. When they overlap its column, they clear pending requests and suggestions. On New
-  thread, bottom positions sit below the centered composer and its suggestions. When
-  the stack needs more room, use the notification inbox in the header.
+- **Toasts** (`src/ui/Toaster.tsx`, one card in `src/ui/ToastCard.tsx`, queue in
+  `state/toasts.ts`, `toast()` in `state/toastActions.ts`): up to three, newest in front, at the
+  selected position on an opaque popover surface. In chat, notices stay at the selected window
+  edge and wrap to the space beside the composer. When there is too little of it, they clear
+  pending requests and suggestions. On New thread, bottom positions sit below the centered
+  composer and its suggestions. When the stack needs more room, use the notification inbox in the
+  header.
   Short notices stay for 5 seconds. Errors and actions stay for at least 8 seconds.
-  Longer messages get up to 15 seconds. Each thread’s latest turn status replaces
-  its previous one and clears when read. The pointer or focus on the stack, a drag, and a backgrounded window pause
-  every clock. Hover and focus resume with what was left. A click on the
-  card opens a linked thread or dismisses it, Escape or a drag past 48px
-  sideways or a flick dismisses, and a drag never selects text. A toast may
-  carry one action. The same text again restarts the shown toast, and an `id`
-  replaces one in place (the engine's). A thread's finish, limit, approval or
-  question toast puts its title over the status or question and opens the
-  thread when clicked. Use them for copying, errors not tied to a message, and
-  engine events, not for what the screen already shows.
+  Longer messages get up to 15 seconds. The pointer or focus on the stack, a drag, and a
+  backgrounded window pause every clock. Hover and focus resume with what was left.
+  The × on every card dismisses it, as do Escape and a drag, flick or two-finger swipe towards
+  the card's edge (`lib/toastDrag.ts` has the distances). A click opens a linked thread or
+  dismisses a plain notice. A card with a button, such as Undo, does nothing when clicked beside
+  it. The same text again restarts the shown toast, and an `id` replaces one in place.
+  Each thread's failure, limit, approval or question has one toast, which its next status
+  replaces and reading the thread clears. Threads that finish share one
+  (`state/finishedToast.ts`): "3 threads finished" over their names, where a click opens the
+  newest and leaves the rest on the card. A thread whose sidebar row is in view gets none when it
+  finishes. Use toasts for failures, requests, undo and work that ended elsewhere, not for what
+  the screen already shows ([design](../design.md)).
 - **Notifications** (`state/notify.ts` decides, `src-tauri/src/notify.rs`
   shows). A thread that needs the user (an approval, a question), hits a
   usage limit, fails or finishes its turn gets one system notification: the

@@ -536,12 +536,4 @@ async function resumeAll(
       resumeLinks: interruptedLinks(id),
     });
   }
-  if (started) {
-    toast(
-      started === 1
-        ? "A thread the restart interrupted is continuing."
-        : `${started} threads the restart interrupted are continuing.`,
-      "success",
-    );
-  }
 }

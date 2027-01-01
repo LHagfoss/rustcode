@@ -159,7 +159,7 @@ function liveConnection(asked: JsonObject[]): AcpConnection {
   return conn;
 }
 
-const toasts = () => useApp.getState().toasts.map((t) => t.text);
+const toasts = () => useApp.getState().toasts.flatMap((t) => [t.text, t.detail ?? ""]);
 
 describe("a thread on a machine that is away", () => {
   let disk: MemoryStorage;
@@ -250,7 +250,7 @@ describe("a thread on a machine that is away", () => {
       pinned: true,
     });
     expect(statusOf(useApp.getState(), KEY)).toBe("done");
-    expect(toasts()).toContain("Synced 2 changes to Studio.");
+    expect(toasts().filter((t) => t.startsWith("Synced"))).toEqual([]);
   });
 
   test("keeps the machine's state when it changed the thread after the user did", async () => {

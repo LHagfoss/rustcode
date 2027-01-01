@@ -45,7 +45,8 @@ export default function FolderMenuItems({
     const park = () => setFolderShelf(group.key, { ids });
     if (ids.length) return requestSettle(ids, park);
     park();
-    toast(`Settled “${group.label}”`, "info", {
+    toast("Settled", "info", {
+      detail: group.label,
       action: { label: "Undo", run: () => setFolderShelf(group.key) },
     });
   }
