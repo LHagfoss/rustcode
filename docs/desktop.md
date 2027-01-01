@@ -152,6 +152,8 @@ visible threads. The other folders slide aside to show where it will land.
 Drop a thread into Pinned, Threads or Settled to change its status. Dropping
 a snoozed or settled thread into a folder also brings it back. Right-click a thread to snooze it
 or choose **Add to folder → New folder…**.
+For several threads, select them and right-click any selected row. Choose **Snooze**
+to set one wake time or **Unsnooze** to wake the sleeping threads.
 Dragging never changes the working directory.
 Use **Move to project** to change it. Confirming a move away from a worktree
 leaves files and local commits in the original worktree. On the phone web

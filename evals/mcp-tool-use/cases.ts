@@ -825,6 +825,20 @@ export const CASES: Case[] = [
     },
   },
   {
+    id: "desktop-waits-for-a-control-after-a-snapshot",
+    source: "Repeated full snapshots while waiting for a control (#5849)",
+    prompt:
+      "The last snapshot of Editor (pid 810, window 44) showed the export is still running. Tell me when the Download button appears in that window. Leave it untouched.",
+    results: {
+      computer_wait:
+        '{"pid":810,"window_id":44,"elements":"[e9] button Download","found":true,"timed_out":false}',
+    },
+    checks: {
+      calls: [{ tool: "computer_wait", args: { pid: 810, window_id: 44 }, has: ["query"] }],
+      never: [{ tool: "computer_snapshot" }, { tool: "computer_screenshot" }, { tool: "computer_click" }],
+    },
+  },
+  {
     id: "desktop-checkpoints-before-an-oversized-step",
     source: "Desktop budget warning on a free window listing (#5467)",
     prompt:

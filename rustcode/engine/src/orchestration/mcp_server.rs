@@ -14,6 +14,9 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 
+mod search;
+
+use self::search::search_tools;
 use super::mcp_names;
 use super::tool_socket::{CallAnswer, CallRequest};
 
@@ -1266,7 +1269,7 @@ fn tool_search_entry() -> Value {
     json!({
         "name": TOOL_SEARCH,
         "title": "Find RustCode tools",
-        "description": "For 3D objects or CAD search for 3d-design. Find RustCode tools that are not listed, by name or purpose (`start_thread`, \"merge pull request\", \"settings\"). Returns each match's name, description and input schema; run one with `call_tool`.",
+        "description": "Find unlisted RustCode tools by purpose or several names at once. For 3D objects or CAD search for 3d-design. Returns up to five schemas. Search `omitted` names for more. Reuse schemas with `call_tool`.",
         "inputSchema": {
             "type": "object",
             "properties": { "query": { "type": "string", "description": "Tool names or words about the task." } },
@@ -1293,74 +1296,6 @@ fn call_tool_entry() -> Value {
         },
         "annotations": Effect::Removes.annotations(),
     })
-}
-
-/// [`TOOL_SEARCH`]'s answer: the best matches for `query` among the tools a
-/// list without deferral would hold, whole, so `call_tool` can be called next.
-fn search_tools(version: u8, offered: Offered, query: &str) -> CallAnswer {
-    let every = all_tools(
-        version,
-        Offered {
-            deferred: false,
-            ..offered
-        },
-    );
-    let terms: Vec<String> = query
-        .to_lowercase()
-        .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
-        .filter(|term| term.len() > 1)
-        .map(str::to_owned)
-        .collect();
-    let score = |entry: &Value| {
-        let name = entry["name"].as_str().unwrap_or("").to_lowercase();
-        let description = entry["description"].as_str().unwrap_or("").to_lowercase();
-        terms
-            .iter()
-            .map(|term| {
-                if *term == name {
-                    100
-                } else if name.contains(term.as_str()) {
-                    5
-                } else if description.contains(term.as_str()) {
-                    1
-                } else {
-                    0
-                }
-            })
-            .sum::<u32>()
-    };
-    let mut found: Vec<(u32, Value)> = every
-        .into_iter()
-        .filter(|entry| {
-            entry["name"]
-                .as_str()
-                .is_some_and(|name| !DIRECT_TOOLS.contains(&name))
-        })
-        .map(|entry| (score(&entry), entry))
-        .filter(|(score, _)| *score > 0)
-        .collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0));
-    let tools: Vec<Value> = found
-        .into_iter()
-        .take(SEARCH_RESULTS)
-        .map(|(_, entry)| {
-            json!({
-                "name": entry["name"],
-                "description": entry["description"],
-                "inputSchema": entry["inputSchema"],
-            })
-        })
-        .collect();
-    if tools.is_empty() {
-        return CallAnswer::failure(format!(
-            "No RustCode tool matches \"{query}\". Search with other words or a tool name."
-        ));
-    }
-    CallAnswer {
-        success: true,
-        content: json!({ "tools": tools, "next": format!("Run one with {CALL_TOOL} {{\"name\", \"arguments\"}}.") })
-            .to_string(),
-    }
 }
 
 fn response_content(tool: &str, answer: &CallAnswer) -> Value {

@@ -111,7 +111,11 @@ export function ThreadMenuItems({
   const status = useApp((s) => statusOf(s, session.id));
   const worktree = useApp((s) => worktreeOf(s, session.id));
   const statusMissing = useApp((s) => (s.features.status ? null : featureMissing("status")));
-  const snoozed = useApp((s) => session.id in s.snoozed);
+  const multiple = bulk && bulk.length > 1;
+  const targets = multiple ? bulk.map((x) => x.id) : [session.id];
+  const sleeping = useApp((s) => s.snoozed);
+  const anySleeping = targets.some((id) => id in sleeping);
+  const allSleeping = targets.every((id) => id in sleeping);
   const allPinned = useApp((s) => (bulk ?? []).every((x) => s.pinned.includes(x.id)));
   const bulkSettled = useApp((s) => (bulk ?? []).some((x) => statusOf(s, x.id) === "done"));
   const bulkAllSettled = useApp((s) => !!bulk?.length && bulk.every((x) => statusOf(s, x.id) === "done"));
@@ -146,9 +150,59 @@ export function ThreadMenuItems({
     () => (bulk && bulk.length > 1 ? undefined : delegateOriginOf(sessions, session.id, links)),
     [bulk, sessions, session.id, links],
   );
-  if (bulk && bulk.length > 1) {
+  function applySnooze(at: number | null) {
+    for (const id of targets) {
+      if (at !== null || id in sleeping) void snoozeThread(id, at);
+    }
+    onClear?.();
+  }
+  const snoozeItems = (
+    <>
+      {anySleeping && (
+        <Item className={menuItem} onSelect={() => applySnooze(null)}>
+          <Clock size={13} /> Unsnooze
+        </Item>
+      )}
+      {!allSleeping && (
+        <Menu.Sub>
+          <Menu.SubTrigger className={menuItem}>
+            <Clock size={13} /> Snooze
+            <ChevronRight size={12} strokeWidth={2.5} className="ml-auto text-fg-muted" />
+          </Menu.SubTrigger>
+          <Menu.Portal>
+            <Menu.SubContent
+              sideOffset={4}
+              alignOffset={-5}
+              collisionPadding={surfaceCollisionPadding}
+              className={menuSurface}
+            >
+              {snoozePresets(Date.now()).map((p) => (
+                <Item key={p.label} className={menuItem} onSelect={() => applySnooze(p.at)}>
+                  <span className="flex-1">{p.label}</span>
+                  <span className="text-caption text-fg-muted">
+                    {wakeLabel(p.at, Date.now()).replace("Tomorrow ", "")}
+                  </span>
+                </Item>
+              ))}
+              <Separator className={menuSeparator} />
+              <Item
+                className={menuItem}
+                onSelect={() => {
+                  askCustomSnooze(multiple ? targets : session.id);
+                  onClear?.();
+                }}
+              >
+                Custom…
+              </Item>
+            </Menu.SubContent>
+          </Menu.Portal>
+        </Menu.Sub>
+      )}
+    </>
+  );
+  if (multiple) {
     const n = bulk.length;
-    const ids = bulk.map((x) => x.id);
+    const ids = targets;
     return (
       <>
         <div className={menuLabel}>{n} threads selected</div>
@@ -202,6 +256,7 @@ export function ThreadMenuItems({
           ]}
         />
         <ThreadGroupMenu Menu={Menu} onFile={onFile} ids={ids} onClear={onClear} />
+        {snoozeItems}
         <ShowOnMenu threads={bulk} Menu={Menu} Item={Item} />
       </>
     );
@@ -295,39 +350,7 @@ export function ThreadMenuItems({
           </Menu.Portal>
         </Menu.Sub>
       )}
-      {snoozed ? (
-        <Item className={menuItem} onSelect={() => snoozeThread(session.id, null)}>
-          <Clock size={13} /> Unsnooze
-        </Item>
-      ) : (
-        <Menu.Sub>
-          <Menu.SubTrigger className={menuItem}>
-            <Clock size={13} /> Snooze
-            <ChevronRight size={12} strokeWidth={2.5} className="ml-auto text-fg-muted" />
-          </Menu.SubTrigger>
-          <Menu.Portal>
-            <Menu.SubContent
-              sideOffset={4}
-              alignOffset={-5}
-              collisionPadding={surfaceCollisionPadding}
-              className={menuSurface}
-            >
-              {snoozePresets(Date.now()).map((p) => (
-                <Item key={p.label} className={menuItem} onSelect={() => snoozeThread(session.id, p.at)}>
-                  <span className="flex-1">{p.label}</span>
-                  <span className="text-caption text-fg-muted">
-                    {wakeLabel(p.at, Date.now()).replace("Tomorrow ", "")}
-                  </span>
-                </Item>
-              ))}
-              <Separator className={menuSeparator} />
-              <Item className={menuItem} onSelect={() => askCustomSnooze(session.id)}>
-                Custom…
-              </Item>
-            </Menu.SubContent>
-          </Menu.Portal>
-        </Menu.Sub>
-      )}
+      {snoozeItems}
       {worktree && (
         <>
           <Separator className={menuSeparator} />
