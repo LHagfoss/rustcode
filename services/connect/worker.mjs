@@ -1,5 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 
+import { accountRequest, directory, enabled } from "./accounts.mjs";
+export { Accounts } from "./accounts.mjs";
+
 const keyPattern = /^[A-Za-z0-9_-]{43}$/;
 const deadline = 10000;
 const reject = (status = 403) => new Response(null, { status });
@@ -21,15 +24,16 @@ async function validProof(state, signature) {
 export default {
   fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/v2/")) return accountRequest(request, env, url);
     const match = /^\/v1\/([a-f0-9]{32})\/(member|client|pipe)$/.exec(url.pathname);
     if (!match || url.search || request.method !== "GET") return reject(404);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return reject(426);
     if (request.headers.has("Origin") || url.protocol !== "https:") return reject();
     const [, machine, role] = match;
     const owner = env.HOST_KEYS?.[machine];
-    if (typeof owner !== "string" || !keyPattern.test(owner)) return reject();
+    if (owner === undefined ? !enabled(env) : typeof owner !== "string" || !keyPattern.test(owner)) return reject();
     const key = request.headers.get("X-RustCode-Key");
-    if (role === "member" && key !== owner) return reject();
+    if (role === "member" && owner !== undefined && key !== owner) return reject();
     if (role !== "pipe" && (!key || !keyPattern.test(key))) return reject();
     return env.RELAYS.getByName(machine).fetch(request);
   }
@@ -39,6 +43,14 @@ export class MachineRelay extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  online() {
+    return !!this.find("host");
+  }
+
+  disconnectAll() {
+    for (const ws of this.sockets()) ws.close(1008, "Access ended");
   }
 
   sockets() {
@@ -57,8 +69,11 @@ export class MachineRelay extends DurableObject {
   }
 
   async fetch(request) {
-    const [, , machine, role] = new URL(request.url).pathname.split("/");
+    const [, version, machine, role] = new URL(request.url).pathname.split("/");
+    if (version !== "v1" || !["member", "client", "pipe"].includes(role)) return reject();
     const key = request.headers.get("X-RustCode-Key");
+    if (role === "member" && !this.env.HOST_KEYS?.[machine] &&
+        !await directory(this.env).matches(machine, key)) return reject();
     const { 0: client, 1: server } = new WebSocketPair();
     if (role === "pipe") {
       const pipe = request.headers.get("X-RustCode-Pipe");
@@ -127,6 +142,9 @@ export class MachineRelay extends DurableObject {
       if (!await validProof(state, data.signature) || state.until <= Date.now() ||
           ws.readyState !== WebSocket.OPEN) throw new Error();
       if (state.role === "member") {
+        if (!this.env.HOST_KEYS?.[state.machine] &&
+            (!await directory(this.env).matches(state.machine, state.key) ||
+             ws.readyState !== WebSocket.OPEN || state.until <= Date.now())) throw new Error();
         this.find("host")?.close(1000, "Reconnected");
         this.revoke([]);
         ws.serializeAttachment({ phase: "host", keys: [] });

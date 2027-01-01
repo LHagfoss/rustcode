@@ -22,8 +22,10 @@ import {
   type RemoteRoute,
 } from "../acp/remote";
 import { encodeQr } from "../lib/qr";
+import { hasShell } from "../lib/shell";
 import { deviceLabel, lastSeenLabel } from "../state/connectRequests";
 import { ACCESS_OPTIONS } from "../state/deviceRows";
+import { openMachineInvite } from "../state/machineInvite";
 import { installServer, refreshMachines, refreshServerService, useMachines } from "../state/machines";
 import { expiredCodeCopy, refusalAgo, refusalCopy } from "../state/refusals";
 import {
@@ -37,6 +39,7 @@ import {
 import { remainingPairingSeconds } from "../state/remotePairing";
 import { hasGatewayRoute, remoteSummary } from "../state/remoteSummary";
 import { askConfirm, errorText, toast, useApp } from "../state/store";
+import { ConnectAccount } from "./ConnectAccount";
 import { Plus } from "./icons";
 import { copyText, cx, Spinner, Switch } from "./primitives";
 import { ConnectRequestsGroup, RevokeDeviceAction } from "./RemoteConnect";
@@ -173,9 +176,14 @@ export function RemoteAccessPage() {
   return (
     <>
       <SettingsHeaderActions>
+        {hasShell() && (
+          <Action disabled={unavailable || busy !== null || pending} onClick={() => openMachineInvite()}>
+            Invite computer
+          </Action>
+        )}
         <Action prominent disabled={unavailable || busy !== null || pending} onClick={pair}>
           {pending ? <Spinner size={14} /> : <Plus size={14} />}
-          Pair device
+          Pair phone
         </Action>
       </SettingsHeaderActions>
       <SettingsSubpages
@@ -265,7 +273,8 @@ export function RemoteAccessPage() {
           },
         ]}
       >
-        <Group title="This computer" intro="Let paired devices reach RustCode here.">
+        <ConnectAccount />
+        <Group title="Share this computer" intro="Allow paired phones and computers to reach RustCode here.">
           <Row
             title={summary.title}
             subtitle={summary.detail}
@@ -305,7 +314,7 @@ export function RemoteAccessPage() {
                 <span className="font-medium">{phonePairing.name}</span> can now open the shared threads.
               </p>
               <Action disabled={busy !== null} onClick={pair}>
-                Pair device
+                Pair phone
               </Action>
             </div>
           </Group>

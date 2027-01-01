@@ -26,9 +26,10 @@ describe("how the Machines page lists machines", () => {
   });
 
   test("a stored choice this build does not know falls back to the default", () => {
-    expect(pickOption("carousel", MACHINE_LAYOUTS)).toBe("grid");
+    expect(pickOption("carousel", MACHINE_LAYOUTS)).toBe("list");
+    expect(pickOption("grid", MACHINE_LAYOUTS)).toBe("grid");
     expect(pickOption("list", MACHINE_LAYOUTS)).toBe("list");
-    expect(shownMetrics(null).has("engine")).toBe(false);
+    expect(shownMetrics(null).size).toBe(0);
     expect([...shownMetrics(["cpu", "gone"])]).not.toContain("cpu");
     expect(shownMetrics([]).has("engine")).toBe(true);
   });

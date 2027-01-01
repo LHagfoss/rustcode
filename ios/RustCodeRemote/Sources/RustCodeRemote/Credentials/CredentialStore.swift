@@ -59,6 +59,12 @@ public struct KeychainCredentialStore: CredentialStore {
     }
 
     public func load() throws -> StoredCredential? {
+        guard let data = try loadData() else { return nil }
+        // An item that no longer decodes is from an older build; treat it as unpaired.
+        return try? JSONDecoder().decode(StoredCredential.self, from: data)
+    }
+
+    func loadData() throws -> Data? {
         var query = baseQuery
         query[kSecReturnData] = true
         query[kSecMatchLimit] = kSecMatchLimitOne
@@ -66,9 +72,7 @@ public struct KeychainCredentialStore: CredentialStore {
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         switch status {
         case errSecSuccess:
-            guard let data = result as? Data else { return nil }
-            // An item that no longer decodes is from an older build; treat it as unpaired.
-            return try? JSONDecoder().decode(StoredCredential.self, from: data)
+            return result as? Data
         case errSecItemNotFound:
             return nil
         default:
@@ -77,7 +81,10 @@ public struct KeychainCredentialStore: CredentialStore {
     }
 
     public func save(_ credential: StoredCredential) throws {
-        let data = try JSONEncoder().encode(credential)
+        try saveData(JSONEncoder().encode(credential))
+    }
+
+    func saveData(_ data: Data) throws {
         let update: [CFString: Any] = [
             kSecValueData: data,
             kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,

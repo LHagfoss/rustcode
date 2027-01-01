@@ -6,7 +6,8 @@
   "routes": [{ "pattern": "connect.rustcode.download", "custom_domain": true }],
   "preview_urls": false,
   "durable_objects": {
-    "bindings": [{ "name": "RELAYS", "class_name": "MachineRelay" }]
+    "bindings": [{ "name": "RELAYS", "class_name": "MachineRelay" }, { "name": "ACCOUNTS", "class_name": "Accounts" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MachineRelay"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MachineRelay"] },
+    { "tag": "v2", "new_sqlite_classes": ["Accounts"] }]
 }

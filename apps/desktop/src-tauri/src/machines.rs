@@ -1172,11 +1172,15 @@ pub async fn machines_pair(
 #[tauri::command]
 pub async fn machines_connect_code(
     machines: tauri::State<'_, Arc<Machines>>,
+    expected_gateway: Option<String>,
     code: String,
     address: Option<String>,
     name: Option<String>,
 ) -> Result<MachineView, String> {
     let code = rustcode_client::connect_code::parse(&code).map_err(chain)?;
+    if let Some(expected) = expected_gateway.as_deref() {
+        crate::connect_account::check_invitation(expected, code.gateway_id())?;
+    }
     let config_dir = config_dir()?;
     let connector = Machines::connector(&config_dir)?;
     // The store before the code is spent, as for a request (#3325).

@@ -73,7 +73,7 @@ import {
   useSettingsScope,
 } from "../state/settingsScope";
 import { PREF, usePref } from "../state/sidebarPrefs";
-import { errorText, openSettings, toast, useApp } from "../state/store";
+import { errorText, openSettings, setView, toast, useApp } from "../state/store";
 import { LOCAL_HOST } from "../state/threadKeys";
 import { showMachineHere } from "../state/threadVisibility";
 import { AddMachineDialog } from "./AddMachineDialog";
@@ -112,7 +112,7 @@ export function MachineSettingsPage({ id }: { id: string }) {
           title="That machine is no longer saved"
           subtitle="It was removed on this computer. Back to Machines lists the others."
         >
-          <Action onClick={() => openSettings("machines")}>
+          <Action onClick={() => setView({ kind: "machines" })}>
             <ChevronLeft size={14} strokeWidth={2.25} />
             Machines
           </Action>
@@ -127,7 +127,7 @@ function LocalMachineSettings() {
   const identity = useLocalIdentity();
   const platform = currentPlatform();
   const name = selfName();
-  const back = useCallback(() => openSettings("machines"), []);
+  const back = useCallback(() => setView({ kind: "machines" }), []);
   useSettingsBackShortcut(true, back);
   const meta = useMemo(
     () => ({
@@ -159,7 +159,7 @@ function LocalMachineSettings() {
       <Row title="Remote access" subtitle="Manage how other devices connect to this computer.">
         <Action onClick={() => openSettings("remote")}>
           <Settings size={14} />
-          Manage remote access
+          Share this computer
         </Action>
       </Row>
     </Group>
@@ -188,7 +188,7 @@ function MachineSettings({ machine }: { machine: Machine }) {
   const updateLine = update ? remoteUpdateLine(update, name) : null;
   const pairAddress = machine.route?.address ?? machine.routes[0]?.address;
 
-  const back = useCallback(() => openSettings("machines"), []);
+  const back = useCallback(() => setView({ kind: "machines" }), []);
   useSettingsBackShortcut(true, back);
 
   const meta = useMemo(
@@ -339,7 +339,7 @@ function MachineSettings({ machine }: { machine: Machine }) {
             danger
             onClick={() =>
               removeMachine(machine, () => {
-                if (useApp.getState().settingsMachine === machine.id) openSettings("machines");
+                if (useApp.getState().settingsMachine === machine.id) setView({ kind: "machines" });
               })
             }
           >
@@ -354,7 +354,7 @@ function MachineSettings({ machine }: { machine: Machine }) {
             danger
             onClick={() =>
               revokeEverywhereAsk(machine, () => {
-                if (useApp.getState().settingsMachine === machine.id) openSettings("machines");
+                if (useApp.getState().settingsMachine === machine.id) setView({ kind: "machines" });
               })
             }
           >

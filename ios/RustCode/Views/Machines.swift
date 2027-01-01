@@ -5,6 +5,9 @@ struct Machines: View {
     let fleet: RemoteFleet
     let demo: Bool
     @Environment(\.dismiss) private var dismiss
+    @State private var account = ConnectAccount()
+    @State private var authorization: Task<Void, Never>?
+    @State private var expectedGateway: String?
     @State private var adding = false
     @State private var machinePath: [String] = []
     @State private var scanning = false
@@ -53,6 +56,9 @@ struct Machines: View {
                             }
                             .font(.subheadline)
                         }
+                        if !demo {
+                            Section("RustCode Connect") { discovery }
+                        }
                         if fleet.entries.count > 1 {
                             Section {
                                 Picker("Preferred Entry", selection: Binding(
@@ -86,6 +92,52 @@ struct Machines: View {
             }
             .navigationDestination(isPresented: $adding) { connect }
             .interactiveDismissDisabled(pairing)
+            .task { if !demo { await account.refresh() } }
+            .onDisappear { authorization?.cancel() }
+            .onChange(of: adding) { if !adding { expectedGateway = nil } }
+        }
+    }
+
+    @ViewBuilder private var discovery: some View {
+        Text("Optional GitHub sign-in finds computers. Pair with a trusted QR code to grant access.")
+            .font(.footnote).foregroundStyle(.secondary)
+        if let message = account.message { Text(message).font(.footnote) }
+        if let code = account.userCode {
+            Text(code).font(.title2.monospaced()).textSelection(.enabled)
+            Link("Enter code on GitHub", destination: account.verificationURL)
+            Button("Cancel Sign-In") { authorization?.cancel() }
+        } else if account.busy {
+            ProgressView("Contacting Connect…")
+        } else if account.signedIn {
+            if let login = account.login {
+                Text("Signed in as " + login)
+                if account.machines.isEmpty { Text("No computers published to Connect.") }
+            }
+            ForEach(account.machines) { machine in
+                let known = fleet.gatewayIDs.contains(machine.id)
+                Button {
+                    expectedGateway = known ? nil : machine.id
+                    if known { machinePath.append(machine.id) }
+                    else if fleet.gatewayIDs.isEmpty { scanning = true }
+                    else { adding = true }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(machine.name)
+                            Text(machine.online ? "Online on Connect" : "Offline on Connect")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(known ? "Connection" : "Pair")
+                    }
+                }
+            }
+            Button("Refresh Machines") { Task { await account.refresh() } }
+            Button("Sign Out") { Task { await account.logout() } }
+        } else {
+            Button("Sign in with GitHub") {
+                authorization = Task { await account.refresh(signIn: true) }
+            }
         }
     }
 
@@ -121,9 +173,13 @@ struct Machines: View {
                     .glassSurface(in: Circle())
                     .padding(.top, 40)
                 Text("Connect a machine").font(.title.bold())
-                Text("On your computer, open RustCode Settings → Remote access → Pair a device.")
+                Text("On your computer, open RustCode Settings → Remote access → Pair phone.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: 310)
+                if let expectedGateway, let target = account.machines.first(where: { $0.id == expectedGateway }) {
+                    Text("Pairing with " + target.name)
+                    Button("Choose any computer") { self.expectedGateway = nil }
+                }
                 Button { scanning = true } label: {
                     Label("Scan QR Code", systemImage: "qrcode.viewfinder")
                         .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
@@ -144,6 +200,11 @@ struct Machines: View {
                     }
                     Text("Only scan or paste a code from a computer you trust. Keep the code private.")
                         .font(.footnote).foregroundStyle(.secondary)
+                }
+                if !demo && fleet.gatewayIDs.isEmpty {
+                    Divider()
+                    Text("RustCode Connect").font(.headline)
+                    discovery
                 }
                 if pairing { ProgressView("Connecting…") }
                 if let failure { Text(failure).foregroundStyle(.red) }
@@ -230,6 +291,11 @@ struct Machines: View {
         let text = payload.trimmingCharacters(in: .whitespacesAndNewlines)
         if demo && (!DemoMachine.names.contains(text) || fleet.gatewayIDs.contains(text)) {
             failure = "Choose an unused demo machine."
+            return
+        }
+        if let expectedGateway,
+           (try? WireCodec().pairingTarget(for: .scanned(text)).expectedGatewayID) != expectedGateway {
+            failure = "Scan the selected computer’s private QR code."
             return
         }
         failure = nil

@@ -13,8 +13,8 @@ export const MACHINES_PREF = {
 } as const;
 
 export const MACHINE_LAYOUTS = [
-  { value: "grid", label: "Grid" },
   { value: "list", label: "List" },
+  { value: "grid", label: "Grid" },
 ] as const;
 export type MachineLayout = (typeof MACHINE_LAYOUTS)[number]["value"];
 
@@ -46,7 +46,7 @@ export const MACHINE_METRICS = [
 ] as const;
 export type MachineMetric = (typeof MACHINE_METRICS)[number]["value"];
 
-const HIDDEN_BY_DEFAULT: MachineMetric[] = ["engine"];
+const HIDDEN_BY_DEFAULT: MachineMetric[] = MACHINE_METRICS.map(({ value }) => value);
 
 /** A stored choice, read leniently: anything that is not one of `options` is the first. */
 export function pickOption<T extends string>(

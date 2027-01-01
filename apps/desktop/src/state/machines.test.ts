@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Transport } from "../acp/transport";
 import { opError } from "../lib/op";
 import { setShellTransport } from "../lib/shell";
+import { useMachineAccess } from "./machineAccess";
 import {
   askMachine,
   cancelPairing,
@@ -938,6 +939,20 @@ describe("machine operation transitions", () => {
       expect(useMachines.getState()[key]).toEqual({ status: "idle" });
     },
   );
+
+  test("long invite links need no address and grant no reverse access", async () => {
+    const code = `rustcode://connect/${"a".repeat(12000)}`;
+    expect(await connectWithCode(code)).toBe(true);
+    expect(shell.calls.find((c) => c.command === "machines_connect_code")?.args).toEqual({
+      code,
+      address: null,
+      name: null,
+    });
+    expect(useMachineAccess.getState().byMachine[MACHINE.id]).toBeUndefined();
+    shell.operationError = new Error(`Cannot redeem ${code}`);
+    expect(await connectWithCode(code)).toBe(false);
+    expect(opError(useMachines.getState().connect)).not.toContain(code);
+  });
 
   test("connect code errors clear on retry and keep the shared busy state", async () => {
     shell.operationError = new Error("Invalid code");

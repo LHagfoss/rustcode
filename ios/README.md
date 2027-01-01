@@ -15,6 +15,22 @@ Machines and tap a computer to retry, manage trusted routes or forget it.
 Forget clears the local pairing and drafts for that machine. Drafts stay in memory across reconnection, keyed by
 gateway and thread registration. They do not survive app termination.
 
+### Find computers with Connect
+
+When Connect is configured on the service, open Machines and choose **Sign in
+with GitHub**. Enter the displayed code on GitHub and return to RustCode.
+Refresh Machines shows computers published under that account. Online status
+comes from Connect and can differ from this device’s connection.
+
+Tap **Connection** for a matching gateway ID to inspect its existing route
+or retry when available. For a new computer, choose **Pair** and scan the
+trusted computer’s QR code. Discovery grants no access to threads. Scanning
+and pasting work without an account.
+
+**Sign Out** removes the device-only Connect session and requests server
+revocation. The app warns if revocation cannot be confirmed. Existing
+pairings remain available. Use **Forget** to remove a pairing separately.
+
 ### Reach a server without your laptop
 
 Pair the server itself, even if it already appears under **Shared through a
