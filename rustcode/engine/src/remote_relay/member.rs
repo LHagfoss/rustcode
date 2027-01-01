@@ -525,7 +525,12 @@ mod connect_tests {
         RelayLink::join(dir.path(), &link).unwrap();
         let joined = tokio::time::Instant::now();
         listener.accept().await.unwrap();
-        assert!(joined.elapsed() <= 2 * REFRESH, "{:?}", joined.elapsed());
+        let paused_clock_may_skip_the_connect_wait = REFRESH + CONNECT_TIMEOUT;
+        assert!(
+            joined.elapsed() <= paused_clock_may_skip_the_connect_wait,
+            "{:?}",
+            joined.elapsed()
+        );
     }
 
     #[test]
