@@ -89,6 +89,22 @@ describe("MachinesView", () => {
     const html = render(<MachinesView />);
     expect(html).toContain("Add machine");
     expect(html).toContain("Connect another machine");
+    expect(html).toContain("Share this computer");
+    expect(html).toContain("Map &amp; sync");
+    expect(html).not.toContain(">Manage<");
+    expect(html).not.toContain(">CPU<");
+  });
+
+  test("gives a recovery step without exposing a raw connection error", () => {
+    const html = renderPeer({
+      ...ONLINE_STUDIO,
+      state: "unavailable",
+      reason: "server_not_running",
+      detail: "sensitive diagnostic",
+    });
+    expect(html).toContain("Server not running");
+    expect(html).toContain("Start the RustCode server on the other computer");
+    expect(html).not.toContain("sensitive diagnostic");
   });
 
   test("the hub's web app offers no action that only the app's shell can do", () => {
