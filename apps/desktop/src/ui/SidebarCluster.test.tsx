@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { FolderHeading, LooseThreads } from "./FolderControls";
 import FolderMenuItems from "./FolderMenu";
 import { SidebarCluster } from "./MainHeader";
+import { ThreadMenuItems } from "./SidebarThreadMenu";
 import { SidebarTitlebar, ThreadsHeading } from "./SidebarTitlebar";
 
 function render(): string {
@@ -103,4 +104,27 @@ test("empty folders can settle or snooze without offering selection", () => {
   expect(menu([])).toContain("Settle folder");
   expect(menu([])).toContain("Snooze folder");
   expect(menu([])).not.toContain("Select threads");
+});
+
+test("selected threads share the snooze menu", () => {
+  const bulk = ["a", "b"].map((id) => ({ id, cwd: "/app", updatedAt: 1 }));
+  const html = renderToStaticMarkup(
+    <Tooltip.Provider>
+      <DropdownMenu.Root>
+        <DropdownMenu.Content forceMount>
+          <ThreadMenuItems
+            session={bulk[0]!}
+            bulk={bulk}
+            Menu={DropdownMenu}
+            Item={DropdownMenu.Item}
+            Separator={DropdownMenu.Separator}
+            onRename={() => {}}
+          />
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    </Tooltip.Provider>,
+  );
+  expect(html).toContain("2 threads selected");
+  expect(html).toContain("Snooze");
+  expect(html).not.toContain("Unsnooze");
 });
