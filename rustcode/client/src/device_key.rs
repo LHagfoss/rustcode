@@ -56,6 +56,23 @@ impl DeviceKey {
         Ok((key, Secret::new(URL_SAFE_NO_PAD.encode(document.as_ref()))))
     }
 
+    pub(crate) async fn pairing_public_key(
+        config_dir: &std::path::Path,
+        timeout: Duration,
+    ) -> Result<String> {
+        let tokens = crate::tokens::open_bounded(config_dir, timeout).await?;
+        Ok(Self::load_or_create(&tokens, timeout).await?.public_key())
+    }
+
+    pub(crate) fn from_invite(invite: &Secret) -> Result<Self> {
+        URL_SAFE_NO_PAD
+            .decode(invite.expose())
+            .ok()
+            .and_then(|seed| Ed25519KeyPair::from_seed_unchecked(&seed).ok())
+            .map(Self)
+            .context("invalid Connect invitation")
+    }
+
     fn from_document(document: &[u8]) -> Result<Self> {
         Ed25519KeyPair::from_pkcs8(document)
             .map(Self)

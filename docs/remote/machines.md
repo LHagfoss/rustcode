@@ -71,8 +71,8 @@ so instead. A `wss://` public address is allowed: TLS protects it as far as
 the tunnel's edge, and the tunnel provider can read it. The desktop and CLI
 try enabled secure public tunnels in the last group, after LAN, overlay
 and SSH or relay routes start. A connect code that pins the gateway
-certificate requires a direct address for pairing. The tunnel presents
-a different certificate.
+certificate works over a direct address or through RustCode Connect.
+A public tunnel presents a different certificate and cannot use that pin.
 
 - The command line pairs as a **desktop** client, because that is the pairing
   the machine's owner grants ACP access to when accepting the request. A
@@ -302,6 +302,14 @@ it.
   `1`, `I`, `O`); case, spaces and dashes do not matter. When the gateway
   listens on another port or has no IPv4 address, the short code carries none
   and the address it shows goes next to it (`--address`).
+- When the host is registered with RustCode Connect, **Copy link** (or
+  `rc machines code --link`) also includes temporary relay access. Paste
+  the whole link on the other computer without an address override to pair
+  away from the LAN. The short code still needs a direct route. The client
+  checks the gateway certificate and identity before sending the credential
+  and registers its own device key for later connections. Using either form,
+  cancelling, replacing or expiring the code ends the temporary grant.
+  Keep the link private. The phone QR has its own independent grant.
 - The redeeming side races the code's routes with `describe`, sends the
   secret once on the first that answers as a gateway that takes connect codes
   (and, for the link, as the gateway the link names), and saves the machine.
