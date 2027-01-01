@@ -57,7 +57,7 @@ test("scrolls through Latest and logins on the buttons with their pickers open o
   await expect(account).toHaveAccessibleDescription("Paral");
   await account.hover();
   await page.mouse.wheel(0, 100);
-  await expect(account).toHaveAccessibleDescription("Personal 1");
+  await expect(account).toHaveAttribute("aria-description", "Personal 1");
   await account.click();
   await page.mouse.wheel(0, -100);
   await expect(page.getByRole("menuitemradio", { name: /Paral/ })).toHaveAttribute("aria-checked", "true");
