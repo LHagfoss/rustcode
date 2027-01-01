@@ -76,7 +76,11 @@ const FIELD_SEP = "\u0000";
  * selector returns one string, so a streamed chunk somewhere else does not
  * redraw the tree: only a delegate starting, stopping or asking does.
  */
-function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotals> | undefined) {
+function useDelegateViews(
+  threadId: string,
+  costs: ReadonlyMap<string, CostTotals> | undefined,
+  clock = true,
+) {
   const links = useApp((s) => s.links.links);
   const sessions = useApp((s) => s.sessions);
   const nodes = useMemo(() => delegateTree(threadId, links), [threadId, links]);
@@ -124,7 +128,7 @@ function useDelegateViews(threadId: string, costs: ReadonlyMap<string, CostTotal
       }),
     [flat, readings],
   );
-  const now = useNow(ticking);
+  const now = useNow(clock && ticking);
   const byId = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
   const read: DelegateRead = {
     now,
@@ -402,6 +406,10 @@ export function DelegateTree({
       ))}
     </div>
   );
+}
+
+export function useDelegateTotal(threadId: string) {
+  return forestTotal(useDelegateViews(threadId, undefined, false));
 }
 
 export function DelegatePreview({ threadId }: { threadId: string }) {

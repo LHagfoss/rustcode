@@ -4,6 +4,13 @@ Part of [docs/desktop.md](../desktop.md).
 
 ## Chat, composer, and thread features
 
+- **Floating Thread info.** The card shows the worktree folder, a delegate’s
+  parent, observed test results and the next scheduled automation when available.
+  Select a listed parent to return to it or the next run to open the job.
+  Select a local worktree to open its folder. A single local server opens in
+  Preview. With several ports, select **Servers** to see them in the full panel.
+  **Delegates** keeps the total and prioritizes requests for input. Hover for
+  the working count or select it to see the list.
 - **Verification.** Open Thread info and hover over the verification result to
   see the latest recognized test command. Later observed edits flag the result
   until another test runs. This uses loaded tool history. External edits,

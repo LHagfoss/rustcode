@@ -789,7 +789,11 @@ export function nextRunText(loop: Loop, now = Date.now()): string {
   if (loop.paused) return "Paused";
   if (loop.schedule.kind === "manual") return loop.webhook ? "On webhook" : "Run by hand";
   if (loop.nextDueAt === undefined) return "Not scheduled";
-  const left = loop.nextDueAt - now;
+  return dueText(loop.nextDueAt, now);
+}
+
+export function dueText(at: number, now: number): string {
+  const left = at - now;
   if (left <= 0) return "Due now";
   if (left < HOUR) return `in ${Math.ceil(left / MINUTE)} min`;
   if (left < DAY) return `in ${Math.round(left / HOUR)} h`;
@@ -1217,6 +1221,7 @@ export const useLoopThreads = create<{
   runs: Record<string, true>;
   /** The job id (or `host/id` for a remote job) each run's thread belongs to, so a run thread can lead back to its job. */
   loopOf: Record<string, string>;
+  dueByLoop: Record<string, number>;
   /** Failure-paused loops across connected hosts, for the sidebar paused indicator. */
   pausedLoops: PausedLoopSummary[];
   /** The job the Jobs view opens on: shown expanded, once. */
@@ -1225,6 +1230,7 @@ export const useLoopThreads = create<{
   byThread: {},
   runs: {},
   loopOf: {},
+  dueByLoop: {},
   pausedLoops: [],
   reveal: null,
 }));
@@ -1310,11 +1316,16 @@ export function rememberLoops(
 ): void {
   const loops = "loops" in snapshot ? snapshot.loops : snapshot;
   const pausedLoops: PausedLoopSummary[] = [];
+  const dueByLoop: Record<string, number> = {};
   for (const loop of loops) {
+    const key = loop.host ? `${loop.host}/${loop.id}` : loop.id;
+    if (!loop.paused && loop.schedule.kind !== "manual" && loop.nextDueAt !== undefined) {
+      dueByLoop[key] = loop.nextDueAt;
+    }
     const reason = pauseReason(loop);
     if (!reason) continue;
     pausedLoops.push({
-      key: loop.host ? `${loop.host}/${loop.id}` : loop.id,
+      key,
       id: loop.id,
       host: loop.host,
       name: loop.name,
@@ -1326,6 +1337,7 @@ export function rememberLoops(
     byThread: loopThreadNames(loops, resolveRunThread),
     runs: loopRunThreads(loops, resolveRunThread),
     loopOf: loopIdsByThread(loops, resolveRunThread),
+    dueByLoop,
     pausedLoops,
   });
 }
