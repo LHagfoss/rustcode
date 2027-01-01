@@ -277,11 +277,6 @@ impl<'a> Account<'a> {
         let session = self.read::<Session>("session");
         remove_if_exists(&self.dir.join("pending"))?;
         remove_if_exists(&self.dir.join("session"))?;
-        let cleanup = if matches!(session, Ok(None)) {
-            Ok(())
-        } else {
-            self.leave()
-        };
         let revoked = match session {
             Ok(Some(s)) => post::<Logout>("logout", Some(&s), json!({}))
                 .await
@@ -289,7 +284,6 @@ impl<'a> Account<'a> {
             Ok(None) => true,
             Err(_) => false,
         };
-        cleanup.context("Local session removed. Check rc machines relay status")?;
         ensure!(
             revoked,
             "Signed out locally. Could not confirm server revocation"
@@ -334,6 +328,18 @@ mod tests {
         assert!(!RelayLink::path(dir.path()).exists());
         Ok(())
     }
+    #[tokio::test]
+    async fn logout_does_not_remove_an_existing_host_registration() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let a = Account::open(dir.path())?;
+        let key = RelayLink::enable_connect(dir.path())?.public_key()?;
+        publish_private_json(&a.dir.join("session"), &json!({"broken":true}))?;
+        assert!(a.logout().await.is_err());
+        assert!(!a.dir.join("session").exists());
+        assert_eq!(RelayLink::load(dir.path())?.unwrap().public_key()?, key);
+        Ok(())
+    }
+
     #[test]
     fn roster_filters_private_fields() -> Result<()> {
         let dir = tempfile::tempdir()?;

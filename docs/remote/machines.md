@@ -585,13 +585,14 @@ same.
 
 ### In the desktop app
 
-Settings › **Machines** is the same pairing without a terminal: *This Mac* (or
-*This PC*) first — the app's own RustCode server — then one row per saved
-machine, each with a live
-status (*Online*, *Connecting*, *Offline*), its address and route, the RustCode version it runs
-and its actions (*Connect* / *Reconnect* / *Pair again*, *Rename*, *Settings*, *Remove*). **Add machine**
-opens one dialog with the ways in: *Nearby*, *Code or link*, *SSH* and *Address*, each with its steps and, when
-one fails, a plain message with **Try again**. `?machines=paired|connect|offline|revoked`
+Open **Machines** for a compact list of computers and connection status.
+Choose **View** for resource metrics or **Grid** for cards. Select a machine’s
+settings to manage routes, permissions and removal. **Map & sync** opens
+the network map, sync and hub controls. **Add machine** starts with nearby
+computers. You can also [use Connect](connect.md), paste an invitation,
+choose an SSH host or enter an address.
+
+`?machines=paired|connect|offline|revoked`
 in the mock shows the page without a second computer; `connect` starts with one
 saved machine on an older RustCode reached over NetBird and the background
 server not installed, so the add sheet, the version skew line and the install

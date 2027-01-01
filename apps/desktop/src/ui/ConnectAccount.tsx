@@ -31,12 +31,16 @@ function call<T>(action: string, value?: string) {
   return shellCallWithin<T>(95000, "connect_account", { action, value });
 }
 
-export function ConnectAccount() {
-  if (!isTauri() && activeTransport()?.name !== "mock") return null;
-  return <AccountPanel />;
+export function supportsConnectAccount() {
+  return isTauri() || activeTransport()?.name === "mock";
 }
 
-function AccountPanel() {
+export function ConnectAccount({ discovery = false }: { discovery?: boolean }) {
+  if (!supportsConnectAccount()) return null;
+  return <AccountPanel discovery={discovery} />;
+}
+
+function AccountPanel({ discovery }: { discovery: boolean }) {
   const [roster, setRoster] = useState<Roster>();
   const [challenge, setChallenge] = useState<Challenge>();
   const [busy, setBusy] = useState(false);
@@ -78,7 +82,10 @@ function AccountPanel() {
         if (action === "publish" || action === "unpublish") void refreshRemote();
       }
     } catch (e) {
-      if (current === generation.current) setError(errorText(e));
+      if (current === generation.current) {
+        if (action === "logout") setRoster({ login: null, local_gateway_id: null, machines: [] });
+        setError(errorText(e));
+      }
     } finally {
       if (current === generation.current) setBusy(false);
     }
@@ -153,6 +160,14 @@ function AccountPanel() {
           </Action>
         </Row>
       )}
+      {error && !roster && !busy && (
+        <Row
+          title="Reset the sign-in on this computer"
+          subtitle="Direct pairings and published hosts stay available."
+        >
+          <Action onClick={() => void run("logout")}>Sign out</Action>
+        </Row>
+      )}
       {!roster && busy && <Row title="Checking Connect…" />}
       {challenge ? (
         <Row title="Enter this code on GitHub" subtitle="Only approve a sign-in you started here." stacked>
@@ -192,9 +207,15 @@ function AccountPanel() {
               Sign out
             </Action>
           </Row>
-          {!local && (
+          {discovery && !roster.machines.some((m) => m !== local) && (
             <Row
-              title="Share this computer"
+              title="No other machines yet"
+              subtitle="Enable Connect under Remote access on your other computer."
+            />
+          )}
+          {!discovery && !local && (
+            <Row
+              title="Publish this computer"
               subtitle="Give it a name other devices on your account will recognize."
               stacked
             >
@@ -225,6 +246,7 @@ function AccountPanel() {
           {roster.machines.map((host) => {
             const paired = machines.find((m) => m.id === host.gateway_id);
             const here = host === local;
+            if (here && discovery) return null;
             return (
               <Row
                 key={host.gateway_id}
@@ -273,14 +295,16 @@ function AccountPanel() {
                       Pair
                     </Action>
                   ))}
-                <Action
-                  quiet
-                  disabled={busy}
-                  aria-label={`Remove ${host.name} from Connect`}
-                  onClick={() => unpublish(host)}
-                >
-                  Remove
-                </Action>
+                {!discovery && (
+                  <Action
+                    quiet
+                    disabled={busy || connecting}
+                    aria-label={`Remove ${host.name} from Connect`}
+                    onClick={() => unpublish(host)}
+                  >
+                    Remove
+                  </Action>
+                )}
               </Row>
             );
           })}

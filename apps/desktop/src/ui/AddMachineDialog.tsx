@@ -41,6 +41,7 @@ import {
   versionSkew,
 } from "../state/machines";
 import { startNewThread, toast, useApp } from "../state/store";
+import { ConnectAccount, supportsConnectAccount } from "./ConnectAccount";
 import { Check, Minus, X } from "./icons";
 import { DeviceGlyphIcon } from "./MachineGlyph";
 import {
@@ -156,8 +157,18 @@ export function AddMachineDialog({
             ) : (
               <>
                 <div className="flex">
-                  <Segments value={method} options={ADD_METHODS} onChange={setMethod} label="Connect with" />
+                  <Segments
+                    value={method}
+                    options={
+                      supportsConnectAccount()
+                        ? ADD_METHODS
+                        : ADD_METHODS.filter((m) => m.value !== "account")
+                    }
+                    onChange={setMethod}
+                    label="Connect with"
+                  />
                 </div>
+                {method === "account" && <ConnectAccount discovery />}
                 {method === "code" && <CodePane />}
                 {method === "ssh" && <SshPane />}
                 {(method === "nearby" || method === "address") && (

@@ -233,10 +233,11 @@ export function machineChoices(
 
 // ---------------------------------------------------------------- the Add machine dialog
 
-export type AddMethod = "nearby" | "code" | "ssh" | "address";
+export type AddMethod = "nearby" | "account" | "code" | "ssh" | "address";
 
 export const ADD_METHODS: { value: AddMethod; label: string }[] = [
   { value: "nearby", label: "Nearby" },
+  { value: "account", label: "Connect" },
   { value: "code", label: "Code or link" },
   { value: "ssh", label: "SSH" },
   { value: "address", label: "Address" },
@@ -325,6 +326,7 @@ export function addFailure(method: AddMethod, raw: string): AddFailure {
   const suffix = ` (#${transportIssue})`;
   const detail = message.endsWith(suffix) ? message.slice(0, -suffix.length) : message;
   switch (method) {
+    case "account":
     case "code":
       return {
         title: "Could not connect with that code",

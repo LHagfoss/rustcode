@@ -7,6 +7,7 @@ struct Machines: View {
     @Environment(\.dismiss) private var dismiss
     @State private var account = ConnectAccount()
     @State private var authorization: Task<Void, Never>?
+    @State private var expectedGateway: String?
     @State private var adding = false
     @State private var machinePath: [String] = []
     @State private var scanning = false
@@ -93,6 +94,7 @@ struct Machines: View {
             .interactiveDismissDisabled(pairing)
             .task { if !demo { await account.refresh() } }
             .onDisappear { authorization?.cancel() }
+            .onChange(of: adding) { if !adding { expectedGateway = nil } }
         }
     }
 
@@ -114,6 +116,7 @@ struct Machines: View {
             ForEach(account.machines) { machine in
                 let known = fleet.gatewayIDs.contains(machine.id)
                 Button {
+                    expectedGateway = known ? nil : machine.id
                     if known { machinePath.append(machine.id) }
                     else if fleet.gatewayIDs.isEmpty { scanning = true }
                     else { adding = true }
@@ -170,9 +173,13 @@ struct Machines: View {
                     .glassSurface(in: Circle())
                     .padding(.top, 40)
                 Text("Connect a machine").font(.title.bold())
-                Text("On your computer, open RustCode Settings → Remote access → Pair a device.")
+                Text("On your computer, open RustCode Settings → Remote access → Pair phone.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: 310)
+                if let expectedGateway, let target = account.machines.first(where: { $0.id == expectedGateway }) {
+                    Text("Pairing with " + target.name)
+                    Button("Choose any computer") { self.expectedGateway = nil }
+                }
                 Button { scanning = true } label: {
                     Label("Scan QR Code", systemImage: "qrcode.viewfinder")
                         .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
@@ -284,6 +291,11 @@ struct Machines: View {
         let text = payload.trimmingCharacters(in: .whitespacesAndNewlines)
         if demo && (!DemoMachine.names.contains(text) || fleet.gatewayIDs.contains(text)) {
             failure = "Choose an unused demo machine."
+            return
+        }
+        if let expectedGateway,
+           (try? WireCodec().pairingTarget(for: .scanned(text)).expectedGatewayID) != expectedGateway {
+            failure = "Scan the selected computer’s private QR code."
             return
         }
         failure = nil

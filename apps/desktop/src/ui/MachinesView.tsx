@@ -234,7 +234,7 @@ function MachineRow(props: MachineLineProps) {
   return (
     <li
       className={cx(
-        "grid items-center px-4 py-2.5 hover:bg-fill-subtle focus-within:bg-fill-subtle",
+        "grid items-center px-4 py-3 hover:bg-fill-subtle focus-within:bg-fill-subtle",
         columns.length
           ? GRID
           : "grid-cols-1 gap-2 @min-[26rem]:grid-cols-[minmax(0,1fr)_auto] @min-[26rem]:gap-3",

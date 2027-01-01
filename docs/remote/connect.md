@@ -5,6 +5,29 @@ You can still [pair directly](pairing-and-access.md) or use a
 [self-hosted relay](hub-and-relay.md) without an account. Publishing refuses
 to replace a self-hosted relay.
 
+## From the desktop
+
+1. On the host, open **Machines → Share this computer** and choose
+   **Sign in with GitHub**. Enter the displayed code at GitHub. Give this
+   computer a recognizable name and confirm **Enable Connect**. The host
+   must be awake with remote access running. Refresh to check that it is online.
+2. On the other desktop, open **Machines → Add machine → Connect** and
+   sign in with the same account. The roster lists the other computers you
+   published. Being listed does not grant access to threads.
+3. For first access, choose **Invite computer → Create code → Copy link**
+   on the host. Send the link privately. Select **Pair** on the receiving
+   computer and paste the full link. The app checks the selected gateway
+   before redeeming the invitation. Existing paired computers can learn
+   Connect over a working connection without pairing again.
+4. To use a phone, choose **Pair phone** on the host. In the native iPhone
+   app, open **Machines** and scan the private QR code. You can also sign in
+   there to see which computers are published. Use a fresh QR if the first
+   one was created before the host registered with Connect.
+
+**Remove** in the account section ends that computer’s Connect publication.
+**Sign out** ends this client’s account session. To revoke a device’s actual
+access, use **Remote access → Paired devices** on the host.
+
 ## From a terminal or headless machine
 
 Run these commands as the user who runs RustCode on the machine you want to share.
@@ -32,8 +55,8 @@ the server request fails. Retry after reconnecting to confirm removal.
 Removing another machine cannot edit its local settings.
 
 Unpublish before `rc connect logout` if you want the listing removed.
-Logout clears local sign-in and pending approval, leaves the local Connect
-relay for a signed-in account and attempts server revocation. A revocation
+Logout clears local sign-in and pending approval, preserves existing relay registrations
+and attempts server revocation. A revocation
 error means the server session may still be valid. Sign in again to check
 the roster. Neither action revokes existing pairings or stops the gateway.
 Use `rc remote stop` to stop remote access, including after a failed publish.
