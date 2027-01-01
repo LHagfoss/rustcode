@@ -43,7 +43,10 @@ impl Session {
     }
 
     pub fn prepare(session: &Option<Self>, window: Option<u32>) {
-        let Some(&Session { pid, front_before }) = session.as_ref() else {
+        let Some(&Session {
+            pid, front_before, ..
+        }) = session.as_ref()
+        else {
             return;
         };
         if front_before != Some(pid)
