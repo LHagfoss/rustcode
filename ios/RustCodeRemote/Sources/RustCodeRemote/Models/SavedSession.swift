@@ -45,9 +45,13 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
     public var openIn: SavedSessionHolder?
     public var project: String?
     public var sidebarFolder: String?
+    public var manualFolder: String?
     public var sidebarKey: String?
+    public var manualKey: String?
     public var sidebarOrder: Int64?
+    public var manualOrder: Int64?
     public var sidebarPosition: Int64?
+    public var manualPosition: Int64?
     public var status: String?
     public var scheduledJob: String?
     public var parentID: String?
@@ -65,6 +69,7 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
         state: SavedSessionState = .saved,
         openIn: SavedSessionHolder? = nil, project: String? = nil, flags: ThreadFlags = .init(), harness: String? = nil, model: String? = nil,
         sidebarFolder: String? = nil, sidebarKey: String? = nil, sidebarOrder: Int64? = nil, sidebarPosition: Int64? = nil,
+        manualFolder: String? = nil, manualKey: String? = nil, manualOrder: Int64? = nil, manualPosition: Int64? = nil,
         status: String? = nil, parentID: String? = nil, scheduledJob: String? = nil, snoozedUntil: Date? = nil
     ) {
         self.id = id
@@ -76,9 +81,13 @@ public struct SavedSession: Identifiable, Hashable, Sendable {
         self.openIn = openIn
         self.project = project
         self.sidebarFolder = sidebarFolder
+        self.manualFolder = manualFolder
         self.sidebarKey = sidebarKey
+        self.manualKey = manualKey
         self.sidebarOrder = sidebarOrder
+        self.manualOrder = manualOrder
         self.sidebarPosition = sidebarPosition
+        self.manualPosition = manualPosition
         self.status = status
         self.parentID = parentID
         self.scheduledJob = scheduledJob

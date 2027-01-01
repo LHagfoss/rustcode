@@ -563,6 +563,8 @@ public struct WireCodec: RemoteCodec {
             harness: wire.harness, model: wire.model,
             sidebarFolder: wire.sidebarFolder, sidebarKey: wire.sidebarKey,
             sidebarOrder: wire.sidebarOrder, sidebarPosition: wire.sidebarPosition,
+            manualFolder: wire.manualFolder, manualKey: wire.manualKey,
+            manualOrder: wire.manualOrder, manualPosition: wire.manualPosition,
             status: wire.status, parentID: wire.parent?.sessionID, scheduledJob: wire.scheduledJob,
             snoozedUntil: wire.snoozedUntil.flatMap(TimingPresentation.date)
         )

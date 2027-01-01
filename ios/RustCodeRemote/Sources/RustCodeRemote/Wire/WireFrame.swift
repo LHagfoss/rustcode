@@ -648,9 +648,13 @@ public struct WireSavedSession: Codable, Equatable, Sendable {
     public var parent: WireThreadParent?
     public var project: String?
     public var sidebarFolder: String?
+    public var manualFolder: String?
     public var sidebarKey: String?
+    public var manualKey: String?
     public var sidebarOrder: Int64?
+    public var manualOrder: Int64?
     public var sidebarPosition: Int64?
+    public var manualPosition: Int64?
     public var status: String?
     public var pinned: Bool?
     public var scheduledJob: String?
@@ -662,9 +666,13 @@ public struct WireSavedSession: Codable, Equatable, Sendable {
         case parent
         case project
         case sidebarFolder = "sidebar_folder"
+        case manualFolder = "manual_folder"
         case sidebarKey = "sidebar_key"
+        case manualKey = "manual_key"
         case sidebarOrder = "sidebar_order"
+        case manualOrder = "manual_order"
         case sidebarPosition = "sidebar_position"
+        case manualPosition = "manual_position"
         case status
         case pinned
         case scheduledJob = "scheduled_job"

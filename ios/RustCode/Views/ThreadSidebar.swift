@@ -34,7 +34,15 @@ private struct SidebarItem: Identifiable {
         Project(machine: id.machine, path: metadata?.project ?? live?.summary.workspace ?? metadata?.workspace ?? "")
     }
     var date: Date { live?.summary.lastActiveAt ?? metadata?.updatedAt ?? .distantPast }
+    var grouping = "Groups"
+    var groupLabel: String? { grouping == "Groups" ? metadata?.manualFolder : metadata?.sidebarFolder }
+    var groupOrder: Int64? { grouping == "Groups" ? metadata?.manualOrder : metadata?.sidebarOrder }
+    var groupPosition: Int64? { grouping == "Groups" ? metadata?.manualPosition : metadata?.sidebarPosition }
     var group: Project {
+        if grouping == "Groups", let key = metadata?.manualKey {
+            return Project(machine: "", path: "", folderKey: key)
+        }
+        guard grouping == "Folders" else { return project }
         if let folder = metadata?.sidebarFolder, metadata?.sidebarKey != "unassigned" {
             return Project(machine: metadata?.sidebarKey == nil ? id.machine : "", path: "", folderKey: metadata?.sidebarKey ?? folder)
         }
@@ -70,7 +78,7 @@ struct ThreadSidebar: View {
     @State private var aliases: [String: String] = [:]
     @State private var renaming: FleetThread?
     @State private var title = ""
-    @AppStorage("threadGrouping") private var grouping = "Folders"
+    @AppStorage("threadGrouping") private var grouping = "Groups"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -89,7 +97,8 @@ struct ThreadSidebar: View {
                     .accessibilityIdentifier("toggle-search")
                     Menu {
                         Picker("Group by", selection: $grouping) {
-                            Label("Folders", systemImage: "folder").tag("Folders")
+                            Label("Groups", systemImage: "square.3.layers.3d").tag("Groups")
+                            Label("Project folders", systemImage: "folder").tag("Folders")
                             Label("Projects", systemImage: "folder.badge.gearshape").tag("Projects")
                             Label("Recent", systemImage: "clock").tag("Recent")
                         }
@@ -303,13 +312,13 @@ struct ThreadSidebar: View {
             for thread in live where thread.id.gatewayID == id {
                 let info = store.savedByID[thread.summary.id]
                 let title = aliases[key(thread)] ?? thread.summary.displayTitle(saved: info)
-                let tokens = [title, thread.summary.id, thread.summary.workspace, thread.host.name, info?.title ?? "", info?.sidebarFolder ?? "", store.projectNames[info?.project ?? thread.summary.workspace] ?? ""]
+                let tokens = [title, thread.summary.id, thread.summary.workspace, thread.host.name, info?.title ?? "", (grouping == "Groups" ? info?.manualFolder : info?.sidebarFolder) ?? "", store.projectNames[info?.project ?? thread.summary.workspace] ?? ""]
                 guard term.isEmpty || tokens.contains(where: { $0.localizedStandardContains(term) }) else { continue }
                 result.append(SidebarItem(id: .init(machine: id, session: thread.summary.id),
                                           live: thread, metadata: info, flags: flags(store, id, thread.summary.id), title: title))
             }
             for item in store.recentSessions {
-                let tokens = [item.title, item.id, item.workspace ?? "", item.project ?? "", item.sidebarFolder ?? ""]
+                let tokens = [item.title, item.id, item.workspace ?? "", item.project ?? "", (grouping == "Groups" ? item.manualFolder : item.sidebarFolder) ?? ""]
                 guard term.isEmpty || store.savedSessionsQuery == term || tokens.contains(where: { $0.localizedStandardContains(term) }) else { continue }
                 result.append(SidebarItem(id: .init(machine: id, session: item.id),
                                           live: nil, metadata: item, flags: flags(store, id, item.id), title: item.displayTitle))
@@ -340,7 +349,11 @@ struct ThreadSidebar: View {
 
     @ViewBuilder
     private func content(height: CGFloat) -> some View {
-        let visible = items
+        let visible = items.map { item in
+            var row = item
+            row.grouping = grouping
+            return row
+        }
         let now = Date.now
         let sections = Dictionary(grouping: visible) { item in
             SidebarSection.placement(live: item.live?.summary, saved: item.metadata, flags: item.flags,
@@ -357,7 +370,7 @@ struct ThreadSidebar: View {
         let active = sections[.active] ?? []
         let working = workingAtTop ? active.filter(\.working) : []
         let recent = sortedThreads(workingAtTop ? active.filter { !$0.working } : active)
-        let grouped = recent.filter { grouping == "Projects" || (grouping == "Folders" && $0.group.folderKey != nil) }
+        let grouped = recent.filter { grouping == "Projects" || $0.group.folderKey != nil }
         let groups = Dictionary(grouping: grouped, by: \.group)
         let collapsed = (try? JSONDecoder().decode(Set<Project>.self, from: collapsedData)) ?? []
         let preferred = (try? JSONDecoder().decode([Project].self, from: order)) ?? []
@@ -365,8 +378,8 @@ struct ThreadSidebar: View {
         let catalog = folders
         let keys = catalog.keys.sorted { ($0.folderKey ?? "") < ($1.folderKey ?? "") }
         let ordered = (grouped.map(\.group) + keys).sorted {
-            let lhs = catalog[$0]?.rank ?? groups[$0]?.first?.metadata?.sidebarOrder ?? .max
-            let rhs = catalog[$1]?.rank ?? groups[$1]?.first?.metadata?.sidebarOrder ?? .max
+            let lhs = catalog[$0]?.rank ?? groups[$0]?.first?.groupOrder ?? .max
+            let rhs = catalog[$1]?.rank ?? groups[$1]?.first?.groupOrder ?? .max
             return lhs < rhs
         }
         let paths = (preferred + ordered)
@@ -467,9 +480,9 @@ struct ThreadSidebar: View {
     @ViewBuilder
     private func projectRows(_ path: Project, children items: [SidebarItem], paths: [Project], label: String?, collapsed: Set<Project>) -> some View {
         let children = sort == .manual ? items.sorted {
-            ($0.metadata?.sidebarPosition ?? .max) < ($1.metadata?.sidebarPosition ?? .max)
+            ($0.groupPosition ?? .max) < ($1.groupPosition ?? .max)
         } : items
-        let name = label ?? (path.folderKey == nil ? nil : children.first?.metadata?.sidebarFolder) ??
+        let name = label ?? (path.folderKey == nil ? nil : children.first?.groupLabel) ??
             fleet.store(for: path.machine)?.projectNames[path.path] ?? projectName(path.path)
         let hidden = term.isEmpty ? collapsed.contains(path) : searchCollapsed.contains(path)
         Button {
@@ -483,8 +496,8 @@ struct ThreadSidebar: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: hidden ? "folder" : "folder.fill")
-                    .foregroundStyle(hidden ? Color.secondary : .accentColor)
+                Image(systemName: grouping == "Groups" ? "square.3.layers.3d" : (hidden ? "folder" : "folder.fill"))
+                    .foregroundStyle(hidden && grouping != "Groups" ? Color.secondary : .accentColor)
                 Text(name).font(.subheadline.bold()).lineLimit(1)
                 Spacer(minLength: 4)
                 if machines.count > 1 && !path.machine.isEmpty {

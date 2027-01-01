@@ -154,3 +154,26 @@ export function projectFolders(rows: FolderRows, local: Folder[], self: string):
   }
   return [...byKey.values()];
 }
+
+export function layoutRows(rows: FolderRows, manual: boolean): FolderRows {
+  return Object.fromEntries(
+    Object.entries(rows)
+      .filter(([key]) => key.startsWith("group:") === manual)
+      .map(([key, row]) => [manual ? key.slice(6) : key, row]),
+  );
+}
+
+export function groupRows(rows: FolderRows): FolderRows {
+  return Object.fromEntries(Object.entries(rows).map(([key, row]) => [`group:${key}`, row]));
+}
+
+export function recordLayout(
+  rows: FolderRows,
+  folders: Folder[],
+  self: string,
+  manual: boolean,
+  initial = false,
+): FolderRows {
+  const updated = recordFolders(layoutRows(rows, manual), folders, self, initial);
+  return { ...rows, ...(manual ? groupRows(updated) : updated) };
+}

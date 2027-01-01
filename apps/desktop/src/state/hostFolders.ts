@@ -3,7 +3,7 @@ import { changeFolder } from "./changeFolder";
 import { permitted } from "./host";
 import { manageTarget } from "./hostManage";
 import { failure, failureJson, isFailure, type parseCall, type RuleThread } from "./orchestration";
-import { awaitingTitle, fileThreads, readFolders, saveFolders } from "./threadFolders";
+import { awaitingTitle, fileThreads, readFolders, readLayout, saveFolders } from "./threadFolders";
 
 function words(text: string) {
   return ` ${
@@ -19,14 +19,14 @@ export function fileOnFirstTitle(id: string, title?: string) {
   const preview = awaitingTitle.get(id);
   awaitingTitle.delete(id);
   if (!title || preview === undefined) return;
-  const folders = readFolders();
+  const folders = readLayout(false);
   if (folders.some((f) => f.ids.includes(id))) return;
   const texts = [words(preview), words(title)];
   const matches = folders.filter((f) => {
     const phrase = words(f.label);
     return f.key !== "unassigned" && phrase.trim() && texts.some((text) => text.includes(phrase));
   });
-  if (matches.length === 1) saveFolders(fileThreads(folders, matches[0]!.key, [id]));
+  if (matches.length === 1) saveFolders(fileThreads(folders, matches[0]!.key, [id]), false);
 }
 
 type OrganizeCall = Extract<ReturnType<typeof parseCall>, { tool: "organize_threads" }>;

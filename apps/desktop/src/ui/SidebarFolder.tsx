@@ -43,8 +43,7 @@ export function SidebarFolder({
         inline
           ? ({
               "--group-color": `var(--rc-${tone})`,
-              "--group-rail": "color-mix(in srgb,var(--group-color) 45%,transparent)",
-              backgroundColor: dragging ? undefined : "color-mix(in srgb,var(--group-color) 6%,transparent)",
+              "--group-rail": "color-mix(in srgb,var(--group-color) 65%,transparent)",
             } as React.CSSProperties)
           : undefined
       }

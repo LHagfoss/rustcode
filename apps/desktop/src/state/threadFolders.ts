@@ -18,8 +18,10 @@ export type Folder = {
 };
 const storage = "rustcode.sidebar.threadFolders";
 const initial: Folder[] = [{ key: "unassigned", label: "Unassigned", ids: [] }];
-export const readFolders = () => readPref(storage, initial);
-export const useFolders = () => usePref(storage, initial)[0];
+const groupStorage = "rustcode.sidebar.manualGroups";
+export const readLayout = (manual: boolean) => readPref(manual ? groupStorage : storage, initial);
+export const readFolders = () => readLayout(inlineGroups());
+export const useFolders = () => usePref(useInlineGroups() ? groupStorage : storage, initial)[0];
 export const inlineGroups = () => !readPref(PREF.projectFolders, false);
 export const useInlineGroups = () => !usePref(PREF.projectFolders, false)[0];
 
@@ -102,41 +104,45 @@ export function fileThreads(folders: Folder[], key: string, ids: string[], index
     return { ...f, ids: rest, looseIds: [...loose] };
   });
 }
-let saved: ((before: Folder[], folders: Folder[]) => void) | undefined;
+let saved: ((folders: Folder[], manual: boolean) => void) | undefined;
 
 export function onFoldersSaved(listener: typeof saved) {
   saved = listener;
 }
 
-export function saveFolders(folders: Folder[]) {
-  saved?.(readFolders(), folders);
-  applyFolders(folders);
+export function saveFolders(folders: Folder[], manual = inlineGroups()) {
+  saved?.(folders, manual);
+  applyFolders(folders, manual);
 }
 
-export function applyFolders(folders: Folder[]) {
+export function applyFolders(folders: Folder[], manual = inlineGroups()) {
+  if (!manual) return writePref(storage, folders);
   const mains = readPref<Record<string, string>>(PREF.groupMains, {});
   const kept = Object.entries(mains).filter(([key, id]) =>
     folders.some((f) => f.key === key && f.ids.includes(id)),
   );
   if (kept.length !== Object.keys(mains).length) writePref(PREF.groupMains, Object.fromEntries(kept));
-  writePref(storage, folders);
+  writePref(groupStorage, folders);
 }
 export function moveFolderMember(from: string, to: string) {
-  const folders = readFolders();
-  if (
-    from === to ||
-    !folders.some((f) => f.ids.includes(from) || f.looseIds?.includes(from) || f.shelf?.ids.includes(from))
-  )
-    return;
-  const replace = (ids: string[]) => ids.filter((id) => id !== to).map((id) => (id === from ? to : id));
-  saveFolders(
-    folders.map((f) => ({
-      ...f,
-      ids: replace(f.ids),
-      looseIds: f.looseIds && replace(f.looseIds),
-      shelf: f.shelf && { ...f.shelf, ids: replace(f.shelf.ids) },
-    })),
-  );
+  for (const manual of [true, false]) {
+    const folders = readLayout(manual);
+    if (
+      from === to ||
+      !folders.some((f) => f.ids.includes(from) || f.looseIds?.includes(from) || f.shelf?.ids.includes(from))
+    )
+      continue;
+    const replace = (ids: string[]) => ids.filter((id) => id !== to).map((id) => (id === from ? to : id));
+    saveFolders(
+      folders.map((f) => ({
+        ...f,
+        ids: replace(f.ids),
+        looseIds: f.looseIds && replace(f.looseIds),
+        shelf: f.shelf && { ...f.shelf, ids: replace(f.shelf.ids) },
+      })),
+      manual,
+    );
+  }
 }
 
 export function matchingFolder(folders: Folder[], path: string) {
@@ -287,9 +293,9 @@ export function repositoryFolders(folders: Folder[], items: SessionSummary[]) {
 }
 
 export function importRepositoryFolders(items: SessionSummary[]) {
-  const folders = readFolders();
+  const folders = readLayout(false);
   const next = repositoryFolders(folders, items);
-  if (next !== folders) saveFolders(next);
+  if (next !== folders) saveFolders(next, false);
   return next.length - folders.length;
 }
 

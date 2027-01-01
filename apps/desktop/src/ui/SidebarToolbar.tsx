@@ -175,6 +175,7 @@ export function FilterMenu({
         <DropdownMenu.Item
           className={menuItem}
           onSelect={() => {
+            setProjectFolders(true);
             importRepositoryFolders(useApp.getState().sessions);
           }}
         >

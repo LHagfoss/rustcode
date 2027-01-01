@@ -1208,6 +1208,7 @@ written), `message_count` and `state`. Hosts that list `projects` or
 | `harness` | `rustcode` for the built-in harness, else the harness id (`claude-code`, `codex`, `pi`, …). |
 | `model` | The model or model profile recorded for the thread, when known. |
 | `scheduled_job` | The scheduled job this thread is a run of. The desktop app shows these under the job, not in the sidebar; a client that mirrors the sidebar hides them. |
+| `manual_key`, `manual_folder`, `manual_order`, `manual_position` | Independent manual group key, label, group rank and member rank. Missing means ungrouped. |
 | `sidebar_key`, `sidebar_folder` | Stable grouping key and display label of a filed thread. `unassigned` means deliberately loose. |
 | `sidebar_order`, `sidebar_position` | Signed integer ranks of the folder and the thread within it. Smaller ranks come first. |
 
