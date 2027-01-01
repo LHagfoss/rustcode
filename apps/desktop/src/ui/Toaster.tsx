@@ -163,10 +163,17 @@ export function Toaster({
   }, [toasts, maxWidth]);
 
   const passFocus = useCallback((id: string) => {
-    const buttons = [...(section.current?.querySelectorAll<HTMLElement>("[data-toast-dismiss]") ?? [])];
-    const at = buttons.findIndex(
-      (button) => button.closest("[data-toast]")?.getAttribute("data-toast") === id,
+    const live = new Set(
+      useApp
+        .getState()
+        .toasts.filter((toast) => !toast.leaving)
+        .map((toast) => toast.id),
     );
+    const idOf = (button: HTMLElement) => button.closest("[data-toast]")?.getAttribute("data-toast") ?? "";
+    const buttons = [
+      ...(section.current?.querySelectorAll<HTMLElement>("[data-toast-dismiss]") ?? []),
+    ].filter((button) => live.has(idOf(button)));
+    const at = buttons.findIndex((button) => idOf(button) === id);
     const next = buttons[at + 1] ?? buttons[at - 1];
     (next ?? composerField())?.focus();
   }, []);
@@ -273,7 +280,11 @@ export function Toaster({
         compact ? "pointer-events-auto overflow-y-auto overscroll-contain" : "pointer-events-none",
         compact && !inboxOpen && "invisible",
         fromTop || compact ? "flex-col" : "flex-col-reverse",
-        position === "top-center" ? "items-center" : position.endsWith("left") ? "items-start" : "items-end",
+        position === "top-center"
+          ? "w-max items-center"
+          : position.endsWith("left")
+            ? "items-start"
+            : "items-end",
       )}
       style={placement}
     >

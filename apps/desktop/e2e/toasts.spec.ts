@@ -55,3 +55,51 @@ test("the × closes a toast, and a click beside Undo does not", async ({ page })
   await expect(again.card).toHaveCount(0);
   await expect(again.row).toHaveCount(0);
 });
+
+/** Stops the page's timers, so a card on its way out stays there until the test has looked. */
+async function holdTimers(page: Page) {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 1_000);
+}
+
+test("a notice that returns while its card is thrown out is shown again", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/");
+  const { card } = await settle(page, "Bump the bun lockfile");
+  await holdTimers(page);
+  await drag(page, "Bump the bun lockfile", 160);
+  await page.mouse.up();
+  await expect(card).toHaveCSS("opacity", "0");
+
+  const aside = page.getByRole("complementary", { name: "Threads" });
+  await aside.getByRole("button", { name: "Settled", exact: true }).click();
+  const done = aside.locator("[data-glide-row]").filter({ hasText: "Bump the bun lockfile" });
+  await done.hover();
+  await done.getByRole("button", { name: "Unsettle" }).click();
+  await aside.getByRole("button", { name: "Back to threads" }).click();
+  await expect(card).toHaveCSS("opacity", "0");
+  await settle(page, "Bump the bun lockfile");
+  await expect(card).toHaveCSS("opacity", "1");
+  await expect(card).toHaveCSS("translate", "none");
+});
+
+test("dismissing every card by keyboard ends in the composer, not on a card that is leaving", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/");
+  const question = live(page).filter({ hasText: "Tidy the pricing page copy" });
+  await expect(question).toBeVisible();
+  const first = await settle(page, "Bump the bun lockfile");
+  const second = await settle(page, "Review agent screenshots");
+  await holdTimers(page);
+
+  await second.card.getByRole("button", { name: /^Dismiss/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(first.card.getByRole("button", { name: /^Dismiss/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(question.getByRole("button", { name: /^Dismiss/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await expect(live(page)).toHaveCount(3);
+});

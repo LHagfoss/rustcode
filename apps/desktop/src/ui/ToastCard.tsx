@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   dragOpacity,
   edgeTranslate,
@@ -98,6 +98,15 @@ function useThrow(toast: Toast, edge: ToastEdge, onDrag: (dragging: boolean) => 
     },
     [edge, toast.id],
   );
+
+  const returned = thrown && !toast.leaving;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!returned || !el) return;
+    out.current = 0;
+    Object.assign(el.style, { transition: "", translate: "", opacity: "" });
+    setThrown(false);
+  }, [returned]);
 
   const end = useCallback(
     (speed: number | null) => {
