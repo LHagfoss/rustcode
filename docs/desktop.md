@@ -70,7 +70,7 @@ back with its previous fold state. Manually created groups keep their
 headings. Delegates and side chats keep their
 own nesting.
 
-Choose **Filter threads → Project folders** or search for **Sidebar:
+Choose **Thread options → Project folders** or search for **Sidebar:
 Project folders** in the command palette to switch to automatic filing.
 Turn it off to go back to groups. Groups start empty. Existing memberships and order stay in Project folders.
 Changing one layout leaves the other intact. Project and title matching only run in the folder view.
@@ -88,7 +88,7 @@ Empty folders stay hidden in the active list until you drag a thread or choose
 **Show empty folders** beside **Folders**. Choose **Hide empty folders** to tuck
 them away again. Creating a folder shows it so you can use its plus right away.
 The new-thread picker and **Add to folder** always include empty folders.
-**Sort threads** and **Filter threads** sit beside **Threads**.
+Open **Thread options** (…) beside **Threads** to create a group, show empty groups, sort or filter.
 Folders can include threads from different machines. Paired desktops with
 Full access share folder names, membership, manual order and removals from
 folders automatically. A desktop exchanges the layout with its engine and
@@ -129,7 +129,7 @@ active thread filed by you, automatic matching or an agent brings the folder
 back in its previous order. Older settled threads stay settled. Deleting a
 folder leaves its threads and files intact.
 
-**Filter threads → Create folders from repositories** imports repository groups
+**Thread options → Create folders from repositories** imports repository groups
 as editable folders. The same action is in the command palette. If you previously
 enabled grouping by project, the desktop imports your groups once. Repeating
 the import keeps existing assignments and threads you explicitly left loose.
@@ -216,7 +216,7 @@ Several machines (#3202): **Machines** in the sidebar (a machine is a computer t
 computer's RustCode server and keeps the connection, so one app reaches its
 own threads here and other machines' threads there. The sidebar lists local and paired threads by default,
 including threads started through connections such as ChatGPT. Uncheck a machine
-under **Filter threads → All threads from** to hide it here. Check it again to
+under **Thread options → All threads from** to hide it here. Check it again to
 restore it while keeping individually hidden threads and folders hidden.
 **Show all projects** clears the current project filter. Across machines the
 filter matches the checkout by path, Git remote or folder name, excluding
@@ -231,7 +231,7 @@ glyph (a laptop for macOS, a monitor for Windows, a terminal for Linux, a
 question mark when it has not said) and its name in muted text on its row
 (hover: `Runs on ‹name›`); a thread on this computer carries nothing. A delegate
 stays under its parent whichever machine it runs on. When a machine is away, the normal lists show only threads with a conversation
-in memory, in the quick cache or in the disk mirror. **Filter threads → Show hidden
+in memory, in the quick cache or in the disk mirror. **Thread options → Show hidden
 on this computer** also reveals title-only rows. Right-click a remote thread and
 toggle **Show on → Show offline copies here** to hide or restore its offline row
 on this computer. This leaves storage and access unchanged. A copy opens
@@ -257,7 +257,7 @@ threads from** (and **Show its threads in the sidebar** on the machine's Setting
 page) lists a whole machine, and **Show hidden on this computer** (also in ⌘K)
 draws everything so you can pick. Hiding only leaves a thread out of the sidebar,
 Board, Recent threads and the phone layout's All machines list: ⌘K and agents
-still find it, and the Needs you inbox and Dock badge still count it. Use **Filter threads → Repository visibility** to hide or restore a repository on this computer. Settling is the way to take a thread out of every list. A thread on a connected paired machine also has
+still find it, and the Needs you inbox and Dock badge still count it. Use **Thread options → Repository visibility** to hide or restore a repository on this computer. Settling is the way to take a thread out of every list. A thread on a connected paired machine also has
 **Delete on ‹machine›**, which removes it there for good after a confirmation. New thread and ⌘N reuse the current thread’s folder and machine, even while the first prompt is still starting. Press ⌘N or New thread again to return to automatic placement and use the default folder on this computer or home if unset. On a paired machine the second press uses its home folder. ⌘⇧N always starts here in the configured default folder. The draft's Run on selector picks another machine (each with its status and address, and *Add machine…* at the end), and Settings › Machines keeps the
 pairing, Reconnect and each machine's own page. A machine that is away while
 the app retries it on its own reads **Reconnecting…** rather than Offline (in

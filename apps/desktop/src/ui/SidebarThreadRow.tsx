@@ -399,7 +399,7 @@ export const ThreadRow = memo(function ThreadRow({
   // Renaming edits the title in place, over the row's first line: the row keeps its height and
   // its other lines, so the list does not jump while you type.
   const renameBox = renaming && (
-    <div className="absolute z-10" style={renamePlace({ variant, depth })}>
+    <div className="absolute z-10" style={renamePlace(variant, depth)}>
       <input
         dir="auto"
         autoFocus
@@ -503,7 +503,7 @@ export const ThreadRow = memo(function ThreadRow({
     <span className="tabular-nums">{shortAge(session.updatedAt, now)}</span>
   );
   const threadTitle = session.title || "New thread";
-  const titleBreak = threadTitle.lastIndexOf(" ");
+  const titleBreak = variant === "card" ? -1 : threadTitle.lastIndexOf(" ");
   const rowLabel = [
     threadTitle,
     chip?.title ?? chip?.label,
@@ -799,7 +799,7 @@ export const PendingRow = memo(function PendingRow({
                 </span>
               }
               status={
-                failure ? (
+                failure && variant !== "card" ? (
                   <span className={cx(variant !== "outline" && "pr-6")}>
                     <RowStatusLabel status={status} />
                   </span>
@@ -809,6 +809,8 @@ export const PendingRow = memo(function PendingRow({
               }
               branch={branch}
               meta={meta}
+              actionRoom="min-w-6"
+              acting={!!failure && variant === "card"}
             />
           </span>
         </button>

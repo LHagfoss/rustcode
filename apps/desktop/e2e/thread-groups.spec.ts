@@ -37,7 +37,7 @@ test("inline groups keep their placement, open state and members across view cha
   await expect(dialog.getByRole("button", { name: "Gold" })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   const switchView = async () => {
-    await page.getByRole("button", { name: "Filter threads" }).click();
+    await page.getByRole("button", { name: "Thread options" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Project folders" }).click();
   };
   await switchView();

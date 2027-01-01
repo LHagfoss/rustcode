@@ -12,6 +12,7 @@ import {
 } from "../state/machines";
 import { pullState } from "../state/pulls";
 import { type RowStatus, type RowStatusKind, type RowVariant, workingLabel } from "../state/sidebarRows";
+import { sidebarRowHeight } from "../state/sidebarVirtual";
 import {
   AlarmClock,
   CircleAlert,
@@ -32,10 +33,6 @@ import { ProjectMark } from "./ProjectMark";
 import { cx, Skeleton, Tooltip } from "./primitives";
 import type { IconProject } from "./projectIcons";
 import { nestInset, ROW_BUTTON, ROW_PAD, railX, SIDEBAR_RAIL, SIDEBAR_TEXT_X } from "./sidebarRowStyle";
-
-const TITLE_OFFSET = 24;
-const rowHeight = (variant: RowVariant) =>
-  ROW_PAD * 2 + (variant === "card" ? TITLE_OFFSET + 38 : variant === "folder" ? 38 : 20);
 
 /** The room a row's hover buttons need: Unpin when pinned, then Wake or Unsettle alone, or Snooze and Settle. */
 export function rowActionRoom({ pinned, canSnooze }: { pinned: boolean; canSnooze: boolean }): string {
@@ -60,8 +57,9 @@ export function RowActions({ children }: { children: ReactNode }) {
 }
 
 /** Where the rename field sits: over the title, so the row keeps its height while you type. */
-export function renamePlace({ variant, depth = 0 }: { variant: RowVariant; depth?: number }) {
-  return { top: ROW_PAD - 2 + (variant === "card" ? TITLE_OFFSET : 0), left: nestInset(depth) + 2, right: 4 };
+export function renamePlace(variant: RowVariant, depth = 0) {
+  const markRoom = variant === "card" || variant === "slim" ? 24 : 0;
+  return { top: ROW_PAD - 2, left: nestInset(depth) + 2 + markRoom, right: 4 };
 }
 
 /** A running turn's clock, ticking on its own so the row does not re-render every second. */
@@ -282,7 +280,7 @@ export function RowLayout({
         <span
           aria-hidden
           className={cx(SIDEBAR_RAIL, "bottom-0")}
-          style={{ left: railX(depth), top: rowHeight(compact ? "slim" : variant) - ROW_PAD }}
+          style={{ left: railX(depth), top: sidebarRowHeight(variant, !!compact) - ROW_PAD }}
         />
       )}
       <span className="min-w-0 flex-1">
@@ -297,13 +295,7 @@ export function RowLayout({
               <ProjectMark name={project} project={iconProject} size={16} radius="rounded-inline" />
             </span>
           )}
-          {variant === "card" ? (
-            <span dir="auto" className="min-w-0 truncate text-caption text-fg-muted">
-              {project}
-            </span>
-          ) : (
-            title
-          )}
+          {title}
           {marks}
           <span
             className={cx(
@@ -312,21 +304,27 @@ export function RowLayout({
               acting && "opacity-0",
             )}
           >
-            {!detailed && end}
-            <span className={STATUS_SLOT}>{status}</span>
+            {(!detailed || variant === "card") && end}
+            {variant !== "card" && <span className={STATUS_SLOT}>{status}</span>}
           </span>
         </span>
-        {variant === "card" && (
-          <span className="mt-1 flex h-5 min-w-0 items-center gap-1.5 overflow-x-clip">{title}</span>
-        )}
         {detailed && (
-          <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 text-caption text-fg-muted">
+          <span className="mt-0.5 flex h-4 min-w-0 items-center overflow-x-clip gap-1.5 text-caption text-fg-muted">
+            {variant === "card" && project && !branch && (
+              <span dir="auto" className="min-w-0 max-w-[40%] truncate">
+                {project}
+              </span>
+            )}
             {meta}
             {branch}
-            <span className="ml-auto flex min-w-0 max-w-[50%] items-center gap-1.5">
-              {end}
-              {model}
-            </span>
+            {variant === "card" ? (
+              <span className={cx(STATUS_SLOT, "ml-auto")}>{status}</span>
+            ) : (
+              <span className="ml-auto flex min-w-0 max-w-[50%] items-center gap-1.5">
+                {end}
+                {model}
+              </span>
+            )}
           </span>
         )}
       </span>
@@ -373,21 +371,13 @@ export function ThreadRowsSkeleton({ compact }: { compact: boolean }) {
         <div
           key={i}
           className="flex flex-col justify-center gap-2 px-2"
-          style={{ height: rowHeight(compact ? "slim" : "card") }}
+          style={{ height: sidebarRowHeight("card", !!compact) }}
         >
           <div className="flex items-center gap-1.5">
             <Skeleton className="size-4 rounded-inline" />
-            <Skeleton
-              className={compact ? "h-3" : "h-2 w-14"}
-              style={compact ? { width: `${w}%` } : undefined}
-            />
+            <Skeleton className="h-3" style={{ width: `${w}%` }} />
           </div>
-          {!compact && (
-            <>
-              <Skeleton className="h-3" style={{ width: `${w}%` }} />
-              <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />
-            </>
-          )}
+          {!compact && <Skeleton className="h-2" style={{ width: `${Math.round(w * 0.45)}%` }} />}
         </div>
       ))}
     </div>

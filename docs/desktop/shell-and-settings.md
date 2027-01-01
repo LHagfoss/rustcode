@@ -504,8 +504,8 @@ Part of [docs/desktop.md](../desktop.md).
   The title row carries RustCode, Search and Hide sidebar. Search opens the
   command palette (⌘K on macOS or Ctrl+K on Windows and Linux). Search for a
   thread by title, project, branch, pull request or message, or run a command.
-  Hover over **Threads** for Sort and Filter. Use **New group** to create a group.
-  Hover over the compose icon beside the first **Threads** heading to see
+  Open **Thread options** (…) beside **Threads** to sort, filter or choose **New group**.
+  Hover over the plus button beside the first **Threads** heading to see
   **New thread** and its current shortcut (⌘N or Ctrl+N by default).
   The footer shows Settings, Pull requests, Issues, Statistics and the
   installed version beside the update button. When the sidebar is hidden,

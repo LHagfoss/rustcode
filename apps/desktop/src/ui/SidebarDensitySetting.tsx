@@ -19,7 +19,7 @@ export function SidebarDensitySetting() {
     <Row
       title="Sidebar rows"
       reset={density !== "detailed" ? () => setDensity("detailed") : undefined}
-      subtitle="Cards show the project, status, model and where the thread runs. Compact shows one line."
+      subtitle="Cards show the title, status and where the thread runs. Compact shows one line."
     >
       <Choice
         label="Sidebar rows"
@@ -38,7 +38,7 @@ export function SidebarToolbarSetting() {
     <Row
       title="Sidebar toolbar"
       reset={on ? undefined : () => setOn(true)}
-      subtitle="Show Search in the title bar and Sort and Filter beside Folders."
+      subtitle="Show Search in the title bar and sorting and filters in Thread options."
     >
       <Switch label="Sidebar toolbar" checked={on} onChange={setOn} />
     </Row>
