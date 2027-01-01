@@ -12,7 +12,7 @@ import {
 } from "../state/sidebarPrefs";
 import { toast, useApp } from "../state/store";
 import { importRepositoryFolders } from "../state/threadFolders";
-import { ArrowDownUp, Check, ListFilter, X } from "./icons";
+import { ArrowDownUp, Check, Ellipsis, ListFilter, X } from "./icons";
 import { cx, MenuContent, menuItem, menuLabel, menuSeparator, Tooltip } from "./primitives";
 
 const HiddenThreadItems = lazy(() => import("./SidebarMachineFilter"));
@@ -44,6 +44,28 @@ export function ProjectFilterChip() {
 }
 
 /** Ordering is independent of which threads the list shows. */
+function SortItems() {
+  const [sort] = useSidebarSort();
+  return (
+    <>
+      {" "}
+      <DropdownMenu.Label className={menuLabel}>Sort by</DropdownMenu.Label>
+      <DropdownMenu.RadioGroup value={sort}>
+        {SIDEBAR_SORTS.map((option) => (
+          <DropdownMenu.RadioItem
+            key={option.id}
+            value={option.id}
+            className={menuItem}
+            onSelect={() => applySidebarSort(option.id)}
+          >
+            {option.label}
+            {sort === option.id && <Check size={16} className="ms-auto shrink-0 text-accent" />}
+          </DropdownMenu.RadioItem>
+        ))}
+      </DropdownMenu.RadioGroup>
+    </>
+  );
+}
 export function SortMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
   const [sort] = useSidebarSort();
   return (
@@ -59,20 +81,7 @@ export function SortMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => v
         </DropdownMenu.Trigger>
       </Tooltip>
       <MenuContent align="end" className="min-w-[220px]">
-        <DropdownMenu.Label className={menuLabel}>Sort by</DropdownMenu.Label>
-        <DropdownMenu.RadioGroup value={sort}>
-          {SIDEBAR_SORTS.map((option) => (
-            <DropdownMenu.RadioItem
-              key={option.id}
-              value={option.id}
-              className={menuItem}
-              onSelect={() => applySidebarSort(option.id)}
-            >
-              {option.label}
-              {sort === option.id && <Check size={16} className="ms-auto shrink-0 text-accent" />}
-            </DropdownMenu.RadioItem>
-          ))}
-        </DropdownMenu.RadioGroup>
+        <SortItems />
       </MenuContent>
     </DropdownMenu.Root>
   );
@@ -80,11 +89,17 @@ export function SortMenu({ onOpenChange }: { onOpenChange?: (open: boolean) => v
 
 /** Filtering and the existing list presentation preferences. */
 export function FilterMenu({
+  sidebar,
+  controls,
+  toolbar = true,
   filtering,
   onScopeChange,
   onOpenChange,
 }: {
   onOpenChange?: (open: boolean) => void;
+  sidebar?: boolean;
+  controls?: React.ReactNode;
+  toolbar?: boolean;
   filtering: boolean;
   onScopeChange?: () => void;
 }) {
@@ -94,21 +109,39 @@ export function FilterMenu({
   const [working, setWorking] = usePref(PREF.workingSection, true);
   const [density, setDensity] = useSidebarDensity();
   const [, setToolbar] = usePref(PREF.toolbar, true);
+  const label = sidebar ? "Thread options" : "Filter threads";
   const check = (on: boolean) => (on ? <Check size={16} className="ms-auto shrink-0 text-accent" /> : null);
+  const trigger = (
+    <Tooltip label={label}>
+      <DropdownMenu.Trigger asChild>
+        <button type="button" aria-label={label} className={TOOL_BUTTON}>
+          {sidebar ? <Ellipsis size={18} /> : <ListFilter size={16} />}
+          {/* Something other than the default is on: the button says so. */}
+          {filtering && (
+            <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />
+          )}
+        </button>
+      </DropdownMenu.Trigger>
+    </Tooltip>
+  );
+  if (!toolbar)
+    return (
+      <DropdownMenu.Root modal={false}>
+        {trigger}
+        <MenuContent align="end">{controls}</MenuContent>
+      </DropdownMenu.Root>
+    );
   return (
     <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
-      <Tooltip label="Filter threads">
-        <DropdownMenu.Trigger asChild>
-          <button type="button" aria-label="Filter threads" className={TOOL_BUTTON}>
-            <ListFilter size={16} />
-            {/* Something other than the default is on: the button says so. */}
-            {filtering && (
-              <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />
-            )}
-          </button>
-        </DropdownMenu.Trigger>
-      </Tooltip>
+      {trigger}
       <MenuContent align="end" className="min-w-[220px]">
+        {controls}
+        {sidebar && (
+          <>
+            <SortItems />
+            <DropdownMenu.Separator className={menuSeparator} />
+          </>
+        )}
         <DropdownMenu.Label className={menuLabel}>Show</DropdownMenu.Label>
         <DropdownMenu.CheckboxItem
           className={menuItem}

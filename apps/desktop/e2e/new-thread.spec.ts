@@ -36,9 +36,9 @@ test("starts a new thread in another project folder", async ({ page }) => {
 test("shows the matching sidebar folder and keeps explicit choices when projects change", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("button", { name: "Thread options" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Project folders" }).click();
-  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("button", { name: "Thread options" }).click();
   await page.getByRole("menuitem", { name: "Create folders from repositories" }).click();
   await page.keyboard.press("Escape");
   const project = page.getByRole("main").getByRole("button", { name: /^Project folder/ });
@@ -107,9 +107,9 @@ test("keeps an open thread's composer to its card and its details in Thread info
 });
 
 test("collapses the open thread's folder and keeps its place in the sidebar", async ({ page }) => {
-  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("button", { name: "Thread options" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Project folders" }).click();
-  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("button", { name: "Thread options" }).click();
   await page.getByRole("menuitem", { name: "Create folders from repositories" }).click();
   await page.keyboard.press("Escape");
   const project = page
@@ -138,9 +138,9 @@ test("collapses the open thread's folder and keeps its place in the sidebar", as
 test("project folders stay collapsible after drag, interrupted press, and rapid toggles", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("button", { name: "Thread options" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Project folders" }).click();
-  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("button", { name: "Thread options" }).click();
   await page.getByRole("menuitem", { name: "Create folders from repositories" }).click();
   await page.keyboard.press("Escape");
 

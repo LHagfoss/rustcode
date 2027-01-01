@@ -503,7 +503,7 @@ export const ThreadRow = memo(function ThreadRow({
     <span className="tabular-nums">{shortAge(session.updatedAt, now)}</span>
   );
   const threadTitle = session.title || "New thread";
-  const titleBreak = threadTitle.lastIndexOf(" ");
+  const titleBreak = variant === "card" ? -1 : threadTitle.lastIndexOf(" ");
   const rowLabel = [
     threadTitle,
     chip?.title ?? chip?.label,

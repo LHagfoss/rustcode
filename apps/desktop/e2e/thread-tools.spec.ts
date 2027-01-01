@@ -47,7 +47,7 @@ test.describe("legacy project headings", () => {
       .toBe("false");
     await page.reload();
     await expect(imported).toHaveCount(1);
-    await page.getByRole("button", { name: "Filter threads" }).click();
+    await page.getByRole("button", { name: "Thread options" }).click();
     await expect(page.getByRole("menuitemcheckbox", { name: "Group by project" })).toHaveCount(0);
     await page.getByRole("menuitem", { name: "Repository visibility" }).hover();
     const repo = page.getByRole("menuitemcheckbox", { name: "rustcode", exact: true });
@@ -59,20 +59,20 @@ test.describe("legacy project headings", () => {
 });
 
 test("hides and restores the sidebar toolbar", async ({ page }) => {
-  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("button", { name: "Thread options" }).click();
   await page
-    .getByRole("menu", { name: "Filter threads" })
+    .getByRole("menu", { name: "Thread options" })
     .getByRole("menuitem", { name: "Hide toolbar" })
     .click();
 
-  await expect(page.getByRole("button", { name: "Filter threads" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Thread options" })).toHaveCount(0);
   const search = page.getByRole("button", { name: "Search threads", exact: true });
   await expect(search).toHaveCount(0);
   await page.keyboard.press("Meta+k");
   await page.getByLabel("Search threads and actions").fill("Sidebar: Toolbar");
   await page.getByRole("dialog").getByText("Sidebar: Toolbar", { exact: true }).click();
   await expect(search).toBeVisible();
-  await expect(page.getByRole("button", { name: "Filter threads" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thread options" })).toBeVisible();
 });
 
 test("keeps full cards in imported folders and files them independently of sort and workspace", async ({
@@ -81,7 +81,7 @@ test("keeps full cards in imported folders and files them independently of sort 
   const title = "Give the settings panel a search field";
   const row = page.getByRole("button", { name: new RegExp(`^${title}`) });
   await expect(row.getByText("rustcode", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Filter threads" }).click();
+  await page.getByRole("button", { name: "Thread options" }).click();
   await page.getByRole("menuitem", { name: "Create folders from repositories" }).click();
   await page.keyboard.press("Escape");
   await expect(row.getByText("rustcode", { exact: true })).toBeVisible();
@@ -94,7 +94,7 @@ test("keeps full cards in imported folders and files them independently of sort 
   const folder = page.locator('[data-project-id^="folder-"]').filter({ hasText: "Launch" });
   await row.dragTo(folder.locator("[data-project-handle]"));
   await expect(folder.getByText(title)).toBeVisible();
-  await page.getByRole("button", { name: "Sort threads" }).click();
+  await page.getByRole("button", { name: "Thread options" }).click();
   await page.getByRole("menuitemradio", { name: "Title" }).click();
   await expect(folder.getByText("rustcode", { exact: true })).toBeVisible();
   await page.reload();

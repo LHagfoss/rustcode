@@ -21,8 +21,7 @@ export const BRANCH_TOGGLE_HEIGHT = 24;
 /** Exact pixel height of a top-level thread row for its layout variant (`ui/SidebarRowLayout.tsx`). */
 export function sidebarRowHeight(variant: RowVariant, compact: boolean): number {
   if (compact) return 36;
-  if (variant === "card") return 78;
-  if (variant === "folder") return 54;
+  if (variant === "card" || variant === "folder") return 54;
   return 36;
 }
 
