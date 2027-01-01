@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { arr, type Json, num, obj, str } from "../acp/jsonrpc";
 import { Method } from "../acp/types";
 import { errorText, request, toast } from "./store";
@@ -169,7 +169,10 @@ function subscribeCwd(cwd: string, listener: () => void): () => void {
 
 /** Subscribe to active listening TCP ports scoped to `cwd`. */
 export function useListeningPorts(cwd: string | undefined): readonly ListeningPort[] {
-  const subscribe = (listener: () => void) => (cwd ? subscribeCwd(cwd, listener) : () => {});
+  const subscribe = useCallback(
+    (listener: () => void) => (cwd ? subscribeCwd(cwd, listener) : () => {}),
+    [cwd],
+  );
   const snapshot = () => (cwd ? (buckets.get(cwd)?.ports ?? EMPTY_PORTS) : EMPTY_PORTS);
   const ports = useSyncExternalStore(subscribe, snapshot, () => EMPTY_PORTS);
 

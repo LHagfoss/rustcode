@@ -338,9 +338,9 @@ export function forestTotal(views: readonly DelegateView[]): BranchTotal {
 }
 
 /** `2 working · 1 needs you`, else `2 failed`, else `done`: what a branch is doing. */
-export function branchWord(total: BranchTotal): string {
+export function branchWord(total: BranchTotal, compact = false): string {
   const parts: string[] = [];
-  if (total.counts.working) parts.push(`${total.counts.working} working`);
+  if (total.counts.working && !(compact && total.counts.needs)) parts.push(`${total.counts.working} working`);
   if (total.counts.needs)
     parts.push(`${total.counts.needs} ${total.counts.needs === 1 ? "needs" : "need"} you`);
   if (parts.length) return parts.join(" · ");

@@ -3,22 +3,44 @@ import {
   type ReactElement,
   type ReactNode,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { leftPercent, resetLabel, type UsageWindow, windowTitle } from "../../acp/rustcode";
 import { openPath } from "../../lib/native";
+import { basename } from "../../lib/paths";
 import { paceLabel, planPace } from "../../lib/planPace";
 import { appPlatform, fileManagerName } from "../../lib/platform";
 import { observeSize } from "../../lib/resize";
+import { useClock } from "../../lib/useNow";
 import { autoCompactThresholdFor } from "../../state/autoCompactRun";
+import { openBrowserPreview } from "../../state/browserPreview";
+import { delegateOriginOf, originText } from "../../state/delegateOrigin";
+import { branchWord } from "../../state/delegates";
+import { dueText, useLoopThreads } from "../../state/loops";
 import { useMachines } from "../../state/machines";
-import { dockDetails, showPanel, useApp } from "../../state/store";
+import { useListeningPorts } from "../../state/ports";
+import { dockDetails, selectThread, showPanel, useApp } from "../../state/store";
 import { PermissionMenu } from "../ComposerFooter";
 import type { CardTriggerProps } from "../cardPopover";
 import { threadMachine } from "../composerFooterLayout";
-import { Bot, ChevronDown, ChevronRight, GitBranch, GitPullRequest, Laptop, ListChecks } from "../icons";
+import { useDelegateTotal } from "../DelegateTree";
+import {
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  CornerUpLeft,
+  FolderGit2,
+  GitBranch,
+  GitPullRequest,
+  Globe,
+  Laptop,
+  ListChecks,
+  Repeat,
+} from "../icons";
 import { Maximize2 } from "../iconsExtra";
+import { showJob } from "../JobRunBar";
 import { DeviceGlyphIcon } from "../MachineGlyph";
 import { MachineSelector } from "../MachineSelector";
 import { MachineStatsPopover } from "../MachineStatsCard";
@@ -261,7 +283,6 @@ function CompactMachineRow({ info }: { info: ThreadInfo }) {
         <Laptop size={12} className="shrink-0 text-fg-muted" />
       )}
       <span className="truncate text-fg">{there?.name ?? info.machineLabel}</span>
-      {info.isWorktree && <span className="shrink-0 text-fg-muted">Worktree</span>}
     </CompactRow>
   );
 }
@@ -392,6 +413,115 @@ export function CompactUsage({
   );
 }
 
+function CompactDelegates({ threadId, onOpen }: { threadId: string; onOpen: () => void }) {
+  const total = useDelegateTotal(threadId);
+  const status = branchWord(total, true);
+  return (
+    <CompactAction
+      tip={`${total.threads} total · ${branchWord(total)}`}
+      onClick={onOpen}
+      className={cx(ROW_BASE, "text-left hover:bg-fill")}
+    >
+      <Bot size={12} className="shrink-0 text-fg-muted" />
+      <span className="shrink-0">Delegates</span>
+      <span className="ml-auto shrink-0 text-fg-muted tabular">{total.threads}</span>
+      {status !== "done" && (
+        <span className={cx("truncate tabular text-fg-muted", total.counts.needs > 0 && "text-warning")}>
+          · {status}
+        </span>
+      )}
+      <ChevronRight size={12} className="shrink-0 text-fg-muted" />
+    </CompactAction>
+  );
+}
+
+function CompactAutomation({ threadId }: { threadId: string }) {
+  const job = useLoopThreads((s) => s.loopOf[threadId]);
+  const due = useLoopThreads((s) => (job ? s.dueByLoop[job] : undefined));
+  const name = useLoopThreads((s) => s.byThread[threadId]);
+  if (!job || due === undefined) return null;
+  return (
+    <CompactRow
+      label="Automation"
+      tip={`${name} · ${new Date(due).toLocaleString()}`}
+      onClick={() => showJob(job)}
+    >
+      <Repeat size={12} className="shrink-0 text-fg-muted" />
+      <NextRun due={due} />
+    </CompactRow>
+  );
+}
+
+function NextRun({ due }: { due: number }) {
+  const now = useClock();
+  return <span className="truncate tabular">{dueText(due, now)}</span>;
+}
+
+export function CompactWorkspaceRows({
+  info,
+}: {
+  info: Pick<ThreadInfo, "id" | "worktreePath" | "host" | "cwd" | "verification">;
+}) {
+  const sessions = useApp((s) => s.sessions);
+  const links = useApp((s) => s.links.links);
+  const parent = useMemo(() => delegateOriginOf(sessions, info.id, links), [sessions, info.id, links]);
+  const parentId = parent?.listed && parent.id;
+  const ports = useListeningPorts(info.host ? undefined : info.cwd);
+  const server = ports[0];
+  const { worktreePath, verification } = info;
+  return (
+    <>
+      {worktreePath && (
+        <CompactRow
+          label="Worktree"
+          tip={worktreePath}
+          onClick={info.host ? undefined : () => openPath(worktreePath)}
+        >
+          <FolderGit2 size={12} className="shrink-0 text-fg-muted" />
+          <span className="truncate">{basename(worktreePath)}</span>
+        </CompactRow>
+      )}
+      {parent && (
+        <CompactRow
+          label="Parent"
+          tip={originText(parent)}
+          onClick={parentId ? () => selectThread(parentId) : undefined}
+        >
+          <CornerUpLeft size={12} className="shrink-0 text-fg-muted" />
+          <span className="truncate">{parent.title}</span>
+        </CompactRow>
+      )}
+      {verification.label !== "No test observed" && (
+        <CompactRow label="Verification" tip={verification.tip}>
+          <span
+            className={cx(
+              "truncate",
+              verification.label === "Test command failed"
+                ? "text-danger"
+                : verification.warning && "text-warning",
+            )}
+          >
+            {verification.label.replace("Test command ", "Test ")}
+          </span>
+        </CompactRow>
+      )}
+      {server && (
+        <CompactRow
+          label={ports.length === 1 ? "Server" : "Servers"}
+          tip={ports.map((p) => p.url).join("\n")}
+          onClick={ports.length === 1 ? () => void openBrowserPreview(info.id, server.url) : dockDetails}
+        >
+          <Globe size={12} className="shrink-0 text-fg-muted" />
+          <span className="truncate tabular">
+            {ports.length === 1 ? `localhost:${server.port}` : `${ports.length} listening`}
+          </span>
+        </CompactRow>
+      )}
+      <CompactAutomation threadId={info.id} />
+    </>
+  );
+}
+
 function FloatingCardBody({ info }: { info: ThreadInfo }) {
   const hadTip = useRef(false);
   useLayoutEffect(() => {
@@ -466,6 +596,7 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
             added={info.added}
             removed={info.removed}
           />
+          <CompactWorkspaceRows info={info} />
         </div>
 
         {hasWorkLinks && (
@@ -507,19 +638,13 @@ function FloatingCardBody({ info }: { info: ThreadInfo }) {
               </button>
             )}
             {info.delegates > 0 && (
-              <button
-                type="button"
-                onClick={() => {
+              <CompactDelegates
+                threadId={info.id}
+                onOpen={() => {
                   dockDetails();
                   setTarget({ id: info.id, screen: "delegates" });
                 }}
-                className="flex min-h-6 w-full items-center gap-1.5 rounded-md px-1.5 text-left text-caption text-fg hover:bg-fill"
-              >
-                <Bot size={12} className="shrink-0 text-fg-muted" />
-                <span className="shrink-0">Delegates</span>
-                <span className="flex flex-1 justify-end text-fg-muted tabular">{info.delegates}</span>
-                <ChevronRight size={12} className="shrink-0 text-fg-muted" />
-              </button>
+              />
             )}
             {pull && pill && (
               <Tooltip label={pull.title} side="left">

@@ -887,6 +887,16 @@ describe("triage and observability helpers", () => {
     ]);
   });
 
+  test("scheduled runs use the owning machine's next time and drop it when paused", () => {
+    const remote = loop({ host: "peer", threadId: "thread" });
+    rememberLoops([remote, loop({ threadId: "thread", nextDueAt: NOW })]);
+    const { loopOf, dueByLoop } = useLoopThreads.getState();
+    expect(dueByLoop[loopOf["peer/thread"]!]).toBe(remote.nextDueAt!);
+    expect(dueByLoop[loopOf.thread!]).toBe(NOW);
+    rememberLoops([{ ...remote, paused: true }, loop({ schedule: { kind: "manual" } })]);
+    expect(useLoopThreads.getState().dueByLoop).toEqual({});
+  });
+
   test("rememberLoops tracks failure-paused loops for the sidebar indicator", () => {
     rememberLoops([
       loop({

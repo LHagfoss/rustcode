@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { verification } from "../../state/verification";
 import { infoCollapsed, isDockedPanel, isFloatingDetails } from "../../state/viewActions";
 import {
   branchTip,
   CompactGitRows,
   CompactRow,
   CompactUsage,
+  CompactWorkspaceRows,
   compactLimitLabel,
   compactThreadStats,
   compactTodos,
@@ -131,6 +133,31 @@ describe("compact Git rows", () => {
       createElement(CompactRow, { label: "Project", wrap: (trigger) => trigger }, "repo"),
     );
     expect(picker).toContain('data-icon="ChevronDown"');
+  });
+
+  test("workspace facts stay quiet when absent and remote paths never open locally", () => {
+    const info = {
+      id: "thread",
+      cwd: "/repo",
+      host: "",
+      worktreePath: undefined,
+      verification: verification(),
+    };
+    expect(renderToStaticMarkup(createElement(CompactWorkspaceRows, { info }))).toBe("");
+    const rows = (host: string) =>
+      renderToStaticMarkup(
+        createElement(CompactWorkspaceRows, {
+          info: {
+            ...info,
+            host,
+            worktreePath: "C:\\code\\relay",
+            verification: { label: "Edited since test", warning: true, tip: "bun test" },
+          },
+        }),
+      );
+    expect(rows("peer")).toMatch(/Worktree.*relay.*Verification.*text-warning.*Edited since test/);
+    expect(rows("peer")).not.toContain("<button");
+    expect(rows("")).toContain("<button");
   });
 
   test("Branch stays static and Changes has one action, even without line counts or a branch", () => {

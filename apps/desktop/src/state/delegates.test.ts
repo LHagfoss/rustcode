@@ -217,6 +217,8 @@ describe("a branch's cost and time", () => {
       delegateTree("root", mixed),
       read({ activity: (id) => (id === "asking" ? "needs_input" : id === "busy" ? "running" : undefined) }),
     );
+    expect(branchWord(forestTotal(views))).toBe("1 working · 1 needs you");
+    expect(branchWord(forestTotal(views), true)).toBe("1 needs you");
     expect(views.map((view) => [view.id, view.state])).toEqual([
       ["asking", "needs"],
       ["busy", "working"],
