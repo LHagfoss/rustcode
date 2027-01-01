@@ -817,18 +817,17 @@ private struct ThreadShelves<Rows: View>: View {
             .accessibilityIdentifier(title.lowercased() + "-shelf")
             .accessibilityValue(expanded.wrappedValue ? "Expanded" : "Collapsed")
             .sensoryFeedback(.selection, trigger: expanded.wrappedValue)
-            let listHeight = min(limit, CGFloat(items.count) * (compact ? 64 : 96))
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) { rows(items) }
+            if expanded.wrappedValue {
+                let listHeight = min(limit, CGFloat(items.count) * (compact ? 64 : 96))
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) { rows(items) }
+                }
+                .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
+                    if reached && expanded.wrappedValue { loadEarlier() }
+                }
+                .frame(height: listHeight)
+                .transition(.opacity)
             }
-            .onScrollGeometryChange(for: Bool.self, of: atEnd) { _, reached in
-                if reached && expanded.wrappedValue { loadEarlier() }
-            }
-            .frame(height: listHeight)
-            .frame(height: expanded.wrappedValue ? listHeight : 0, alignment: .top)
-            .clipped()
-            .allowsHitTesting(expanded.wrappedValue)
-            .accessibilityHidden(!expanded.wrappedValue)
         }
     }
 }
