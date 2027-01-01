@@ -1,3 +1,4 @@
+use super::grants::Grants;
 use super::*;
 use anyhow::ensure;
 use rustcode_client::connect::{ROUTE, Socket};
@@ -33,14 +34,14 @@ pub(super) async fn serve<H: Host>(
     machine: &str,
     host: &Arc<H>,
     stop: &CancellationToken,
+    established: &mut bool,
 ) -> Result<()> {
     let mut control =
         tokio::time::timeout(CONNECT_TIMEOUT, register(machine, &saved.key_pair()?)).await??;
-    let mut allowed = host.allowed_keys();
+    let allowed = host.allowed_keys();
+    let mut grants = Grants::new(allowed.clone());
     control
-        .send(&Request::AllowedKeys {
-            keys: allowed.clone(),
-        })
+        .send(&Request::AllowedKeys { keys: allowed })
         .await?;
     ensure!(
         matches!(
@@ -50,9 +51,9 @@ pub(super) async fn serve<H: Host>(
         "Connect device list refused"
     );
     host.set_route(Some(ROUTE.to_owned()));
+    *established = true;
     let mut pipes = JoinSet::new();
     let keys_changed = host.keys_changed();
-    let mut delivering_pairing = false;
     let mut refresh = tokio::time::interval(REFRESH);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(30));
     let mut heard = tokio::time::Instant::now();
@@ -61,23 +62,15 @@ pub(super) async fn serve<H: Host>(
             _ = stop.cancelled() => return Ok(()),
             _ = pipes.join_next(), if !pipes.is_empty() => {},
             _ = heartbeat.tick() => control.ping().await?,
-            _ = wait_notify(keys_changed.as_deref()), if !delivering_pairing => refresh.reset_immediately(),
+            _ = wait_notify(keys_changed.as_deref()) => refresh.reset_immediately(),
             _ = refresh.tick() => {
                 if RelayLink::load(config_dir)?.as_ref() != Some(saved) { return Ok(()); }
                 ensure!(heard.elapsed() <= SILENCE, "Connect relay went quiet");
-                let keys = host.allowed_keys();
-                if !delivering_pairing && !pipes.is_empty()
-                    && allowed.iter().any(|key| !keys.contains(key))
-                    && keys.iter().any(|key| !allowed.contains(key))
-                {
-                    delivering_pairing = true;
-                    refresh.reset_after(Duration::from_secs(1));
-                    continue;
+                if let Some(keys) = grants.update(host.allowed_keys(), tokio::time::Instant::now()) {
+                    control.send(&Request::AllowedKeys { keys }).await?;
                 }
-                delivering_pairing = false;
-                if keys != allowed {
-                    allowed = keys;
-                    control.send(&Request::AllowedKeys { keys: allowed.clone() }).await?;
+                if let Some(due) = grants.withdraw_at() {
+                    refresh.reset_at(due);
                 }
             }
             reply = control.read::<Reply>() => {

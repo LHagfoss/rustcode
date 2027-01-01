@@ -2,7 +2,9 @@
 //! Remove also takes back the access the machine granted this computer.
 
 use crate::{Connector, Machine, TokenStore, needs_new_pairing};
+use anyhow::Result;
 use std::time::Duration;
+use tokio::time::{Instant, timeout_at};
 
 /// How long Remove waits for the machine before forgetting it here anyway.
 pub const UNPAIR_TIMEOUT: Duration = Duration::from_secs(10);
@@ -16,8 +18,11 @@ pub enum Unpaired {
     AlreadyEnded,
     /// No route answered as the machine within the time allowed.
     Unreachable,
-    /// The machine answered but did not end the pairing: an older RustCode.
+    /// The machine took this computer's sign-in but never answered the
+    /// request: an older RustCode.
     Unsupported,
+    /// The connection ended before the machine answered the request.
+    Unconfirmed,
 }
 
 /// Sign in to `machine` and ask it to end this computer's pairing, within
@@ -28,19 +33,20 @@ pub async fn unpair_machine(
     tokens: &TokenStore,
     timeout: Duration,
 ) -> Unpaired {
-    let attempt = async {
-        match connector.connect_raced(machine, tokens).await {
-            Ok(connected) => match connected.session.unpair(timeout).await {
-                Ok(true) => Unpaired::Ended,
-                _ => Unpaired::Unsupported,
-            },
-            Err(error) if needs_new_pairing(&error) => Unpaired::AlreadyEnded,
-            Err(_) => Unpaired::Unreachable,
-        }
-    };
-    tokio::time::timeout(timeout, attempt)
-        .await
-        .unwrap_or(Unpaired::Unreachable)
+    let deadline = Instant::now() + timeout;
+    match timeout_at(deadline, connector.connect_raced(machine, tokens)).await {
+        Ok(Ok(connected)) => answered(connected.session.unpair(), deadline).await,
+        Ok(Err(error)) if needs_new_pairing(&error) => Unpaired::AlreadyEnded,
+        Ok(Err(_)) | Err(_) => Unpaired::Unreachable,
+    }
+}
+
+async fn answered(unpair: impl Future<Output = Result<()>>, deadline: Instant) -> Unpaired {
+    match timeout_at(deadline, unpair).await {
+        Ok(Ok(())) => Unpaired::Ended,
+        Ok(Err(_)) => Unpaired::Unconfirmed,
+        Err(_) => Unpaired::Unsupported,
+    }
 }
 
 /// What to tell the owner after removing `name`; `None` when the machine was
@@ -56,6 +62,9 @@ pub fn removal_message(name: &str, unpaired: Option<Unpaired>) -> String {
         Some(Unpaired::Unsupported) => format!(
             "Removed {name} here. {name} runs a RustCode that cannot end the pairing from here, so it still lists this computer: run `rc remote revoke` there."
         ),
+        Some(Unpaired::Unconfirmed) => format!(
+            "Removed {name} here. The connection ended before {name} confirmed, so it may still list this computer: check `rc remote devices` there."
+        ),
         None => format!(
             "Removed {name}. The machine still lists this computer until you revoke it there."
         ),
@@ -66,10 +75,30 @@ pub fn removal_message(name: &str, unpaired: Option<Unpaired>) -> String {
 mod tests {
     use super::*;
 
+    #[tokio::test(start_paused = true)]
+    async fn only_a_machine_that_never_answers_counts_as_an_older_rustcode() {
+        let deadline = Instant::now() + UNPAIR_TIMEOUT;
+        assert_eq!(
+            answered(std::future::ready(Ok(())), deadline).await,
+            Unpaired::Ended
+        );
+        let cut = std::future::ready(Err(anyhow::anyhow!("closed")));
+        assert_eq!(answered(cut, deadline).await, Unpaired::Unconfirmed);
+        assert_eq!(
+            answered(std::future::pending(), deadline).await,
+            Unpaired::Unsupported
+        );
+    }
+
     #[test]
     fn the_message_says_whether_the_machine_still_lists_this_computer() {
         assert!(removal_message("Studio", Some(Unpaired::Ended)).contains("ended"));
         assert!(removal_message("Studio", Some(Unpaired::AlreadyEnded)).contains("ended"));
+        let unconfirmed = removal_message("Studio", Some(Unpaired::Unconfirmed));
+        assert!(
+            unconfirmed.contains("may still list this computer"),
+            "{unconfirmed}"
+        );
         for outcome in [
             Some(Unpaired::Unreachable),
             Some(Unpaired::Unsupported),

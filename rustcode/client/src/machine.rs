@@ -1741,8 +1741,8 @@ impl Session {
 
     /// End this computer's pairing on the machine; see
     /// [`crate::transport::Connection::unpair`].
-    pub async fn unpair(self, timeout: std::time::Duration) -> Result<bool> {
-        self.connection.unpair(timeout).await
+    pub async fn unpair(self) -> Result<()> {
+        self.connection.unpair().await
     }
 }
 
